@@ -162,6 +162,9 @@ PARTS = [
     ("L5", "L", "1.0u", "ind2016", "C337892", {"1": "VIN_B", "2": "V5_SW"}),
     ("C99", "C", "10u", "c0603", "C19702", {"1": "VIN_B", "2": "GND"}),
     ("C104", "C", "10u", "c0603", "C19702", {"1": "VIN_B", "2": "GND"}),   # (review D M2: a 10 V 0603, not the 6.3 V 0402)
+    # (mots, 2026-11-26, review 8A N1 / ground review C2: a 10 uF AT L5's input pad, its ground on C101's ground and its
+    #  own via: the inductor's ripple current no longer runs ~36 mm of VIN_B to C99 / C104)
+    ("C107", "C", "10u", "c0603", "C19702", {"1": "VIN_B", "2": "GND"}),
     ("C100", "C", "10u 25V", "c0805", "C15850", {"1": "V5A", "2": "GND"}),
     ("C101", "C", "10u 25V", "c0805", "C15850", {"1": "V5A", "2": "GND"}),
     ("R134", "R", "1M", "r0402", "C26083", {"1": "V5A", "2": "V5_FB"}),

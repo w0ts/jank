@@ -169,6 +169,9 @@ if MINI3:
         # (the input cap up-left of VIN (pin 3): its track goes up and left, pins 2 (EN) / 1 (FB) escape upwards; on the
         #  right, over pins 1 / 2, it boxed EN in, 2 of 2 attempts left V5_EN / V5_FB open)
         "C104": (W - 8.0 - 2.2, H - 14.0 - 2.1, 180),
+        # (mots, 2026-11-26: L5's own input cap, right of L5's VIN_B pad, under C101; its GND pad on the GND track down
+        #  from C101's ground. Added to the routed board by .t/add_boost_cap.py; here so a re-run places it the same)
+        "C107": (W - 4.85, H - 9.0, 0),
         # (U5, the USB ESD array, turned so its data pins 1 / 3 face the two USB-C above and its CC pins 4 / 6 face
         #  R160 / R161 below; at 0 the data lines wrapped round it and the router left UDP / CC1O open, round 3)
         "U5": (44.95, 13.7, 180),   # (round 4, review 4A R6: right behind J4, the port that faces the outside gear)

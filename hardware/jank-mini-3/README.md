@@ -1,8 +1,9 @@
-# jank-mini-3: the LCD-2 module board (FINAL 2026-11-19: review rounds 9 and 10 clean; not ordered)
+# jank-mini-3: the LCD-2 module board (revision 2026-11-26: C107 at L5; reviews 12A / 12B pending; not ordered)
 
 A removable add-on board for a Waveshare ESP32-S3-LCD-2 (sku 30306). The LCD-2 sits in our notch, its PCB level with
 ours; two bridge strips (strip/), each with two 1 x 14 sockets, plug onto its pins and onto our J15 / J16 (standard
-male headers): nothing is soldered between them, a printed support in the case holds the strips from below. No screws.
+male headers): nothing is soldered between them, a printed support in the case holds the strips from below. The board
+is screwed into the case (box2) through H1-H4, M2, 2.4 mm holes (2026-11-21).
 The plan, cost, sketches and bench tests are in `worktrees/lcd2-addon-scratch/` (README.md there). **The current
 order remarks and bench steps are in "Ordering" near the end; the review-round sections are history.**
 
@@ -281,6 +282,22 @@ Bench steps (mots), in this order:
   drawing), its own USB-C reaches ~0.7 mm past our left edge; J1 / J4 stand 3.46 mm, their mouths at y -0.255; the plugs' overmolds span about -1.4 to +5.1 mm about the
   board's top: the lid needs a raised pocket ~18 x 9.3 mm and wall openings for the overmolds (9B N4); label TO ESP /
   TO DEVICE on the case (the board's "TO DEVICE" is on the bottom silk).
+
+### Round 11 (2026-11-26, before ordering) and revision 2026-11-26
+
+- 2026-11-21: the four M2 holes 2.4 mm (was 2.2): only the NPTH drill and the mask openings changed. JLC cart item
+  Y28 (uploaded 2026-11-19) holds the 2.2 mm Gerbers: replace them.
+- Review 11 (general, adversarial): 0 will-not-work, 0 risky; fab files regenerate identically; CJ431 C3113 pin
+  order now read on its own sheet (1 REF, 2 K, 3 A; the same sheet's CD431 swaps 1 / 2: if JLC shows CD431, stop).
+- Ground review 11 (plane + loops): acceptable. MIDI OUT grounded here only (no MIDI IN on this board); CLOCK /
+  RESET sleeves 100 ohm; LINE IN's sleeve 100 ohm with LINE_SENSE, but the firmware does not subtract it yet (the
+  hum from two earths lands on the tip until A - B exists; fallback 0 ohm on RT39). Hum-free rule, extended: not
+  CLOCK / RESET and LINE IN to earthed gear at the same time on the cell either.
+- **Changed (mots, 2026-11-26): C107, 10 uF 0603 (C19702) at L5's input pad** (8A N1 / ground review C2): the
+  inductor's ripple current ran ~36 mm of VIN_B to C99 / C104 and could return through the LCD-2's ground pins the
+  ADC uses. C107 at (190.65, 173.0), pad 1 on L5.1's VIN_B track (2.4 mm), pad 2 on the GND track from C101's ground,
+  its own GND via (191.35, 174.0). Added to the routed board by `.t/add_boost_cap.py` (no other copper moved; pours
+  refilled); `make_board.PLACE` has it. Silk revision text 2026-11-26. DRC 0 / 0, ERC 0, check_nets, check_board 0.
 
 ### Review round 10 (2026-11-19: worktrees/mini3-review10-A, -B): clean, the board is FINAL
 

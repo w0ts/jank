@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <export version="E">
   <design>
-    <source>/Users/mots/GitHub/jank/hardware/jank-mini-3/lcd2.kicad_sch</source>
-    <date>2026-11-21T14:19:03</date>
+    <source>/Users/mots/GitHub/jank/worktrees/mini3-boostcap/hardware/jank-mini-3/lcd2.kicad_sch</source>
+    <date>2026-11-26T19:45:04</date>
     <tool>Eeschema 10.0.8</tool>
     <sheet number="1" name="/" tstamps="/">
       <title_block>
@@ -575,6 +575,30 @@
       <property name="Sheetfile" value="lcd2.kicad_sch"/>
       <sheetpath names="/" tstamps="/"/>
       <tstamps>2605db27-0bbb-515f-ae25-540d87b58b26</tstamps>
+      <units>
+        <unit name="A">
+          <pins>
+            <pin num="1"/>
+            <pin num="2"/>
+          </pins>
+        </unit>
+      </units>
+    </comp>
+    <comp ref="C107">
+      <value>10u</value>
+      <footprint>chip:C0603</footprint>
+      <fields>
+        <field name="LCSC">C19702</field>
+        <field name="Footprint">chip:C0603</field>
+        <field name="Datasheet"/>
+        <field name="Description"/>
+      </fields>
+      <libsource lib="chip" part="C" description="jank chip: C"/>
+      <property name="LCSC" value="C19702"/>
+      <property name="Sheetname" value="lcd2"/>
+      <property name="Sheetfile" value="lcd2.kicad_sch"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>9e31f0f5-99ec-5c14-9e89-354877d799f4</tstamps>
       <units>
         <unit name="A">
           <pins>
@@ -3800,6 +3824,7 @@
       <node ref="C101" pin="2" pintype="passive"/>
       <node ref="C104" pin="2" pintype="passive"/>
       <node ref="C105" pin="2" pintype="passive"/>
+      <node ref="C107" pin="2" pintype="passive"/>
       <node ref="C27" pin="2" pintype="passive"/>
       <node ref="C28" pin="2" pintype="passive"/>
       <node ref="C29" pin="2" pintype="passive"/>
@@ -4219,6 +4244,7 @@
     </net>
     <net code="76" name="/VIN_B" class="Default">
       <node ref="C104" pin="1" pintype="passive"/>
+      <node ref="C107" pin="1" pintype="passive"/>
       <node ref="C99" pin="1" pintype="passive"/>
       <node ref="D3" pin="1" pinfunction="K_1" pintype="passive"/>
       <node ref="L5" pin="1" pintype="passive"/>

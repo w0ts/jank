@@ -40,7 +40,7 @@ if B.MINI3:   # (jank-mini-3: the labels follow the layout; the cut-out has no s
         # (pin 1 lies LEFT of these labels: "<" on top; seen from below it is on the right, so the bottom fallback reads
         #  "... >", review 5B N6)
         ("< P2 pin 1", 45.5, _ly - 3.4, 1.0, "F"), ("< P1 pin 1", 45.5, _ly + 38.4, 1.0, "F"),
-        ("jank-mini-3  2026-11-19", B.W - 13.0, _h - 3.0, 1.2, "B"),
+        ("jank-mini-3  2026-11-26", B.W - 13.0, _h - 3.0, 1.2, "B"),
     ]
 
 
