@@ -264,7 +264,8 @@ Order remarks for JLC (Jank mini 3):
   (0.85 mm pitch through hole, on top); mots solders `fab/usb/hand.csv` (9 parts, 65 joints, all 2.54 mm or wider,
   under the board, plus the strips' sockets unless the strips come assembled). JLC quote 2026-11-26 (headless, 5
   boards, Economic top, before shipping and VAT): **usb EUR 62.59** (hand-soldering labour 3.29 + manual assembly
-  3.00, the USB-C parts in the components) vs **default EUR 45.69**.
+  3.00, the USB-C parts in the components) vs **default EUR 45.69**. In the cart as Y31 (2026-11-26, old Y28 removed);
+  LCSC: fab/usb/lcsc-order.txt (no USB4085, no strip sockets: Y30 strips come assembled).
 - Default variant (`fab/default/`, Economic): JLC fits the top SMD parts only. Full (`fab/full/`, Standard both sides):
   check J1 / J4's position and rotation and every bottom part's rotation in JLC's placement preview before paying.
 
