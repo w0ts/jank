@@ -1,4 +1,4 @@
-# jank-mini-3: the LCD-2 module board (revision 2026-11-26: C107 at L5; reviews 12A / 12B pending; not ordered)
+# jank-mini-3: the LCD-2 module board (revision 2026-11-26: C107 at L5, 1k sleeves; reviews 12A, 12B, 13 clean; not ordered)
 
 A removable add-on board for a Waveshare ESP32-S3-LCD-2 (sku 30306). The LCD-2 sits in our notch, its PCB level with
 ours; two bridge strips (strip/), each with two 1 x 14 sockets, plug onto its pins and onto our J15 / J16 (standard
@@ -262,7 +262,9 @@ Order remarks for JLC (Jank mini 3):
   layout; please do not enlarge the pads or reduce the holes; breakout acceptable" (9B N1: JLC's ring minimum is 0.18 mm).
 - USB variant (`fab/usb/`, mots 2026-11-26: the USB-C may be too fine to hand-solder): JLC also solders J1 / J4
   (0.85 mm pitch through hole, on top); mots solders `fab/usb/hand.csv` (9 parts, 65 joints, all 2.54 mm or wider,
-  under the board). Not quoted yet.
+  under the board, plus the strips' sockets unless the strips come assembled). JLC quote 2026-11-26 (headless, 5
+  boards, Economic top, before shipping and VAT): **usb EUR 62.59** (hand-soldering labour 3.29 + manual assembly
+  3.00, the USB-C parts in the components) vs **default EUR 45.69**.
 - Default variant (`fab/default/`, Economic): JLC fits the top SMD parts only. Full (`fab/full/`, Standard both sides):
   check J1 / J4's position and rotation and every bottom part's rotation in JLC's placement preview before paying.
 
@@ -311,7 +313,11 @@ Bench steps (mots), in this order:
 - The ground rule (mots's question "if we isolate all other ground ports, we are fine?": yes). A loop needs two hard
   ground connections to two earths through Jank. MIDI OUT: isolated at the receiver. LINE IN / CLOCK / RESET: 1k,
   about 1 mA per volt. The LCD-2's own USB-C: Jank's one hard ground (its port, not ours). J4 TO DEVICE: the other
-  hard ground (it never powers the device, so the device brings its own supply).
+  hard ground (it never powers the device, so the device brings its own supply). mots's choice: no isolator on the
+  board; **when the LCD-2's USB goes to an earthed laptop / supply AND the J4 device has its own earthed supply, put
+  a USB isolator dongle (full speed) in the J4 cable.** On the cell or a two-pin charger there is no second earth.
+  Review 13 (the 1k sleeves, fab/usb): clean. Firmware to do: LINE_SENSE (IO8) into the ADC pattern, A - B 1:1
+  (both networks 0.545 of the common mode), each channel's offset removed, then high-pass.
 
 ### Review round 10 (2026-11-19: worktrees/mini3-review10-A, -B): clean, the board is FINAL
 
