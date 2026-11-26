@@ -11,7 +11,7 @@ const assert = require('assert');
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const { OLED, Stick } = new Function(read('ui/oled.js') + read('ui/stick.js') + '; return { OLED, Stick };')();
-const page = read('page/jank.html');
+const page = read('site/jank.html');
 const logic = {};
 vm.createContext(logic);
 vm.runInContext(page.match(/<script id="logic">([\s\S]*?)<\/script>/)[1] + '; this.parseHome = parseHome; this.parseAnswer = parseAnswer;', logic);

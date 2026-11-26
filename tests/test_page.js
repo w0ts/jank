@@ -6,8 +6,8 @@ const path = require("path");
 const vm = require("vm");
 const assert = require("assert");
 
-const html = fs.readFileSync(path.join(__dirname, "..", "page", "jank.html"), "utf8");
-const expandedTemplate = require("./load_html.js")(path.join(__dirname, "..", "page", "src", "jank.html"));
+const html = fs.readFileSync(path.join(__dirname, "..", "site", "jank.html"), "utf8");
+const expandedTemplate = require("./load_html.js")(path.join(__dirname, "..", "site", "src", "jank.html"));
 const logic = html.match(/<script id="logic">([\s\S]*?)<\/script>/)[1];
 const ui = html.match(/<script id="ui">([\s\S]*?)<\/script>/)[1];
 const box = {};
@@ -29,7 +29,7 @@ function ok(c, what) {
 }
 
 // --- the page as a file ---
-ok(html === expandedTemplate, "page/jank.html is the expansion of page/src/jank.html: run make page");
+ok(html === expandedTemplate, "site/jank.html is the expansion of site/src/jank.html: run make page");
 ok(!/<!--@include/.test(html), "no include marker left");
 ok(/<script id="face-ui">/.test(html) && /<script id="advanced-ui">/.test(html) && /const Stick = /.test(html) && /const Face = /.test(html), "the face's, Advanced's and the player's scripts are in the page");
 ok(!/id="connect"|class="buttons"/.test(html.split('id="live"')[0]), "no connection card: nothing but the title, the message and the connect button above the face");

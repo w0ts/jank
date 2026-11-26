@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """List the photos still to come on a page: its `<div class="msg PHOTO-TODO">Photo to come: ...</div>` boxes.
 
-`make page` runs it on page/build.html so the build says which photos are missing. Usage: photo_todo.py PAGE.html
+`make page` runs it on site/build.html so the build says which photos are missing. Usage: photo_todo.py PAGE.html
 Prints a count line, then one "  - what" line per placeholder, in page order. Exit 0 either way (a note, not an error).
 """
 from __future__ import annotations

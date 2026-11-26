@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The Build page (page/build.html, published as build.html): build the jank mini 3. Its tab in the site's header, the
+// The Build page (site/build.html, published as build.html): build the jank mini 3. Its tab in the site's header, the
 // work-in-progress warning at the top, no noindex, the two ways to have the board made (two in-page tabs), every picture
-// shown exists and every picture in page/img/mini3/ is shown, alt texts, the download links name files that exist on
+// shown exists and every picture in site/img/mini3/ is shown, alt texts, the download links name files that exist on
 // main, the hand-solder table equals fab/default/hand.csv, and the photos still to come are listed.
 'use strict';
 const assert = require('assert');
@@ -12,8 +12,8 @@ const load = require('./load_html.js');
 const root = path.join(__dirname, '..');
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
-const html = fs.readFileSync(path.join(root, 'page', 'build.html'), 'utf8');
-ok(html === load(path.join(root, 'page', 'src', 'build.html')), 'page/build.html is the expansion of page/src/build.html: run make page');
+const html = fs.readFileSync(path.join(root, 'site', 'build.html'), 'utf8');
+ok(html === load(path.join(root, 'site', 'src', 'build.html')), 'site/build.html is the expansion of site/src/build.html: run make page');
 ok(html.includes('<title>Jank · Build</title>'), 'title');
 ok(!/name="robots"/.test(html) && !/noindex/.test(html), 'no noindex: the page is in the menu');
 
@@ -27,7 +27,7 @@ ok(/class="[^"]*\bwip\b/.test(first[2]) && /role="alert"/.test(first[2]), 'the w
 ok(/work in progress/i.test(first[3]) && /not (been )?ordered/i.test(first[3]) && /not (been )?tested/i.test(first[3]) && /own risk/i.test(first[3]), 'the warning says: work in progress, not ordered, not tested, own risk');
 
 // pictures
-const IMG = path.join(root, 'page', 'img', 'mini3');
+const IMG = path.join(root, 'site', 'img', 'mini3');
 const imgs = [...html.matchAll(/<img\b([^>]*)>/g)].map(m => m[1]);
 const shown = new Set();
 for (const a of imgs) {
@@ -35,12 +35,12 @@ for (const a of imgs) {
   const alt = (a.match(/\balt="([^"]*)"/) || [])[1];
   ok(src && alt && alt.length > 15, `img ${src}: an alt text`);
   if (!src.startsWith('img/mini3/')) continue;
-  ok(fs.existsSync(path.join(root, 'page', src)), `${src} exists`);
+  ok(fs.existsSync(path.join(root, 'site', src)), `${src} exists`);
   ok(/\bwidth="\d+"/.test(a) && /\bheight="\d+"/.test(a) && /loading="lazy"/.test(a), `${src}: width, height, lazy`);
   if (/\/jlc-/.test(src)) ok(/class="shot"/.test(a), `${src}: framed as a screenshot`);
   shown.add(path.basename(src));
 }
-for (const f of fs.readdirSync(IMG)) ok(shown.has(f), `page/img/mini3/${f} is shown on the page`);
+for (const f of fs.readdirSync(IMG)) ok(shown.has(f), `site/img/mini3/${f} is shown on the page`);
 
 // download links: raw / blob / tree on main name paths that exist in the repo
 const GH = 'https://github.com/w0ts/jank/';
@@ -94,10 +94,10 @@ ok(new RegExp(`id="${ways[1].id}"[^>]*hidden`).test(html), 'the hand panel start
 // photos still to come: marked boxes, listed by scripts/photo_todo.py (make page prints them)
 const todo = [...html.matchAll(/class="msg PHOTO-TODO"[^>]*>Photo to come: ([^<]*)</g)].map(m => m[1]);
 ok(todo.length >= 8, `photos to come: ${todo.length}`);
-const listed = execFileSync('python3', [path.join(root, 'scripts', 'photo_todo.py'), path.join(root, 'page', 'build.html')], { encoding: 'utf8' }).trim().split('\n').slice(1).map(l => l.replace(/^\s*-\s*/, ''));
+const listed = execFileSync('python3', [path.join(root, 'scripts', 'photo_todo.py'), path.join(root, 'site', 'build.html')], { encoding: 'utf8' }).trim().split('\n').slice(1).map(l => l.replace(/^\s*-\s*/, ''));
 ok(listed.join('|') === todo.join('|'), 'scripts/photo_todo.py lists the same photos');
 
 // published
 const script = fs.readFileSync(path.join(root, 'scripts', 'site_tree.py'), 'utf8');
-ok(script.includes('"build.html": "page/build.html"'), 'site_tree.py puts page/build.html at build.html');
+ok(script.includes('"build.html": "site/build.html"'), 'site_tree.py puts site/build.html at build.html');
 console.log(`build page: ${n} checks passed (${todo.length} photos to come)`);

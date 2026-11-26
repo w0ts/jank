@@ -1,4 +1,4 @@
-/* The device face shared by the simulator (beat/live/player.html) and the control page (page/jank.html): drawing the
+/* The device face shared by the simulator (beat/live/player.html) and the control page (site/jank.html): drawing the
    128 x 64 framebuffer of ui/oled.js on the OLED canvas, placing the screen module in the box drawing (ui/box.svg.html),
    and the beat LEDs' holes and glow. Everything takes the box's <svg id="dev"> element; no global state. */
 const Face = (() => {

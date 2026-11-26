@@ -90,8 +90,8 @@ async function main() {
   }
 
   // ---- the page
-  const src = fs.readFileSync(path.join(root, 'page', 'src', 'install.html'), 'utf8');
-  const html = fs.readFileSync(path.join(root, 'page', 'install.html'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'site', 'src', 'install.html'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'site', 'install.html'), 'utf8');
   ok(src.includes('<!--@include ui/flavour.js-->') && html.includes('const Flavour = ('), 'the page carries ui/flavour.js');
   ok(/const flavour = Flavour\.parse\(location\.search\);/.test(html), 'the flavour comes from the address only');
   ok(/const list = Flavour\.releasesFor\(flavour, releases, BOARD\);/.test(html), 'the release list goes through releasesFor (unchanged without a flavour)');

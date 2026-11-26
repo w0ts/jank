@@ -1,4 +1,4 @@
-/* Auto latency: the decision logic shared by the Mac simulator (beat/live/player.html) and the control page (page/jank.html). Pure: no DOM, no
+/* Auto latency: the decision logic shared by the Mac simulator (beat/live/player.html) and the control page (site/jank.html). Pure: no DOM, no
    timers, no I/O; flat globals so the beat node tests can pick the functions out of the expanded page. */
 /* Auto latency: the player works out the XIAO's beat_latency from the two output paths (live/latency.py: speaker path -
    jank path, in /api/status) and sends `set beat_latency` when --xiao starts, when the XIAO's audio source turns to USB
@@ -48,7 +48,7 @@ function calibTrim(sug, lat) {
   return Math.round(sug) - lat.auto;
 }
 
-/* ---- the control page's Auto latency (page/src/jank.html, Advanced): the same machine, fed by what the browser knows ---- */
+/* ---- the control page's Auto latency (site/src/jank.html, Advanced): the same machine, fed by what the browser knows ---- */
 const MIN_BEAT_LATENCY_MS = -300, MAX_BEAT_LATENCY_MS = 300;       // the stick's range (core/jank_core.h; live/latency.py)
 const AUTOLAT_PAGE = { minChangeMs: 3, minGapMs: 5000 };
 function clampBeatLatency(ms) { return Math.max(MIN_BEAT_LATENCY_MS, Math.min(MAX_BEAT_LATENCY_MS, Math.round(ms))); }

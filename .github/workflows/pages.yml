@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# The site, https://w0ts.github.io/jank/, from main: the committed pages (page/, `make page`), the device page with the
+# The site, https://w0ts.github.io/jank/, from main: the committed pages (site/, `make page`), the device page with the
 # w0ts project switcher, img/, and firmware/ for the Install page made from the GitHub releases' assets
 # (site.json, laid out by the shared w0ts site builder: w0ts/w0ts.github.io, builder/w0ts_site.py from its main, which
 # also fills in the w0ts header; firmware/ is its last step, scripts/site_tree.py --firmware-only). No branch holds the site. It runs when the pages change on main, after a release
@@ -8,7 +8,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ['page/**', 'site.json', 'scripts/site_tree.py', '.github/workflows/pages.yml']
+    paths: ['site/**', 'site.json', 'scripts/site_tree.py', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read

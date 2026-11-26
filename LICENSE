@@ -12,7 +12,7 @@ The firmware is GPL-3.0-only, as a whole.
   two files at test time as a check; it is not part of the firmware.
 
 The control page is separate and MIT.
-  page/jank.html and tests/test_page.js are under the MIT licence below. The page only
+  site/jank.html and tests/test_page.js are under the MIT licence below. The page only
   talks to the stick over Web MIDI (SysEx), and contains no code of the firmware.
 
 Copyright (c) 2026 w0ts

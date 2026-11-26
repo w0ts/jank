@@ -5,8 +5,8 @@
   python3 -I scripts/site_tree.py OUT [--no-firmware]
   python3 -I scripts/site_tree.py OUT --firmware-only   (firmware/ alone, into a laid-out OUT: site.json's last step)
 
-The pages from page/ (committed: `make page` builds them), the device page with the w0ts project switcher (the copy the
-firmware embeds stays without it: it loads nothing from outside, tests/test_page.js), page/img/, .nojekyll, and
+The pages from site/ (committed: `make page` builds them), the device page with the w0ts project switcher (the copy the
+firmware embeds stays without it: it loads nothing from outside, tests/test_page.js), site/img/, .nojekyll, and
 firmware/ for the Install page's browser flasher: every release's flash parts at firmware/TAG/BOARD/NAME and
 firmware/index.json, newest first, made from the GitHub releases' assets (scripts/publish_firmware.py writes them: the
 manifest jank-BOARD-TAG.json and one asset a part). The Install page reads them from the site itself: a page cannot
@@ -25,10 +25,10 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO = os.environ.get("GITHUB_REPOSITORY", "w0ts/jank")
 # published name: file in the repository
 PAGES = {
-    "index.html": "page/index.html",
-    "install.html": "page/install.html",
-    "device.html": "page/jank.html",
-    "build.html": "page/build.html",
+    "index.html": "site/index.html",
+    "install.html": "site/install.html",
+    "device.html": "site/jank.html",
+    "build.html": "site/build.html",
 }
 SWITCHER = '<script src="https://w0ts.github.io/site-style/switcher.js" defer></script>'
 
@@ -85,7 +85,7 @@ def pages(out: Path) -> None:
                 raise SystemExit(f"{src}: expected one </head>")
             html = html.replace("</head>", SWITCHER + "</head>")
         (out / pub).write_text(html, encoding="utf-8")
-    shutil.copytree(ROOT / "page" / "img", out / "img")
+    shutil.copytree(ROOT / "site" / "img", out / "img")
     (out / ".nojekyll").write_text("")
 
 

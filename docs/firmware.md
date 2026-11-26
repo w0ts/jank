@@ -56,7 +56,7 @@ The PCB's ladder, encoder, second LED, MIDI IN mode and power cut have no firmwa
 
 ## Control page and protocol
 
-The stick's USB drive (label JANK) holds `page/jank.html`; open it in Chrome or Edge and press MIDI port. The page talks to the stick over the
+The stick's USB drive (label JANK) holds `site/jank.html`; open it in Chrome or Edge and press MIDI port. The page talks to the stick over the
 Web MIDI USB port in one SysEx line layer. It shows HOME
 (tempo, the beat in the bar, play / stop, network, peers, battery, input level and beat confidence: the `home` line) and
 the settings (`get` / `set`), the details (`status`: air and frame counters, peers heard) and download

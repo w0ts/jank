@@ -2,7 +2,7 @@
 
 The case is white PLA, its inlaid labels and the cap's symbols are the site's purple (ui/box3.css #A06CF0, the device
 drawn on the site), the cap is the drawing's grey, and the screen shows a real frame of the beat page
-(page/img/screen-beat.png) on the LCD-2's active area.
+(site/img/screen-beat.png) on the LCD-2's active area.
 
 blender -b -P photo.py -- <stl dir> <screen png> <out dir> [view ...]
 views: hero (About page), assembly, exploded, top, cap (Build page). make_photo.sh runs it.

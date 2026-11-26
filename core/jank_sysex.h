@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The control line in SysEx, on the S3's USB MIDI port: F0 7D 'J' 'K', 7-bit text, F7. 0x7D is MIDI's non-commercial ID.
- * Lines are not framed: text runs across frames and "\n" ends a line, as on a serial port. page/jank.html holds the same
+ * Lines are not framed: text runs across frames and "\n" ends a line, as on a serial port. site/jank.html holds the same
  * frame. 30 characters make a frame that fits TinyUSB's 64 byte MIDI buffer (4 bytes for every 3 on USB). */
 #ifndef JANK_SYSEX_H
 #define JANK_SYSEX_H
@@ -21,7 +21,7 @@ void jx_init(struct jx_in *in);
 int jx_feed(struct jx_in *in, uint8_t byte);
 
 /* Reports the stick sends on its own (never answers to a line), with their own header F0 7D 'J' 'B' <type>, so that the
- * control line's readers (jx_feed, scripts/ota.py, page/jank.html: all match F0 7D 'J' 'K') never see them. */
+ * control line's readers (jx_feed, scripts/ota.py, site/jank.html: all match F0 7D 'J' 'K') never see them. */
 /* the beat tracker: "b <n> <bpm x100> <mode> <audio> [<lag us> <link us>|-]" on each beat, "t <n> <bpm x100> <mode>
  * <audio> [<beat_latency ms> -]" a second. lag: how long after the instant the stick takes the beat to be HEARD (its
  * sample's arrival + beat_latency) the report was made; a reader that time-stamps the report on arrival subtracts it.
