@@ -225,7 +225,7 @@ PARTS = [
 
     # ---- LINE IN, digital (mini 2.2 unchanged): two matched networks into IO7 (LINE_IN) / IO8 (LINE_SENSE)
     ("J7", "jack5", "LINE IN", "jack5", "C16684", {"5": "LIN_T", "2": "LIN_R", "1": "LIN_S", "3": "LIN_DET"}),
-    ("R39", "R", "100", "r0402", "C25076", {"1": "LIN_S", "2": "GND"}),
+    ("R39", "R", "1k", "r0402", "C11702", {"1": "LIN_S", "2": "GND"}),   # (mots, 2026-11-26: 1k, was 100: .t/sleeve_sim.py, loop 10x lower, -0.5 dB worst without A - B)
     ("R36", "R", "100k", "r0402", "C25741", {"1": "LIN_T", "2": "GND"}),
     ("R37", "R", "100k", "r0402", "C25741", {"1": "LIN_R", "2": "GND"}),
     ("R38", "R", "1M", "r0402", "C26083", {"1": "+3V3", "2": "LIN_DET"}),
@@ -261,7 +261,7 @@ PARTS = [
 ]
 
 # CLOCK / RESET (mini 2.2's buffer try): GPIO -> 2 inverters of U21 (on V5C) -> BAV99 -> 2 x 1k 1206 in series -> jack;
-# 100k pull-down on the GPIO, 2.2 nF C0G on the jack side, sleeve to GND through 100 ohm. U21's spare pair drives HOST5.
+# 100k pull-down on the GPIO, 2.2 nF C0G on the jack side, sleeve to GND through 1k (100 ohm before 2026-11-26). U21's spare pair drives HOST5.
 # (Review B R1, 2026-11-17: with one 1k, -12 V patched into a HIGH output put 16 mA / 262 mW in the 0.25 W 1206 and
 #  16 mA on the 74AHCT04 (8 mA recommended). Two Basic 1k in series (no new part type): 8 mA, 64 mW each; ~4.0 V into
 #  10k. sim/midi_cv.py)
@@ -286,8 +286,8 @@ PARTS += _cv("CLK", "CLK_IO", "D10", 70) + _cv("RST", "RST_IO", "D11", 76) + [
 #  leg exits at the back corner. Meter one jack before ordering.)
     ("J13", "jack", "CLOCK", "jack", "C18185602", {"D": "CLK_OUT", "A": "CLK_S"}),
     ("J14", "jack", "RESET", "jack", "C18185602", {"D": "RST_OUT", "A": "RST_S"}),
-    ("R120", "R", "100", "r0402", "C25076", {"1": "CLK_S", "2": "GND"}),
-    ("R121", "R", "100", "r0402", "C25076", {"1": "RST_S", "2": "GND"}),
+    ("R120", "R", "1k", "r0402", "C11702", {"1": "CLK_S", "2": "GND"}),   # (mots, 2026-11-26: 1k, was 100: gate 3.85 V into 10k)
+    ("R121", "R", "1k", "r0402", "C11702", {"1": "RST_S", "2": "GND"}),
 ]
 
 # ---- the cell (mots, 2026-11-19, first ruling, superseded below by J18): not on this board. One ~1500 mAh 1S LiPo
@@ -349,7 +349,7 @@ LCSC = {
     "C351410": "PUOLOP DW01A, 1-cell Li-ion protector, SOT-23-6 (1 OD, 2 VM, 3 OC, 4 TD, 5 VCC, 6 GND; no charge over-current level)",
     "C2830320": "TECH PUBLIC FS8205A, dual N-MOSFET 20 V 6 A, SOT-23-6 (1 S1, 2 D, 3 S2, 4 G2, 5 D, 6 G1)",
     "C11702": "1 k 1% 0402",
-    "C25762": "18 k 1% 0402", "C25769": "24 k 1% 0402", "C25130": "680 ohm 1% 0402", "C25077": "10 ohm 1% 0402", "C25076": "100 ohm 1% 0402", 
+    "C25762": "18 k 1% 0402", "C25769": "24 k 1% 0402", "C25130": "680 ohm 1% 0402", "C25077": "10 ohm 1% 0402", "C25076": "100 ohm 1% 0402",
 }
 
 

@@ -298,6 +298,17 @@ Bench steps (mots), in this order:
   ADC uses. C107 at (190.65, 173.0), pad 1 on L5.1's VIN_B track (2.4 mm), pad 2 on the GND track from C101's ground,
   its own GND via (191.35, 174.0). Added to the routed board by `.t/add_boost_cap.py` (no other copper moved; pours
   refilled); `make_board.PLACE` has it. Silk revision text 2026-11-26. DRC 0 / 0, ERC 0, check_nets, check_board 0.
+  Reviews 12A (electrical, fab) and 12B (layout, ground, case): both clean.
+- **Changed (mots, 2026-11-26): R39 (LINE IN sleeve), R120 / R121 (CLOCK / RESET sleeves) 1k (C11702), were 100 ohm.**
+  mots: Jank must not make a ground loop, for itself or for the gear around it. `.t/sleeve_sim.py` (ngspice, 600 ohm
+  source, 1 V earth difference at 50 Hz): loop current 10 -> 1.1 mA per volt; with both ends earthed the sleeve value
+  changes neither signal nor hum (the tip carries ~0.54 V per volt whatever R39 is; the firmware's A - B on
+  LINE_SENSE cuts it ~40 dB); on the cell alone LINE IN loses 0.47 dB without A - B (10k would lose 3.3 dB), 0 with
+  it. Gates: 3.85 V into a 10k input (4.13 V at 100 ohm), 4.85 V into 100k. Values only: no copper changed.
+- The ground rule (mots's question "if we isolate all other ground ports, we are fine?": yes). A loop needs two hard
+  ground connections to two earths through Jank. MIDI OUT: isolated at the receiver. LINE IN / CLOCK / RESET: 1k,
+  about 1 mA per volt. The LCD-2's own USB-C: Jank's one hard ground (its port, not ours). J4 TO DEVICE: the other
+  hard ground (it never powers the device, so the device brings its own supply).
 
 ### Review round 10 (2026-11-19: worktrees/mini3-review10-A, -B): clean, the board is FINAL
 
