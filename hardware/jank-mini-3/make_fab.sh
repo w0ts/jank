@@ -39,6 +39,11 @@ $LOW "$KC" pcb render --width 1600 --height 1200 --quality basic --perspective -
 #   fab/full/     JLC also solders the through-hole parts under the board (Standard PCBA, both sides)
 "$KP" make_assembly.py 2>&1 | Q >/dev/null
 JLC_FULL=1 "$KP" make_assembly.py 2>&1 | Q
+#   fab/usb/      JLC also solders J1 / J4 (the 0.85 mm pitch USB-C on top); mots solders only the bottom parts
+mkdir -p fab/usb
+JLC_USB=1 "$KP" make_assembly.py 2>&1 | Q
+cp fab/lcd2-gerbers.zip fab/usb/gerbers.zip; mv fab/usb/lcd2-bom.csv fab/usb/bom.csv; mv fab/usb/lcd2-cpl.csv fab/usb/cpl.csv
+mv fab/usb/lcd2-hand.csv fab/usb/hand.csv
 mkdir -p fab/default fab/full
 cp fab/lcd2-gerbers.zip fab/default/gerbers.zip; cp fab/lcd2-bom.csv fab/default/bom.csv; cp fab/lcd2-cpl.csv fab/default/cpl.csv
 cp fab/lcd2-hand.csv fab/default/hand.csv

@@ -260,6 +260,9 @@ Order remarks for JLC (Jank mini 3):
   JLC's CAM did to J1 / J4's rings and where its tooling holes go).
 - "J1 / J4 GCT USB4085: 0.40 mm holes in 0.65 mm pads and 0.44-0.45 mm hole spacing as in the maker's recommended
   layout; please do not enlarge the pads or reduce the holes; breakout acceptable" (9B N1: JLC's ring minimum is 0.18 mm).
+- USB variant (`fab/usb/`, mots 2026-11-26: the USB-C may be too fine to hand-solder): JLC also solders J1 / J4
+  (0.85 mm pitch through hole, on top); mots solders `fab/usb/hand.csv` (9 parts, 65 joints, all 2.54 mm or wider,
+  under the board). Not quoted yet.
 - Default variant (`fab/default/`, Economic): JLC fits the top SMD parts only. Full (`fab/full/`, Standard both sides):
   check J1 / J4's position and rotation and every bottom part's rotation in JLC's placement preview before paying.
 
