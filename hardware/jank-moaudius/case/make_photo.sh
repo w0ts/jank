@@ -1,7 +1,7 @@
 #!/bin/sh
 # The site's pictures of the jank moaudius (run from anywhere, at nice 19): photo.scad's pieces to STL, photo.py renders
 # them in Blender (Cycles, 6 threads) with the white case, the purple labels and the beat screen, then WebP into site/img.
-# About: site/img/jank-mini-3.webp. Build: site/img/mini3/box-{assembly,exploded,top,cap-top}.webp. ~6 min on the Mac.
+# About: site/img/jank-moaudius.webp. Build: site/img/moaudius/box-{assembly,exploded,top,cap-top}.webp. ~6 min on the Mac.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -13,8 +13,8 @@ for p in top labels cap cap_symbols bottom switch pcb parts_top parts_sw parts_b
 done
 nice -n 19 blender -b -P "$here/photo.py" -- "$tmp/stl" "$root/site/img/screen-beat.png" "$tmp/out" 2>&1 | grep -iE "error|Traceback|Saved" || true
 w() { cwebp -quiet -q 86 -alpha_q 90 "$tmp/out/$1.png" -o "$root/site/img/$2"; }
-w hero jank-mini-3.webp
-w assembly mini3/box-assembly.webp
-w exploded mini3/box-exploded.webp
-w top mini3/box-top.webp
-w cap mini3/box-cap-top.webp
+w hero jank-moaudius.webp
+w assembly moaudius/box-assembly.webp
+w exploded moaudius/box-exploded.webp
+w top moaudius/box-top.webp
+w cap moaudius/box-cap-top.webp

@@ -115,4 +115,4 @@ ok(listed.join('|') === todo.join('|'), 'scripts/photo_todo.py lists the same ph
 // published
 const script = fs.readFileSync(path.join(root, 'scripts', 'site_tree.py'), 'utf8');
 ok(script.includes('"devices.html": "site/devices.html"'), 'site_tree.py puts site/devices.html at devices.html');
-console.log(`build page: ${n} checks passed (${todo.length} photos to come)`);
+console.log(`devices page: ${n} checks passed (${todo.length} photos to come)`);
