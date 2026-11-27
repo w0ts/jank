@@ -86,7 +86,7 @@ ok(/id="pl-bpm"/.test(html) && /Player\.expectedBpm\(/.test(html), "the player s
 ok(/id="pl-monitor"[^>]*aria-pressed="true"/.test(html) && /id="pl-monitor"[^>]*mutes only your speakers/.test(html), "the monitor is an icon toggle, on by default, its tip says it mutes only the speakers");
 ok(/params\.get\("screen"\) === "oled" \? "2\.42" : "lcd2"/.test(html) && !/board === "lcd2"|params\.get\("scale"\)/.test(html), "the face shows the colour lcd2 screen by default for every board; only ?screen=oled gives the 2.42 in OLED; no ?scale= any more");
 // the only web addresses in the page are the links (w0ts in the title bar, GitHub, the hosted page only on the Jank's drive, where the tabs are pointed at it); nothing is loaded from them
-const withoutLinks = html.replace(/<a (id="home-hosted" class="hide" )?href="https:\/\/(github\.com\/w0ts\/jank|w0ts\.github\.io\/jank\/device\.html|w0ts\.github\.io\/)"/g, "");
+const withoutLinks = html.replace(/<a (id="home-hosted" class="hide" )?href="https:\/\/(github\.com\/w0ts\/jank|w0ts\.github\.io\/jank\/manager\.html|w0ts\.github\.io\/)"/g, "");
 ok(!/<nav id="home-links"[\s\S]*?target=/.test(html.split("</nav>")[0]), "the two links open in the same tab");
 const withoutNs = withoutLinks.replace('a.href = "https://w0ts.github.io/jank/"', "").replace("xmlns='http://www.w3.org/2000/svg'", "");   // the favicon's SVG namespace is a name, not a load
 ok(!/https?:\/\//.test(withoutNs), "the page loads nothing external");
@@ -97,7 +97,7 @@ ok(/Audio works better on the GitHub hosted page/.test(html), "the hosted page l
 ok(/navigator\.mediaSession\.setActionHandler\("previoustrack", \(\) => \{ if \(!el\("pl-prev"\)\.disabled\) previous\(\); \}\)/.test(html), "the media key previous track does what the Previous button does");
 ok(/navigator\.mediaSession\.setActionHandler\("nexttrack", \(\) => \{ if \(!el\("pl-next"\)\.disabled\) skip\(\); \}\)/.test(html), "the media key next track does what the Next button does");
 ok(!/<script[^>]+src=/.test(html) && !/<link(?![^>]*rel="icon"[^>]*href="data:)/.test(html), "no script or style from elsewhere (the favicon is inline data)");
-ok(/<title>Jank · Device<\/title>/.test(html), "title");
+ok(/<title>Jank · Manager<\/title>/.test(html), "title");
 ok(!/innerHTML/.test(html), "device text goes in through textContent only");
 // the iPhone apps' polyfills (Web MIDI Browser's open source; MIDIWeb Browser's is closed): one .then(ok, fail) on
 // requestMIDIAccess and no chaining on it, ports through forEach, input through onmidimessage

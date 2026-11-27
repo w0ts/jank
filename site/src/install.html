@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jank · Install</title>
-<meta name="description" content="Put a Jank firmware release on a bare device or a jank mini 3, from the browser.">
+<meta name="description" content="Put a Jank firmware release on a jank moaudius, jank usbusb or jank usb, from the browser.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23000'/%3E%3Cg transform='translate(2.7 6.2) scale(1.4)' fill='none' stroke='%23A06CF0' stroke-width='2'%3E%3Crect x='1' y='1' width='10' height='6' rx='1.5'/%3E%3Crect x='8' y='7' width='10' height='6' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://w0ts.github.io/site-style/common.css">
 <style>
@@ -31,7 +31,7 @@
 
   <section>
     <h2>Flash from the browser</h2>
-    <p>Chrome or Edge on a computer, a USB-C cable that carries data. One firmware for both devices: it finds out at the start which one it runs on. Its settings are kept.</p>
+    <p>Chrome or Edge on a computer, a USB-C cable that carries data. One firmware for every device: it finds out at the start which board it runs on. Its settings are kept.</p>
     <ul>
       <li><b>It runs Jank already:</b> plug it in as always and press <b>Update Jank over USB MIDI</b>. Chrome asks once to let the page use MIDI. The new firmware goes into the device's second slot; if it does not start, the old one comes back by itself. Keep the device plugged in until the page says done.</li>
       <li><b>A new device</b> (or one that does not start): put it in download mode first: unplug it, hold BOOT (the XIAO's B button) while plugging it in, then release. Press <b>Flash a new device</b> and pick the port the browser lists. When it is done, unplug it and plug it back in.</li>
@@ -58,9 +58,9 @@
   <section id="next-jank-dn2-launchpadx" hidden>
     <h2>Next steps</h2>
     <ol class="steps">
-      <li><b>Set Jank to USB host</b>, with Jank plugged into this computer. The button sends <code>set usb host</code> on Jank's control line over USB MIDI (as <code>scripts/ctl.py set usb host</code> does) and reads it back. It first talks to Jank until it has run 25 s, so a new firmware confirms itself before it can start as host. The setting is stored; on a computer Jank stays a USB device, so this page can still reach it. (A bare XIAO whose role was never chosen becomes host by itself; the button makes it explicit. The jank mini 3 needs it.)
+      <li><b>Set Jank to USB host</b>, with Jank plugged into this computer. The button sends <code>set usb host</code> on Jank's control line over USB MIDI (as <code>scripts/ctl.py set usb host</code> does) and reads it back. It first talks to Jank until it has run 25 s, so a new firmware confirms itself before it can start as host. The setting is stored; on a computer Jank stays a USB device, so this page can still reach it. (A bare XIAO whose role was never chosen becomes host by itself; the button makes it explicit. The jank moaudius needs it.)
         <div class="row"><button id="fl-host" type="button" disabled>Set USB host over USB MIDI</button><span id="fl-note" class="note"></span></div></li>
-      <li><b>Unplug Jank from the computer.</b> Connect it to the upstream (computer) port of a powered USB hub, and the Launchpad X and the Digitone II to the hub's other ports. Use a plain hub with USB ports only: Jank's USB controller has just enough channels for the hub, the Launchpad and the Digitone. Jank has no power of its own as host: a bare XIAO takes its 5 V from a hub that supplies its upstream cable, or from 5 V on its 5V pin, never while a computer is on its USB port (<a href="https://github.com/w0ts/jank/blob/main/docs/usb.md#host-mode">docs/usb.md</a>). In host mode Jank has no USB link to a computer; plugged into a computer again, it starts as a device.</li>
+      <li><b>Unplug Jank from the computer.</b> A <a href="devices.html#usbusb">jank usbusb</a>: put it together (the hub's plug through the U adapter into the XIAO), the charger into the hub's PD port, the Launchpad X and the Digitone II into the hub's USB ports. Any other Jank: connect it to the upstream (computer) port of a powered USB hub, and the Launchpad X and the Digitone II to the hub's other ports. Use a plain hub with USB ports only: Jank's USB controller has just enough channels for the hub, the Launchpad and the Digitone. Jank has no power of its own as host: a bare XIAO takes its 5 V from a hub that supplies its upstream cable, or from 5 V on its 5V pin, never while a computer is on its USB port (<a href="https://github.com/w0ts/jank/blob/main/docs/usb.md#host-mode">docs/usb.md</a>). In host mode Jank has no USB link to a computer; plugged into a computer again, it starts as a device.</li>
       <li><b>The Digitone II</b> needs the Wishes firmware with live control (live control stage 7, the test build v0.71.1-lp7, or later), and SETTINGS &gt; SYSTEM &gt; USB CONFIG &gt; REMOTE CONTROL on (the default in Wishes). Start / stop led by the Digitone, the Session page's pattern cues and chains need live control stage 8, which is not out yet. See the <a href="https://w0ts.github.io/dn2-wishes/controller-install.html">Wishes site's Controller page</a>.</li>
     </ol>
   </section>
@@ -72,7 +72,7 @@
 <script type="module">
 // The releases the site carries: firmware/index.json (scripts/site_tree.py, from the releases' assets), newest first:
 // { releases: [ { tag, boards: { auto: { parts: [ { path, offset } ], beatw: { offset, size } } } } ] }: one image for the
-// bare XIAO and the jank mini 3 (it tells them apart at the start, firmware/main/board.c).
+// bare XIAO (jank usbusb, jank usb) and the jank moaudius (it tells them apart at the start, firmware/main/board.c).
 // Flashing: esptool-js over Web Serial, each part at its own address (the settings partition is not touched); with the
 // box ticked, madmom's model converted here (ui/beatw.js) goes into the beatw partition. A device that runs Jank has no
 // serial port (USB is its network adapter, MIDI, the drive and audio): it is updated over Web MIDI instead (ui/midiota.js,

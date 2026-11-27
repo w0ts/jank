@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The Build page (site/build.html, published as build.html): build the jank mini 3. Its tab in the site's header, the
+// The Devices page (site/devices.html, published as devices.html): the three devices (in-page tabs), the jank moaudius's build. Its tab in the site's header, the
 // work-in-progress warning at the top, no noindex, the two ways to have the board made (two in-page tabs), every picture
-// shown exists and every picture in site/img/mini3/ is shown, alt texts, the download links name files that exist on
+// shown exists and every picture in site/img/moaudius/ is shown, alt texts, the download links name files that exist on
 // main, the hand-solder table equals fab/default/hand.csv, and the photos still to come are listed.
 'use strict';
 const assert = require('assert');
@@ -12,12 +12,12 @@ const load = require('./load_html.js');
 const root = path.join(__dirname, '..');
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
-const html = fs.readFileSync(path.join(root, 'site', 'build.html'), 'utf8');
-ok(html === load(path.join(root, 'site', 'src', 'build.html')), 'site/build.html is the expansion of site/src/build.html: run make page');
-ok(html.includes('<title>Jank · Build</title>'), 'title');
+const html = fs.readFileSync(path.join(root, 'site', 'devices.html'), 'utf8');
+ok(html === load(path.join(root, 'site', 'src', 'devices.html')), 'site/devices.html is the expansion of site/src/devices.html: run make page');
+ok(html.includes('<title>Jank · Devices</title>'), 'title');
 ok(!/name="robots"/.test(html) && !/noindex/.test(html), 'no noindex: the page is in the menu');
 
-// the site's header: the shared w0ts site builder fills <!--w0ts:header--> (site.json's "nav": Build after Device; test_site.js)
+// the site's header: the shared w0ts site builder fills <!--w0ts:header--> (site.json's "nav": Devices after Manager; test_site.js)
 ok(html.split('<!--w0ts:header-->').length === 2, 'the w0ts header mark, once');
 
 // the warning: the first thing after the header
@@ -27,20 +27,20 @@ ok(/class="[^"]*\bwip\b/.test(first[2]) && /role="alert"/.test(first[2]), 'the w
 ok(/work in progress/i.test(first[3]) && /not (been )?ordered/i.test(first[3]) && /not (been )?tested/i.test(first[3]) && /own risk/i.test(first[3]), 'the warning says: work in progress, not ordered, not tested, own risk');
 
 // pictures
-const IMG = path.join(root, 'site', 'img', 'mini3');
+const IMG = path.join(root, 'site', 'img', 'moaudius');
 const imgs = [...html.matchAll(/<img\b([^>]*)>/g)].map(m => m[1]);
 const shown = new Set();
 for (const a of imgs) {
   const src = (a.match(/\bsrc="([^"]+)"/) || [])[1];
   const alt = (a.match(/\balt="([^"]*)"/) || [])[1];
   ok(src && alt && alt.length > 15, `img ${src}: an alt text`);
-  if (!src.startsWith('img/mini3/')) continue;
+  if (!src.startsWith('img/moaudius/')) continue;
   ok(fs.existsSync(path.join(root, 'site', src)), `${src} exists`);
   ok(/\bwidth="\d+"/.test(a) && /\bheight="\d+"/.test(a) && /loading="lazy"/.test(a), `${src}: width, height, lazy`);
   if (/\/jlc-/.test(src)) ok(/class="shot"/.test(a), `${src}: framed as a screenshot`);
   shown.add(path.basename(src));
 }
-for (const f of fs.readdirSync(IMG)) ok(shown.has(f), `site/img/mini3/${f} is shown on the page`);
+for (const f of fs.readdirSync(IMG)) ok(shown.has(f), `site/img/moaudius/${f} is shown on the page`);
 
 // download links: raw / blob / tree on main name paths that exist in the repo
 const GH = 'https://github.com/w0ts/jank/';
@@ -54,15 +54,30 @@ const raw = new Set(links.filter(l => l.includes('/raw/main/')).map(l => l.slice
 for (const f of ['fab/full/gerbers.zip', 'fab/full/bom.csv', 'fab/full/cpl.csv', 'fab/default/gerbers.zip', 'fab/default/bom.csv',
   'fab/default/cpl.csv', 'fab/default/hand.csv', 'fab/default/lcsc-order.txt', 'strip/fab/bare/gerbers.zip',
   'strip/fab/assembled/gerbers.zip', 'strip/fab/assembled/bom.csv', 'strip/fab/assembled/cpl.csv',
-  'case/box2-top-0.2.3mf', 'case/box2-bottom-cap-0.4.3mf']) ok(raw.has('hardware/jank-mini-3/' + f), `a download link to ${f}`);
+  'case/box2-top-0.2.3mf', 'case/box2-bottom-cap-0.4.3mf']) ok(raw.has('hardware/jank-moaudius/' + f), `a download link to ${f}`);
 // the case is box2 (top and bottom parts, screwed from below): its source is linked, the old box's files are not
-ok(html.includes('hardware/jank-mini-3/case/box2.scad'), 'the case section links box2.scad');
+ok(html.includes('hardware/jank-moaudius/case/box2.scad'), 'the case section links box2.scad');
 ok(!/box-shell|box-lid|box\.scad/.test(html), 'no file of the old box (box.scad: shell and lid) is named');
 ok(html.includes('href="https://www.waveshare.com/esp32-s3-lcd-2.htm"'), "the LCD-2 links Waveshare's own page");
 
-// the two ways: an in-page tab list with two tabs, each with its panel and its folder's files
-const tablist = html.match(/<div[^>]*role="tablist"[^>]*>([\s\S]*?)<\/div>/);
-ok(tablist, 'an in-page tab list');
+// the three devices: the first in-page tab list, moaudius first and open, each tab with its panel
+const devlist = html.match(/<div[^>]*role="tablist"[^>]*aria-label="Which device"[^>]*>([\s\S]*?)<\/div>/);
+ok(devlist && html.indexOf(devlist[0]) < html.indexOf('aria-label="How the board is made"'), 'the device tab list comes first');
+const devs = [...devlist[1].matchAll(/<button[^>]*role="tab"[^>]*aria-controls="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)].map(m => ({ id: m[1], text: m[2], sel: /aria-selected="true"/.test(m[0]) }));
+ok(devs.map(d => d.text).join('|') === 'moaudius|usbusb (mini)|usb (nano)', 'the three device tabs, in order');
+ok(devs.map(d => d.sel).join() === 'true,false,false', 'moaudius starts selected');
+const devPanel = id => { const i = html.indexOf(`<div id="${id}" role="tabpanel"`); ok(i > 0, `device panel ${id}`); return html.slice(i, html.indexOf(`<!-- /${id} -->`, i)); };
+const [pMo, pUU, pU] = devs.map(d => devPanel(d.id));
+ok(!/<div id="dev-moaudius"[^>]*hidden/.test(html) && /<div id="dev-usbusb"[^>]*hidden/.test(html) && /<div id="dev-usb"[^>]*hidden/.test(html), 'only the moaudius panel shows at first');
+ok(pMo.includes('id="order"') && pMo.includes('id="together"') && pMo.includes('id="firmware"'), 'the moaudius build is in its panel');
+for (const id of ['1005006987905528', '1005006955083287', '1005009174100984']) ok(pUU.includes(`https://www.aliexpress.com/item/${id}.html`), `usbusb: part ${id} linked`);
+ok(/TYPE C PD 60W/.test(pUU) && /C-Type-c/.test(pUU), 'usbusb: the colours to pick');
+ok(pU.includes('https://www.aliexpress.com/item/1005006987905528.html') && !pU.includes('1005006955083287'), 'usb: the XIAO, no hub');
+ok(pUU.includes('install.html?flavour=jank-dn2-launchpadx'), 'usbusb: the Wishes controller flavour of the installer');
+
+// the moaudius's two ways: an in-page tab list with two tabs, each with its panel and its folder's files
+const tablist = html.match(/<div[^>]*role="tablist"[^>]*aria-label="How the board is made"[^>]*>([\s\S]*?)<\/div>/);
+ok(tablist && pMo.includes(tablist[0]), 'an in-page tab list, inside the moaudius panel');
 const ways = [...tablist[1].matchAll(/<button[^>]*role="tab"[^>]*aria-controls="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)].map(m => ({ id: m[1], text: m[2] }));
 ok(ways.map(w => w.text).join('|') === 'Fully assembled by JLCPCB|USB-C + through-hole by hand', 'the two tabs, in order');
 const panel = id => { const i = html.indexOf(`id="${id}"`); ok(i > 0 && /role="tabpanel"/.test(html.slice(html.lastIndexOf('<', i), i + 200)), `panel ${id}`); return html.slice(i, html.indexOf('<!-- /panel -->', i)); };
@@ -80,7 +95,7 @@ const split = line => {   // one CSV line: fields, quotes removed
   }
   return [...out, cur];
 };
-const csv = fs.readFileSync(path.join(root, 'hardware/jank-mini-3/fab/default/hand.csv'), 'utf8').trim().split(/\r?\n/).slice(1).map(split);
+const csv = fs.readFileSync(path.join(root, 'hardware/jank-moaudius/fab/default/hand.csv'), 'utf8').trim().split(/\r?\n/).slice(1).map(split);
 const parts = csv.filter(r => r[3]).map(r => [r[0], r[3], r[4]].join(' '));
 const table = hand.match(/<table class="hand">([\s\S]*?)<\/table>/);
 ok(table, 'the hand panel has the hand-solder table');
@@ -94,10 +109,10 @@ ok(new RegExp(`id="${ways[1].id}"[^>]*hidden`).test(html), 'the hand panel start
 // photos still to come: marked boxes, listed by scripts/photo_todo.py (make page prints them)
 const todo = [...html.matchAll(/class="msg PHOTO-TODO"[^>]*>Photo to come: ([^<]*)</g)].map(m => m[1]);
 ok(todo.length >= 8, `photos to come: ${todo.length}`);
-const listed = execFileSync('python3', [path.join(root, 'scripts', 'photo_todo.py'), path.join(root, 'site', 'build.html')], { encoding: 'utf8' }).trim().split('\n').slice(1).map(l => l.replace(/^\s*-\s*/, ''));
+const listed = execFileSync('python3', [path.join(root, 'scripts', 'photo_todo.py'), path.join(root, 'site', 'devices.html')], { encoding: 'utf8' }).trim().split('\n').slice(1).map(l => l.replace(/^\s*-\s*/, ''));
 ok(listed.join('|') === todo.join('|'), 'scripts/photo_todo.py lists the same photos');
 
 // published
 const script = fs.readFileSync(path.join(root, 'scripts', 'site_tree.py'), 'utf8');
-ok(script.includes('"build.html": "site/build.html"'), 'site_tree.py puts site/build.html at build.html');
+ok(script.includes('"devices.html": "site/devices.html"'), 'site_tree.py puts site/devices.html at devices.html');
 console.log(`build page: ${n} checks passed (${todo.length} photos to come)`);

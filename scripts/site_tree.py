@@ -27,8 +27,10 @@ REPO = os.environ.get("GITHUB_REPOSITORY", "w0ts/jank")
 PAGES = {
     "index.html": "site/index.html",
     "install.html": "site/install.html",
-    "device.html": "site/jank.html",
-    "build.html": "site/build.html",
+    "manager.html": "site/jank.html",
+    "devices.html": "site/devices.html",
+    "device.html": "site/moved/device.html",   # old addresses, forwarding (released firmware links device.html)
+    "build.html": "site/moved/build.html",
 }
 SWITCHER = '<script src="https://w0ts.github.io/site-style/switcher.js" defer></script>'
 
@@ -80,7 +82,7 @@ def firmware(out: Path) -> list[str]:
 def pages(out: Path) -> None:
     for pub, src in PAGES.items():
         html = (ROOT / src).read_text(encoding="utf-8")
-        if pub == "device.html":
+        if pub == "manager.html":
             if html.count("</head>") != 1:
                 raise SystemExit(f"{src}: expected one </head>")
             html = html.replace("</head>", SWITCHER + "</head>")

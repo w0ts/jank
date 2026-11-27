@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The site's pages (site/index.html About, site/install.html Install, site/jank.html Device, site/build.html Build): the same header on each, tabs in
+// The site's pages (site/index.html About, site/install.html Install, site/jank.html Manager, site/devices.html Devices): the same header on each, tabs in
 // order, the open one marked, the built files equal their templates, every relative link and image resolves.
 // About, Install and Build mark <!--w0ts:header-->: the shared w0ts site builder fills it from site.json's "nav" (the same
 // tabs); the Device page keeps its own header (the firmware embeds the same file).
@@ -11,8 +11,8 @@ const load = require('./load_html.js');
 const root = path.join(__dirname, '..');
 const ok = (c, m) => { assert.ok(c, m); n++; };
 let n = 0;
-const PAGES = [['index.html', 'About', 'src/index.html'], ['install.html', 'Install', 'src/install.html'], ['jank.html', 'Device', 'src/jank.html'], ['build.html', 'Build', 'src/build.html']];
-const published = { 'index.html': 'index.html', 'install.html': 'install.html', 'device.html': 'jank.html', 'build.html': 'build.html' };
+const PAGES = [['index.html', 'About', 'src/index.html'], ['install.html', 'Install', 'src/install.html'], ['jank.html', 'Manager', 'src/jank.html'], ['devices.html', 'Devices', 'src/devices.html']];
+const published = { 'index.html': 'index.html', 'install.html': 'install.html', 'manager.html': 'jank.html', 'devices.html': 'devices.html' };
 const navOf = h => h.match(/<nav[^>]*aria-label="Jank pages"[^>]*>([\s\S]*?)<\/nav>/)[1];
 const tabsOf = h => [...navOf(h).matchAll(/<a href="([^"]+)"([^>]*)>([\s\S]*?)<\/a>/g)].map(m => ({ href: m[1], cur: /aria-current="page"/.test(m[2]), text: m[3] }));
 for (const [file, name, src] of PAGES) {
@@ -26,7 +26,7 @@ for (const [file, name, src] of PAGES) {
     continue;
   }
   const tabs = tabsOf(html);
-  ok(tabs.map(t => t.href).join() === './,install.html,device.html,build.html,https://github.com/w0ts/jank', `${file}: tab links, GitHub last`);
+  ok(tabs.map(t => t.href).join() === './,install.html,manager.html,devices.html,https://github.com/w0ts/jank', `${file}: tab links, GitHub last`);
   ok(tabs.filter(t => t.cur).map(t => t.text).join() === name, `${file}: only ${name} is the current tab`);
   ok(!/<a [^>]*href="[^"]*"[^>]*target=/.test(navOf(html)), `${file}: tabs open in the same tab`);
 }
@@ -36,7 +36,7 @@ for (const [pub, file] of Object.entries(published)) {
   for (const m of html.matchAll(/(?:href|src)="([^"#:]*)(?:#[^"]*)?"/g)) {
     const t = m[1];
     if (!t || t.startsWith('data') ) continue;
-    const there = t === './' ? 'index.html' : t;
+    const there = t === './' ? 'index.html' : t.split('?')[0];   // a page's own query (install.html?flavour=...) names the same file
     ok(Object.keys(published).includes(there) || fs.existsSync(path.join(root, 'site', there)), `${pub}: ${t} resolves`);
   }
 }
@@ -46,12 +46,21 @@ const copies = site.build.filter(a => a.copy);
 for (const [pub, file] of Object.entries(published)) {
   ok(copies.some(a => (pub === file ? [].concat(a.copy).includes(`site/${file}`) && !a.as : a.copy === `site/${file}` && a.as === pub)), `site.json puts site/${file} at ${pub}`);
 }
-ok(site.nav.map(e => e.href).join() === ',install.html,device.html,build.html' && site.nav.map(e => e.label).join() === 'About,Install,Device,Build', 'site.json: the tabs, in order');
+ok(site.nav.map(e => e.href).join() === ',install.html,manager.html,devices.html' && site.nav.map(e => e.label).join() === 'About,Install,Manager,Devices', 'site.json: the tabs, in order');
+// the old addresses keep working (2026-11-27, Device became Manager, Build became Devices): released firmware links
+// device.html from the page it embeds, the Wishes site links build.html. Each forwards with its query and #part.
+for (const [old, now] of [['device.html', 'manager.html'], ['build.html', 'devices.html']]) {
+  const src = `site/moved/${old}`;
+  ok(copies.some(a => a.copy === src && a.as === old), `site.json puts ${src} at ${old}`);
+  const html = fs.readFileSync(path.join(root, src), 'utf8');
+  ok(html.includes(`location.replace("${now}" + location.search + location.hash)`) && html.includes(`url=${now}"`) && /noindex/.test(html), `${old} forwards to ${now} (script and refresh), not indexed`);
+  ok(fs.readFileSync(path.join(root, 'scripts', 'site_tree.py'), 'utf8').includes(`"${old}": "${src}"`), `site_tree.py publishes ${src} at ${old}`);
+}
 // every inline script of every page parses (2026-11-22: an included .js inside an extra <script> pair broke the Install
 // page's converter in the browser, "Unexpected token '<'"); module scripts through `node --check` as a module
 const vm = require('vm');
 const { spawnSync } = require('child_process');
-for (const [file] of PAGES.concat([['build.html']])) {
+for (const [file] of PAGES) {
   const p = path.join(root, 'site', file);
   if (!fs.existsSync(p)) continue;
   const html = fs.readFileSync(p, 'utf8');
