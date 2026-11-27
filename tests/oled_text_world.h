@@ -94,7 +94,7 @@ static void world_init(struct world *w, int lcd2)
     c->ui_loop_us = 900;
     c->beat_loop_us = 2100;
     c->qr = &WORLD_NO_QR;
-    c->splash_model = "MINI 3";
+    c->splash_model = "MOAUDIUS";
     c->splash_fw = "FW 0.72.0";
 }
 

@@ -38,7 +38,7 @@ struct slot {
 
 static const char *TAG = "bridge";
 /* the frame slots: tasks only touch them (the Wi-Fi, TinyUSB and bridge tasks, never an interrupt), and NCM and Wi-Fi copy
- * a frame out before sending it. Allocated by bridge_start: in PSRAM with BOARD_BRIDGE_SLOTS_PSRAM (the mini 3), else internal */
+ * a frame out before sending it. Allocated by bridge_start: in PSRAM with BOARD_BRIDGE_SLOTS_PSRAM (the moaudius), else internal */
 static struct slot *s_slot;            /* SLOTS of them, from the heap (bridge_start): PSRAM on boards short of internal RAM */
 static QueueHandle_t s_free, s_work;
 static SemaphoreHandle_t s_lock;

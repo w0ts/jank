@@ -6,9 +6,9 @@ The firmware of the [Jank device](../README.md), for the ESP32-S3 (ESP-IDF). Boa
 
 | Board | Build | Notes |
 |---|---|---|
-| **Seeed XIAO ESP32-S3 or jank mini 3, one image** | `scripts/build.sh auto` | The release image. The board is told apart at the start (`firmware/main/board.c`) by its flash chip's own size, no pin touched: 16 MB the LCD-2, else the XIAO (a 16 MB XIAO "Plus" is not supported). The status line says `board=` and the log how it was chosen |
+| **Seeed XIAO ESP32-S3 or jank moaudius, one image** | `scripts/build.sh auto` | The release image. The board is told apart at the start (`firmware/main/board.c`) by its flash chip's own size, no pin touched: 16 MB the LCD-2, else the XIAO (a 16 MB XIAO "Plus" is not supported). The status line says `board=` and the log how it was chosen |
 | Seeed XIAO ESP32-S3, bare | `scripts/build.sh xiao` | The XIAO alone (and its bench options): BOOT button, yellow LED; MIDI on D6, which is weak (see [boards.md](boards.md)) |
-| jank mini 3 (Waveshare ESP32-S3-LCD-2) | `scripts/build.sh lcd2` | The mini 3 alone ([lcd2.md](lcd2.md)) |
+| jank moaudius (Waveshare ESP32-S3-LCD-2) | `scripts/build.sh lcd2` | The moaudius alone ([lcd2.md](lcd2.md)) |
 | Jank PCB | not written yet | The XIAO on the board: pins in [`hardware/pcb/README.md`](../hardware/pcb/README.md). I2C: SDA = D8 = GPIO7, SCL = D9 = GPIO8 |
 
 ## Build and flash
@@ -32,9 +32,9 @@ first, see [boards.md](boards.md)):
 bash -c '. scripts/env.sh && cd "$JANK_SCRATCH/build-auto" && python -m esptool --chip esp32s3 -b 460800 --before default_reset --after no_reset write_flash "@flash_args"'
 ```
 
-## Boot order on the mini 3 (lcd2)
+## Boot order on the moaudius (lcd2)
 
-`power_early_init()` (`power.c`) is the first line of `app_main`. HOST_EN (GPIO17), CLK (GPIO15) and RST (GPIO2) are driven low (each level is set before the pin becomes an output), then V5_EN (GPIO4) is driven high and one log line is printed. HOST_EN comes first because it is the only driver that puts a voltage on a connector. R131 already holds V5_EN high until the firmware drives it, so driving it changes nothing electrically: it makes the state deliberate (the MIDI loops, the CLK / RST buffer and the host signal depend on the 5 V rail). The pins come from `hardware/jank-mini-3/parts.py`; the other boards have -1 and do nothing. Nothing else is driven there yet; CLK / RST pulses and the host port come later (`docs/mini3-drivers.md`).
+`power_early_init()` (`power.c`) is the first line of `app_main`. HOST_EN (GPIO17), CLK (GPIO15) and RST (GPIO2) are driven low (each level is set before the pin becomes an output), then V5_EN (GPIO4) is driven high and one log line is printed. HOST_EN comes first because it is the only driver that puts a voltage on a connector. R131 already holds V5_EN high until the firmware drives it, so driving it changes nothing electrically: it makes the state deliberate (the MIDI loops, the CLK / RST buffer and the host signal depend on the 5 V rail). The pins come from `hardware/jank-moaudius/parts.py`; the other boards have -1 and do nothing. Nothing else is driven there yet; CLK / RST pulses and the host port come later (`docs/moaudius-drivers.md`).
 
 ## Button and LED (as the firmware does it today)
 

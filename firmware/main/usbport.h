@@ -4,7 +4,7 @@
  * no port chip, the role core then runs on the setting alone).
  * - usbport_tusb320.c: jank mini 2.2 battery order: TI TUSB320LI (CC logic, I2C) + the CLK / RST charge pump + HT7550 +
  *   HOST_EN (Q7 / Q8) + Q9.
- * - usbport_mini3.c: jank mini 3 (lcd2): no chip; VBUS sense decides, HOST_EN puts the 5 V presence signal on J4.
+ * - usbport_moaudius.c: jank moaudius (lcd2): no chip; VBUS sense decides, HOST_EN puts the 5 V presence signal on J4.
  * - a power-bank IC with its own DRP / OTG role logic and boost (under study for the board) would be another file with the
  *   same five calls: attach state and orientation, set role, prepare and switch VBUS out. */
 #ifndef USBPORT_H
@@ -30,11 +30,11 @@ struct usbport {
     void (*vbus_on)(int on);             /* jank's 5 V onto VBUS or off it: any time, at once */
 };
 
-/* the board's port, or NULL (no port HAL): usbport_tusb320 (jank mini 2.2) or usbport_mini3 (jank mini 3), by the board table */
+/* the board's port, or NULL (no port HAL): usbport_tusb320 (jank mini 2.2) or usbport_moaudius (jank moaudius), by the board table */
 const struct usbport *usbport_tusb320(void);
-const struct usbport *usbport_mini3(void);
+const struct usbport *usbport_moaudius(void);
 static inline const struct usbport *usbport_board(void)
 {
-    return BOARD_USBPORT_MINI3 ? usbport_mini3() : BOARD_USBPORT_TUSB320 ? usbport_tusb320() : NULL;
+    return BOARD_USBPORT_MOAUDIUS ? usbport_moaudius() : BOARD_USBPORT_TUSB320 ? usbport_tusb320() : NULL;
 }
 #endif

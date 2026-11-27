@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds in the scratch folder from a copy, so managed_components, sdkconfig and build/ never appear in the checkout.
-# Usage: scripts/build.sh [auto|xiao|lcd2]   (auto: the release image, XIAO or jank mini 3 told apart at the start; the Seeed
+# Usage: scripts/build.sh [auto|xiao|lcd2]   (auto: the release image, XIAO or jank moaudius told apart at the start; the Seeed
 # XIAO ESP32-S3 alone; the Waveshare ESP32-S3-LCD-2 alone, docs/lcd2.md)
 # JANK_VARIANT names the build (build-<variant>, sdkconfig.<variant>; default the board), JANK_EXTRA_DEFAULTS adds
 # sdkconfig fragments from firmware/, ';'-separated, after the board's (e.g. JANK_EXTRA_DEFAULTS=sdkconfig.mini22).

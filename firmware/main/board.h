@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Pins by board, chosen AT RUN TIME (board.c). One table per board; the build decides which tables are in the image:
- *   sdkconfig.auto (CONFIG_JANK_BOARD_AUTO): the XIAO's and the jank mini 3's (lcd2); board_init() tells them apart at the
+ *   sdkconfig.auto (CONFIG_JANK_BOARD_AUTO): the XIAO's and the jank moaudius's (lcd2); board_init() tells them apart at the
  *     start, before any pin is driven (board.c says how). The release image.
  *   sdkconfig.xiao / .lcd2 / .mini22: that board's table alone (bench builds, the frozen mini 2.2).
  * The BOARD_* names read the chosen table, so they are run-time values: test them with C `if`, never `#if`.
@@ -14,7 +14,7 @@
 
 #define BOARD_MIDI_TX_MORE_MAX 2
 /* a build-time fact about which tables are in the image: only the mini 2.2 has RGB LEDs, so only its build carries the RMT
- * LED driver (about 2.7 KB of IRAM the jank mini 3 cannot spare) */
+ * LED driver (about 2.7 KB of IRAM the jank moaudius cannot spare) */
 #define BOARD_ANY_RGB_LED CONFIG_JANK_BOARD_MINI22
 
 struct board {
@@ -27,7 +27,7 @@ struct board {
     int8_t midi_tx_invert;                /* the loop is sunk through FET gates: the line idles LOW */
     int8_t midi_tx_drive;                 /* gpio_drive_cap_t for the TX pins; -1: the default */
     int8_t bench_clk_gpio, bench_rst_gpio;   /* the XIAO's bench clock / start outputs (docs/midi.md); -1 none */
-    int8_t clk_gpio, rst_gpio, v5_en_gpio;   /* the mini 3's CLK / RST jacks and 5 V aux boost enable */
+    int8_t clk_gpio, rst_gpio, v5_en_gpio;   /* the moaudius's CLK / RST jacks and 5 V aux boost enable */
     int8_t i2c_sda_gpio, i2c_scl_gpio;
     int8_t btn_up_gpio, btn_down_gpio, btn_yes_gpio, btn_no2_gpio;
     int8_t oled;                          /* an I2C OLED is looked for at the start */
@@ -35,7 +35,7 @@ struct board {
     int8_t lcd_mosi_gpio, lcd_sclk_gpio, lcd_cs_gpio, lcd_dc_gpio, lcd_rst_gpio, lcd_bl_gpio;
     int8_t cc_scl_gpio, cc_sda_gpio, cc_int_gpio;
     int8_t host_en_gpio, vbus_sense_gpio, line_detect_gpio, pump_gpio;
-    int8_t usbport_tusb320, usbport_mini3;   /* the USB port HAL: usbport_tusb320.c / usbport_mini3.c, or none */
+    int8_t usbport_tusb320, usbport_moaudius;   /* the USB port HAL: usbport_tusb320.c / usbport_moaudius.c, or none */
     int8_t bridge_slots_psram;            /* bridge.c's frame slots in PSRAM (internal DRAM is short) */
     int8_t host_audio;                    /* USB host mode runs the audio client (usb_uac_host.c: two tasks, 7 KB of stack) and the beat tracker; 0: neither
                                              (the XIAO: its internal RAM is needed for the host library's pipes, measured 2026-11-24: claim 257) */
@@ -87,7 +87,7 @@ const char *board_how(void);
 #define BOARD_LINE_DETECT_GPIO (g_board->line_detect_gpio)
 #define BOARD_PUMP_GPIO (g_board->pump_gpio)
 #define BOARD_USBPORT_TUSB320 (g_board->usbport_tusb320)
-#define BOARD_USBPORT_MINI3 (g_board->usbport_mini3)
+#define BOARD_USBPORT_MOAUDIUS (g_board->usbport_moaudius)
 #define BOARD_BRIDGE_SLOTS_PSRAM (g_board->bridge_slots_psram)
 #define BOARD_HOST_AUDIO (g_board->host_audio)
 #define BOARD_HAS_LINEIN (g_board->has_linein)

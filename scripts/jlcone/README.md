@@ -41,4 +41,4 @@ node ../lcsc_show.mjs CODE                       # product and datasheet picture
 ```
 
 LCSC rounds quantities up to each part's minimum / multiple. Or paste a `code,qty` list into LCSC's Quick Order
-(e.g. `hardware/jank-mini-3/fab/default/lcsc-order.txt`).
+(e.g. `hardware/jank-moaudius/fab/default/lcsc-order.txt`).

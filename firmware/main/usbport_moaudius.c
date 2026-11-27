@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The port HAL (usbport.h) of the jank mini 3 (lcd2 board): no CC chip. J4 (TO DEVICE) is the host-side receptacle; the
- * LCD-2's own USB-C (VBUS sense, GPIO10) is where a computer or a charger goes. Wiring (hardware/jank-mini-3/parts.py):
+/* The port HAL (usbport.h) of the jank moaudius (lcd2 board): no CC chip. J4 (TO DEVICE) is the host-side receptacle; the
+ * LCD-2's own USB-C (VBUS sense, GPIO10) is where a computer or a charger goes. Wiring (hardware/jank-moaudius/parts.py):
  *   HOST_EN (GPIO17, R91 100 k down) -> U21 pin 11 -> two inverters (74AHCT04 on V5C) -> HOST5G -> JP13 -> HOST5
  *   HOST5 -> R93 680 -> D16 -> VUSB (J4's VBUS pads A4 / B9, C28 1 u), and HOST5 -> R160 / R161 56 k -> CC2O / CC1O (Rp).
  * So HOST_EN high = a 680 ohm "5 V present" signal and Rp on J4: no power switch, no power (a short on J4's VBUS draws ~6.6 mA),
@@ -123,4 +123,4 @@ static const struct usbport PORT = {
     .vbus_on = vbus_on,
 };
 
-const struct usbport *usbport_mini3(void) { return &PORT; }
+const struct usbport *usbport_moaudius(void) { return &PORT; }

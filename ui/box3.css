@@ -1,5 +1,5 @@
 .device svg { display:block; flex:none; margin:0 auto; outline:none; touch-action:none; user-select:none; -webkit-user-select:none; }
-/* the printed box: black body, pink labels and symbols, a grey D-pad (hardware/jank-mini-3/case/BOX.md); the outlines use the page's own tokens so the black body shows on a dark page too */
+/* the printed box: black body, pink labels and symbols, a grey D-pad (hardware/jank-moaudius/case/BOX.md); the outlines use the page's own tokens so the black body shows on a dark page too */
 .device .lid { fill:#ffffff; stroke:var(--dim); stroke-width:.5; }
 .device .lidshade { fill:none; stroke:#d9d9d9; stroke-width:.4; }
 .device .port { fill:#ffffff; stroke:var(--dim); stroke-width:.35; }

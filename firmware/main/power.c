@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The board's power and idle levels, set before anything else runs (mini 3 / lcd2 only; the other boards have -1 pins and do
+/* The board's power and idle levels, set before anything else runs (moaudius / lcd2 only; the other boards have -1 pins and do
  * nothing). Order: HOST_EN low first (the only driver that puts a voltage on a connector), CLK and RST low (idle), then V5_EN
  * high (the 5 V aux boost: MIDI loops, the CLK / RST buffer, the host signal). R131 already holds V5_EN on until now, so
  * driving it changes nothing electrically; it makes the state deliberate. Each level is set before the direction, no glitch. */

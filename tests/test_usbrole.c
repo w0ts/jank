@@ -232,9 +232,9 @@ static void test_line(void)
     CHECK(jur_line_step(&l, 0, 550) == 0);
 }
 
-/* the mini 3: LIN_DET (GPIO18, R38 1 M up, J7's switch to the ring's R37 100 k down): LOW with no plug, HIGH with a plug. Read raw
+/* the moaudius: LIN_DET (GPIO18, R38 1 M up, J7's switch to the ring's R37 100 k down): LOW with no plug, HIGH with a plug. Read raw
  * (a high = a plug), debounced, and AUTO then takes the line in over USB audio; the plug out gives USB audio back */
-static void test_line_auto_mini3(void)
+static void test_line_auto_moaudius(void)
 {
     struct jur_line l;
     int lv;
@@ -373,7 +373,7 @@ int main(void)
     test_no_cc();
     test_setting_to_device();
     test_line();
-    test_line_auto_mini3();
+    test_line_auto_moaudius();
     test_source();
     test_source_toggle();
     test_names();

@@ -123,7 +123,7 @@ Where the role comes from (`core/jank_usbrole.c`, host-tested):
   HOST**: it has no menu and the control page cannot change the role (it restarts the device), so otherwise no one could host with it.
   A computer on the cable still wins (it configures the device within the 3 s), and a power cycle always starts as a device first. The
   choice is stored apart (key `usbset`, `usb_set` in `core/jank_core.h`); `get` still says `usb=device` until then and `status` says
-  what runs (`usb_role`). `set usb device` is a choice: never host. Boards with a port chip (the mini 2.2, the mini 3) keep it
+  what runs (`usb_role`). `set usb device` is a choice: never host. Boards with a port chip (the mini 2.2, the moaudius) keep it
   explicit, since HOST there also drives their host port (`jur_effective_setting`, `core/jank_usbrole.c`).
 - **Jank mini 2.2, battery order** (TUSB320LI, `main/usbport_tusb320.c`): a device on the cable -> the host stack and
   the 5 V signal (pump, then HOST_EN); a computer or a charger -> HOST_EN low at once and the device stack; nothing -> the
@@ -131,7 +131,7 @@ Where the role comes from (`core/jank_usbrole.c`, host-tested):
   (Try.SNK), so a computer always gets the control line. A different stack is a restart (about a second; the clock stops
   for it); a stack runs at least 3 s before the next one. The setting DEVICE keeps the port a sink: never 5 V, the charger
   always charges. The usb order (no TUSB320) behaves as the XIAO.
-- **Jank mini 3** (lcd2 board, `main/usbport_mini3.c`, `core/jank_usbhost.c`, host-tested in `tests/test_usbhost.c`): no
+- **Jank moaudius** (lcd2 board, `main/usbport_moaudius.c`, `core/jank_usbhost.c`, host-tested in `tests/test_usbhost.c`): no
   CC chip. **A computer or a charger on the LCD-2's own USB-C (VBUS sense, GPIO10, high) always wins**: the device stack,
   HOST_EN low. Only with the setting HOST and VBUS sense low does the board act as a host on the OUT port (J4, TO DEVICE):
   HOST_EN (GPIO17) high puts a 680 ohm "5 V present" signal and Rp 56 k on J4's VBUS / CC, no power (bus-powered gear needs

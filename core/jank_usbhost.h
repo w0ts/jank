@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The mini 3's USB host gate (firmware/main/usbport_mini3.c puts it on the pins): when HOST_EN may be high. The board has no
+/* The moaudius's USB host gate (firmware/main/usbport_moaudius.c puts it on the pins): when HOST_EN may be high. The board has no
  * CC chip: the only sign of a computer or a charger is VBUS sense (the LCD-2's own USB-C, through a 10 k / 15 k divider).
  * A computer or a charger ALWAYS wins: HOST_EN falls in the same step in which VBUS sense reads high, with no debounce, and
  * rises only after VBUS sense has read low without a break for JUH_DEBOUNCE_MS, the setting is HOST, the role core asks for
