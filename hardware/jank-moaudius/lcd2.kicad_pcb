@@ -165,6 +165,17 @@
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_circle
+			(center 0.75 1)
+			(end 0.85 1)
+			(stroke
+				(width 0.1)
+				(type default)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+			(uuid "01335cd1-ebc7-4557-940e-cbe3770f2518")
+		)
+		(fp_circle
 			(center 0.81 0.5)
 			(end 0.91 0.5)
 			(stroke
@@ -1699,6 +1710,17 @@
 		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
+		(fp_circle
+			(center -1.625 1.2)
+			(end -1.475 1.2)
+			(stroke
+				(width 0.1)
+				(type default)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+			(uuid "ec9ae841-c32a-4370-9f6b-f9d2447f7b87")
+		)
 		(fp_circle
 			(center -0.93 1.83)
 			(end -0.73 1.83)
@@ -4493,6 +4515,17 @@
 		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
+		(fp_circle
+			(center -2.545 2.8)
+			(end -2.4 2.8)
+			(stroke
+				(width 0.1)
+				(type default)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+			(uuid "1c55aff8-3c54-4981-9f8c-1fd044ea8dc2")
+		)
 		(fp_circle
 			(center -1.96 3.66)
 			(end -1.81 3.66)
@@ -10712,6 +10745,17 @@
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_circle
+			(center -1.625 1.2)
+			(end -1.475 1.2)
+			(stroke
+				(width 0.1)
+				(type default)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+			(uuid "155cd677-b947-49f2-a5d2-95b249e68238")
+		)
+		(fp_circle
 			(center -0.93 1.83)
 			(end -0.73 1.83)
 			(stroke
@@ -11554,6 +11598,17 @@
 		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
+		(fp_circle
+			(center -1.625 1.2)
+			(end -1.475 1.2)
+			(stroke
+				(width 0.1)
+				(type default)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+			(uuid "c3657373-27d5-4c25-9512-0422eaccd337")
+		)
 		(fp_circle
 			(center -0.93 1.83)
 			(end -0.73 1.83)

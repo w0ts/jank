@@ -326,3 +326,13 @@ Bench steps (mots), in this order:
   since round 9; notes folded into "Ordering" above.
 - For a later board (10A N1, N2): ESD on CLOCK / RESET sleeves (R120 / R121 0402 alone), 0.5 W MIDI TRS resistors
   against a stiff negative output patched in.
+
+### Pin-1 dots on the top silk (2026-11-27, JLC order Y31)
+
+- JLC asked about U5, U11, U12 (SRV05-4), U18 (TPS61023) and U21 (74AHCT04): their pads are the same all round and
+  the EasyEDA footprints carry pin 1 only on Cmts.User, which no gerber holds. The placement was right (checked twice:
+  the makers' datasheets against our pads and nets, JLC's picture against our pad 1).
+- `silk.py --pin1` (run by `make_route.sh` after `--trim`) now draws a filled dot in line with pad 1's row, outside
+  pad 1, 0.2 mm off its copper (0.4 mm; 0.3 mm on the SOT-563), and saves the three footprints to lib/chip.pretty.
+  Fab files remade with `ROUTE=0`: only F_Silkscreen changed (every other gerber, the drills, BOM, CPL and hand.csv
+  identical); DRC 0 / 0, check_board 0. Y31 was uploaded without the dots: mots sends JLC the new gerbers.zip.

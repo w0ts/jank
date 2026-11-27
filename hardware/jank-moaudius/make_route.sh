@@ -35,6 +35,7 @@ for N in 1 2 3; do
     for i in 1 2 3; do "$KP" route.py "$T" --clean 2>&1 | Q; done
     "$KP" route.py "$T" --pours 2>&1 | Q
     "$KP" silk.py "$T" --trim 2>&1 | Q
+    "$KP" silk.py "$T" --pin1 2>&1 | Q
     "$KP" silk.py "$T" --labels 2>&1 | Q
     nice -n 19 "$KC" pcb drc --severity-all --schematic-parity -o "route/try-$N.drc.rpt" "$T" 2>&1 | Q >/dev/null
     grep -E "Found" "route/try-$N.drc.rpt"

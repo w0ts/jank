@@ -2,7 +2,8 @@
 """The silkscreen of lcd2.kicad_pcb, after routing: footprint silk that leaves the board or lies on another part's
 pads is trimmed (the USB-A's outline overhangs the left edge by design); then the labels a user needs, each placed
 only where it clears every pad by 0.2 mm (else it is moved down in 0.5 mm steps, up to 4 mm, or left out and named).
-KiCad's python: silk.py lcd2.kicad_pcb"""
+KiCad's python: silk.py lcd2.kicad_pcb --trim | --pin1 | --labels | --unlabel"""
+import math
 import sys
 
 import pcbnew
@@ -101,6 +102,69 @@ def trim(board):
     return len(dead)
 
 
+# Pin-1 dots on the top silk, for the parts whose pads alone do not show which way they go (pads of the same size all
+# round). The EasyEDA footprints carry their pin-1 circle on Cmts.User only, which is in no gerber: JLC had nothing on
+# the board to check them against and asked (order Y31, 2026-11-27). 3-pin SOT-23s cannot go on the wrong way: none.
+PIN1_FOOTPRINTS = ("SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL-1", "SOT-563_L1.6-W1.2-P0.50-LS1.6-BR",
+                   "TSSOP-14_L5.0-W4.4-P0.65-LS6.4-BL")
+PIN1_GAP = 0.20      # mm, silk to pad 1's copper (DRC silk_over_copper wants 0.15)
+PIN1_DOT = 0.40      # mm, the dot's diameter; smaller where the pitch is (SOT-563: 0.30)
+
+
+def _fpname(f):
+    n = f.GetFPID().GetLibItemName()
+    return n.wx_str() if hasattr(n, "wx_str") else str(n)
+
+
+def pin1(board):
+    """a filled dot in line with pad 1's row, outside pad 1, on the side away from pad 2; every copy of a footprint
+    gets the same dot (it follows from its own pads) and the library copy is saved, so DRC sees no mismatch"""
+    done = {}
+    for f in board.GetFootprints():
+        name = _fpname(f)
+        if name not in PIN1_FOOTPRINTS or f.IsFlipped():
+            continue
+        if any(g.GetLayer() == pcbnew.F_SilkS and g.Type() == pcbnew.PCB_SHAPE_T and g.GetShape() == pcbnew.SHAPE_T_CIRCLE
+               for g in f.GraphicalItems()):
+            continue   # (has its dot already: run twice, no second dot)
+        pads = {p.GetNumber(): p for p in f.Pads()}
+        p1, p2 = pads["1"], pads["2"]
+        a, b = p1.GetPosition(), p2.GetPosition()
+        dx, dy = pcbnew.ToMM(a.x - b.x), pcbnew.ToMM(a.y - b.y)
+        n = (dx * dx + dy * dy) ** 0.5
+        ux, uy = dx / n, dy / n          # (the row's direction, away from pad 2; the parts sit at 0 / 90 / 180 / 270)
+        bb = p1.GetBoundingBox()
+        half = abs(ux) * pcbnew.ToMM(bb.GetWidth()) / 2 + abs(uy) * pcbnew.ToMM(bb.GetHeight()) / 2
+        d = min(PIN1_DOT, 0.6 * n)       # (n = the pitch)
+        r = d / 2
+        off = half + PIN1_GAP + r
+        cx, cy = pcbnew.ToMM(a.x) + ux * off, pcbnew.ToMM(a.y) + uy * off
+        dot = pcbnew.PCB_SHAPE(f, pcbnew.SHAPE_T_CIRCLE)
+        dot.SetLayer(pcbnew.F_SilkS)
+        dot.SetFilled(True)
+        w = 0.10
+        dot.SetWidth(MM(w))
+        # (the rim point along the footprint's own +x, so every copy stores the same circle as the library copy: set
+        #  along the board's +x, U5 at 180 degrees differed from U12 at 0, DRC lib_footprint_mismatch. KiCad turns a
+        #  footprint counter-clockwise on screen, y down: its +x is (cos t, -sin t) on the board)
+        t = math.radians(f.GetOrientationDegrees())
+        rr = r - w / 2
+        dot.SetCenter(pcbnew.VECTOR2I(MM(cx), MM(cy)))
+        dot.SetEnd(pcbnew.VECTOR2I(MM(cx + rr * math.cos(t)), MM(cy - rr * math.sin(t))))
+        f.Add(dot)
+        done.setdefault(name, f)
+        print(f"  {f.GetReference()} ({name}): pin-1 dot at ({cx - OX:.2f}, {cy - OY:.2f}) board mm, {d:.2f} mm")
+    import os
+    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "chip.pretty")
+    for name, f in done.items():   # (the library copy, from one placed copy: as trim() does)
+        c = pcbnew.FOOTPRINT(f)
+        c.SetPosition(pcbnew.VECTOR2I(0, 0))
+        c.SetOrientationDegrees(0)
+        pcbnew.FootprintSave(lib, c)
+        print(f"  {name}: its pin-1 dot saved to lib/chip.pretty")
+    return sum(1 for f in board.GetFootprints() if _fpname(f) in PIN1_FOOTPRINTS)
+
+
 PLACED = []   # (layer, inflated box) of the labels placed so far: no label on another
 
 
@@ -152,6 +216,8 @@ def main():
         print(f"unlabel: {len(dead)} labels removed")
     elif "--trim" in sys.argv:
         print(f"silk: {trim(board)} footprint silk items trimmed")
+    elif "--pin1" in sys.argv:
+        print(f"pin1: {pin1(board)} parts with a pin-1 dot on the top silk")
     else:
         left, moved = [], []
         for txt, x, y, s, side in LABELS:
