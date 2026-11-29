@@ -28,6 +28,7 @@ void jdl_init(struct jdl *d)
     d->scale_set_ok = 1;
     d->mix_set_ok = 1;
     d->record_ok = 1;
+    d->pages_ok = 1;
     d->patterns_ok = 1;
     d->pattern_ok = 1;
     d->transport_ok = 1;
@@ -229,6 +230,22 @@ size_t jdl_record(struct jdl *d, uint32_t now_ms, uint8_t on, uint8_t *out, size
     return send(d, now_ms, JDL_CMD_RECORD, &on, 1, out, cap);
 }
 
+size_t jdl_pages(struct jdl *d, uint32_t now_ms, uint8_t mask, uint8_t *out, size_t cap)
+{
+    if (d->state != JDL_LIVE || !d->pages_ok || mask > JDL_PAGES_MASK_MAX)
+        return 0;
+    return send(d, now_ms, JDL_CMD_PAGES, &mask, 1, out, cap);
+}
+
+int jdl_take_pages(struct jdl *d, uint8_t *mask)
+{
+    if (!d->pages_fresh)
+        return 0;
+    d->pages_fresh = 0;
+    *mask = d->pages_mask;
+    return 1;
+}
+
 size_t jdl_patterns_read(struct jdl *d, uint32_t now_ms, uint8_t bank, uint8_t *out, size_t cap)
 {
     if (d->state != JDL_LIVE || !d->patterns_ok || (bank >= JDL_BANKS && bank != JDL_BANK_PLAYING))
@@ -405,6 +422,8 @@ static void take_live7(struct jdl *d, const uint8_t *s, size_t n)
     p->counters = n >= JDL_P7_COUNTERS_BYTES;
     p->applied = p->counters ? u32be(s + 8) : 0u;
     p->refused = p->counters ? u32be(s + 12) : 0u;
+    p->loop_valid = n >= JDL_LOOP_STATUS_BYTES;    /* (protocol 8's 116 bytes and older: no loop) */
+    p->loop_mask = p->loop_valid ? s[JDL_LOOP_BYTE - JDL_P7_BYTE] : 0u;
     d->live7_fresh = 1;
 }
 
@@ -466,6 +485,7 @@ static void take_steps(struct jdl *d, const struct jd2_reply *r)
     p->page = r->data[1];
     p->pages = r->data[2];
     p->length = r->data[3];
+    p->loop_mask = r->n > STEPS_BYTES ? r->data[STEPS_BYTES] : 0u;   /* an old Digitone sends no mask: 0, all pages */
     for (unsigned i = 0; i < JDL_PAGE_STEPS; i++) {
         const uint8_t *s = r->data + STEPS_HEAD + i * STEPS_STEP_BYTES;
         p->step[i].trig = s[1] & 1u;              /* the u16 flags, big-endian: bit 0 is in the second byte */
@@ -583,8 +603,19 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
     if (r.cmd != JDL_CMD_LIVE && r.cmd != JDL_CMD_TRACK && r.cmd != JDL_CMD_PLAY && r.cmd != JDL_CMD_STEPS && r.cmd != JDL_CMD_STEP && r.cmd != JDL_CMD_MESSAGE &&
         r.cmd != JDL_CMD_MIXER && r.cmd != JDL_CMD_SCALE && r.cmd != JDL_CMD_SCALE_SET && r.cmd != JDL_CMD_MIXER_SET && r.cmd != JDL_CMD_MUTE_SET && r.cmd != JDL_CMD_RECORD &&
         r.cmd != JDL_CMD_PATTERNS && r.cmd != JDL_CMD_PATTERN && r.cmd != JDL_CMD_TRANSPORT && r.cmd != JDL_CMD_CHAIN && r.cmd != JDL_CMD_JANK_PAGE &&
-        r.cmd != JDL_CMD_JANK_OPEN && r.cmd != JDL_CMD_LINK_MODE)
+        r.cmd != JDL_CMD_JANK_OPEN && r.cmd != JDL_CMD_LINK_MODE && r.cmd != JDL_CMD_PAGES)
         return JDL_IN_IGNORED;
+    if (r.cmd == JDL_CMD_PAGES) {      /* 2: a build without it (our masks are always valid): none is sent from now on; 5: its queue is full, that request only */
+        if (r.status == ST_NOT_UNDERSTOOD) {
+            d->pages_ok = 0;
+        } else if (r.status == ST_BUSY) {
+            d->pages_busy++;
+        } else if (r.status == 0 && r.n >= 1u) {
+            d->pages_mask = r.data[0];
+            d->pages_fresh = 1;
+        }
+        return JDL_IN_REPLY;
+    }
     if (r.cmd == JDL_CMD_TRANSPORT || r.cmd == JDL_CMD_CHAIN) {   /* stage 8: 2 = a build without it (our arguments are always valid); 5 = CHAIN's queue is full */
         if (r.status == ST_NOT_UNDERSTOOD) {
             if (r.cmd == JDL_CMD_TRANSPORT)
