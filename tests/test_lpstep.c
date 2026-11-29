@@ -40,6 +40,8 @@ static void rig_init(struct rig *r, enum jlst_kind kind)
     r->c.loop_whole = 0;
     r->c.loop_extend = 0;
     r->c.loop_max = 0;
+    r->c.lanes = 0;                    /* (the parts and lanes layout: only in the tests of it: lane_rig) */
+    r->c.recording = 0;
     memset(r->recent, 0, sizeof r->recent);
 }
 
@@ -1040,8 +1042,142 @@ static void test_loop_release_forgets_the_pads_held(void)
     CHECK(r.s.loop_down == 0 && r.s.tap_pad == JLST_PAD_NONE);
 }
 
+/* ---- the parts and lanes layout (the FM-1, the User 2026-11-29): jank_lpunit.h JLN_PARTS / JLN_LANE0 / JLN_LANES, jlst_ctx.lanes ---- */
+
+static void lane_rig(struct rig *r, enum jlst_kind kind)
+{
+    rig_init(r, kind);
+    r->c.lanes = 1;
+}
+
+static void test_lanes_flag_off_the_drum_quadrant_is_the_16_tracks(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    rig_init(&r, JLST_DRUM);
+    CHECK(r.c.lanes == 0);
+    CHECK(press(&r, 0, 3, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_TRACK_ON && o[0].track == 0);            /* (track 0 is current already: only the audition) */
+    CHECK(press(&r, 1, 3, 100, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 1 && o[1].kind == JLAPP_ACT_TRACK_ON);
+    CHECK(press(&r, 3, 0, 100, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 15);          /* the bottom right: track 16 */
+    CHECK(press(&r, 3, 0, 0, o, 2) == 1 && press(&r, 1, 3, 0, o, 2) == 1 && press(&r, 0, 3, 0, o, 2) == 1);
+    CHECK(colour(&r, 0, 3) == JLST_COLOR_TRACK_IDLE && colour(&r, 3, 0) == JLST_COLOR_TRACK_CURRENT);
+}
+
+static void test_lanes_the_quadrant_is_parts_on_the_top_row_and_lanes_below_kick_bottom_left(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    lane_rig(&r, JLST_DRUM);
+    r.n.track = 0;
+    for (uint8_t p = 0; p < JLN_PARTS; p++) {                      /* the top row of the quadrant (pad row 3): P1 P2 P3, the 4th pad spare */
+        r.n.track = 1;
+        CHECK(press(&r, p, 3, 100, o, 2) == (p == 1 ? 0u : 1u));   /* (a part: only a select, none when it is current) */
+        CHECK(r.n.track == p);
+    }
+    CHECK(press(&r, 3, 3, 100, o, 2) == 0 && colour(&r, 3, 3) == 0 && r.n.track == 2);                      /* the spare pad: nothing, dark */
+    for (uint8_t l = 0; l < JLN_LANES; l++) {                      /* lane l at x = l % 4, y = l / 4: row 1 (y 0) lanes 1-4, row 2 lanes 5-8, row 3 lanes 9-10 */
+        uint8_t x = l % 4u, y = (uint8_t)(l / 4u);
+        CHECK(press(&r, x, y, 100, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + l && o[1].kind == JLAPP_ACT_TRACK_ON && o[1].track == JLN_LANE0 + l);
+        CHECK(r.n.track == JLN_LANE0 + l);
+        CHECK(press(&r, x, y, 0, o, 2) == 1 && o[0].kind == JLAPP_ACT_TRACK_OFF && o[0].track == JLN_LANE0 + l);
+    }
+    CHECK(JLN_LANE0 + 0u == 4u && JLN_LANES == 10u && JLN_PARTS == 3u && JLN_DRUM_TRACK == 3u);
+    CHECK(press(&r, 2, 2, 100, o, 2) == 0 && press(&r, 3, 2, 100, o, 2) == 0 && r.n.track == JLN_LANE0 + 9u);   /* the two spare pads of the third lane row */
+    CHECK(colour(&r, 2, 2) == 0 && colour(&r, 3, 2) == 0);
+}
+
+static void test_lanes_a_part_pad_only_selects_and_an_already_current_one_does_nothing(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    lane_rig(&r, JLST_DRUM);
+    r.n.track = 7;
+    CHECK(press(&r, 1, 3, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 1 && r.n.track == 1);   /* stopped, can_play: a lane would audition, a part does not */
+    CHECK(press(&r, 1, 3, 0, o, 2) == 0 && r.s.track_held == 0);
+    CHECK(press(&r, 1, 3, 100, o, 2) == 0);                       /* the part is current already */
+    CHECK(press(&r, 2, 3, 100, o, 1) == 1 && r.n.track == 2);     /* one act of room is enough for a part */
+}
+
+static void test_lanes_the_colours(void)
+{
+    struct rig r;
+    lane_rig(&r, JLST_DRUM);
+    r.n.track = 1;                                                /* P2 chosen */
+    CHECK(colour(&r, 0, 3) == JLST_COLOR_PART_DIM && colour(&r, 1, 3) == JLST_COLOR_PART && colour(&r, 2, 3) == JLST_COLOR_PART_DIM && colour(&r, 3, 3) == 0);
+    CHECK(JLST_COLOR_PART == 37u && JLST_COLOR_PART_DIM == 39u);  /* LIGHT_BLUE and its third */
+    for (uint8_t l = 0; l < JLN_LANES; l++)
+        CHECK(colour(&r, l % 4u, (uint8_t)(l / 4u)) == JLST_COLOR_TRACK_IDLE);   /* the lanes yellow */
+    r.n.track = JLN_LANE0 + 5u;                                   /* lane 6 chosen: x 1, y 1 */
+    CHECK(colour(&r, 1, 1) == JLST_COLOR_TRACK_CURRENT && colour(&r, 0, 1) == JLST_COLOR_TRACK_IDLE && colour(&r, 1, 3) == JLST_COLOR_PART_DIM);
+    played(&r, 0, JLN_LANE0 + 2u, 60, r.c.now_ms);                /* lane 3 sounds */
+    CHECK(colour(&r, 2, 0) == JLST_COLOR_TRACK_PLAYING);
+    r.s.track_held = (uint16_t)(1u << (JLN_LANE0 + 9u));          /* lane 10's pad is down */
+    CHECK(colour(&r, 1, 2) == JLST_COLOR_TRACK_PLAYING);
+    played(&r, 1, 0, 60, r.c.now_ms);                             /* a part that sounds keeps its selection colours */
+    r.n.track = 0;
+    CHECK(colour(&r, 0, 3) == JLST_COLOR_PART);
+}
+
+static void test_lanes_the_pads_play_while_the_transport_runs_only_when_recording(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    lane_rig(&r, JLST_DRUM);
+    r.c.transport_playing = 1;
+    CHECK(press(&r, 1, 0, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + 1u && r.s.track_held == 0);   /* running, not recording: select only (as the drum pads) */
+    r.c.recording = 1;
+    CHECK(press(&r, 2, 0, 100, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[1].kind == JLAPP_ACT_TRACK_ON && o[1].track == JLN_LANE0 + 2u);   /* recording: it plays, the unit records the hit */
+    CHECK(press(&r, 2, 0, 0, o, 2) == 1 && o[0].kind == JLAPP_ACT_TRACK_OFF);
+    CHECK(press(&r, 0, 3, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 0);   /* a part still only selects */
+    r.c.can_play = 0;
+    CHECK(press(&r, 3, 0, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT);   /* no PLAY: select only */
+    rig_init(&r, JLST_DRUM);                                      /* the flag off: recording changes nothing: the Digitone's drum pads only select while it runs */
+    r.c.transport_playing = 1;
+    r.c.recording = 1;
+    CHECK(press(&r, 1, 3, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT);
+}
+
+static void test_lanes_the_melodic_mode_shows_the_lanes_on_the_drum_track_and_the_keyboard_on_a_part(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    lane_rig(&r, JLST_MELODIC);
+    r.n.track = 1;                                                /* a part: the keyboard as ever */
+    CHECK(colour(&r, 0, 3) != JLST_COLOR_PART && colour(&r, 0, 3) != JLST_COLOR_PART_DIM);
+    CHECK(press(&r, 0, 0, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_NOTE_ON);
+    r.n.track = JLN_DRUM_TRACK;                                   /* the drum track: the same lane pads as the drum step mode, kick bottom left */
+    CHECK(colour(&r, 0, 3) == JLST_COLOR_PART_DIM && colour(&r, 2, 3) == JLST_COLOR_PART_DIM && colour(&r, 3, 3) == 0);
+    CHECK(colour(&r, 0, 0) == JLST_COLOR_TRACK_IDLE && colour(&r, 1, 2) == JLST_COLOR_TRACK_IDLE && colour(&r, 2, 2) == 0);
+    CHECK(press(&r, 0, 0, 0, o, 2) == 1 && o[0].kind == JLAPP_ACT_NOTE_OFF);   /* the key pressed on the part ends, whatever the quadrant is now */
+    CHECK(press(&r, 1, 1, 100, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + 5u && o[1].kind == JLAPP_ACT_TRACK_ON);
+    CHECK(press(&r, 1, 3, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 1 && r.n.track == 1);   /* P2: the track is a part again */
+    CHECK(press(&r, 1, 1, 0, o, 2) == 1 && o[0].kind == JLAPP_ACT_TRACK_OFF && o[0].track == JLN_LANE0 + 5u);   /* the lane pad that was down when the part was picked: its end */
+    CHECK(r.s.track_held == 0);
+}
+
+static void test_lanes_a_melodic_step_on_a_lane_toggles_the_trig_whatever_key_was_picked(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    lane_rig(&r, JLST_MELODIC);
+    r.n.track = JLN_LANE0 + 2u;
+    r.s.note = 64;                                                /* a key was picked on a part before */
+    feed(&r, 0, 4, 1);
+    CHECK(press(&r, 1, 7, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_STEP && o[0].op == JDL_STEP_TRIG && o[0].track == JLN_LANE0 + 2u);   /* a trig, not a note of the picked key */
+    r.n.track = 0;
+    feed(&r, 0, 4, 1);
+    CHECK(press(&r, 2, 7, 100, o, 2) == 1 && o[0].op == JDL_STEP_NOTE && o[0].note == 64);   /* a part: the key's note as ever */
+}
+
 int main(void)
 {
+    test_lanes_flag_off_the_drum_quadrant_is_the_16_tracks();
+    test_lanes_the_quadrant_is_parts_on_the_top_row_and_lanes_below_kick_bottom_left();
+    test_lanes_a_part_pad_only_selects_and_an_already_current_one_does_nothing();
+    test_lanes_the_colours();
+    test_lanes_the_pads_play_while_the_transport_runs_only_when_recording();
+    test_lanes_the_melodic_mode_shows_the_lanes_on_the_drum_track_and_the_keyboard_on_a_part();
+    test_lanes_a_melodic_step_on_a_lane_toggles_the_trig_whatever_key_was_picked();
     test_loop_the_pads_are_blocks_of_8_steps();
     test_loop_a_default_16_step_pattern_is_two_pads();
     test_loop_hold_one_pad_and_press_a_second_is_a_range_of_steps();

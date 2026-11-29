@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Host tests of jank's Launchpad core built as another unit builds it (docs/launchpad.md, "Using the core on another unit"): tests/lpunit_unity.c, the FM-1's file set as
- * one unit, its own scales (tests/lpunit/), the clips page. tests/run.sh builds it with the FM-1's configuration (JLN_TRACKS 15, JLCL_TRACKS 4, no Record, no Delete) and
+ * one unit, its own scales (tests/lpunit/), the clips page. tests/run.sh builds it with the FM-1's configuration (JLN_TRACKS 15, JLCL_TRACKS 4, Record, no Delete) and
  * with 4 tracks; the checks follow the configuration. Exit status: the number of failed checks. */
 #include <stdio.h>
 #include <string.h>
@@ -304,19 +304,81 @@ static void test_a_note_held_into_the_clips_page_ends(void)
     CHECK(a.mode == JLAPP_MODE_SESSION && t_pad(&a, 0, 3, 0, o) == 1 && o[0].kind == JLAPP_ACT_NOTE_OFF);
 }
 
-/* no Record, no Delete (JLAPP_RECORD 0, JLAPP_ERASE 0): dark, doing nothing */
+/* a unit without Record or Delete (JLAPP_RECORD 0, JLAPP_ERASE 0): the button dark, doing nothing, each by its own switch */
 static void test_record_and_delete_absent(void)
 {
     struct jlapp a = t_fresh();
     struct jlapp_act o[2];
     struct jlx_frame f;
-    if (JLAPP_RECORD || JLAPP_ERASE)
-        return;
-    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 127, o) == 0 && t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 0, o) == 0 && !a.erase_on);
-    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127, o) == 0 && !strcmp(t_msg(&a), ""));
+    if (!JLAPP_ERASE) {
+        CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 127, o) == 0 && t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 0, o) == 0 && !a.erase_on);
+        jlapp_frame(&a, &f);
+        CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_DELETE].color == 0);
+    }
+    if (!JLAPP_RECORD) {
+        CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127, o) == 0 && !strcmp(t_msg(&a), ""));
+        jlapp_frame(&a, &f);
+        CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color == 0);
+    }
     jlapp_frame(&a, &f);
-    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_DELETE].color == 0 && f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color == 0);
     CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_START_STOP].color == JLAPP_GREEN_THIRD);
+}
+
+/* The FM-1's Record (the User 2026-11-29: "just like the DN2's"): arms and disarms through JLAPP_ACT_RECORD, lit RED when armed or recording, from the unit's own state
+ * (jlapp_set_record each pass); on the pages the Digitone has it on (Note, the step modes, the scale page, the colour chart), not the mixer or the clips page */
+static void test_record_present(void)
+{
+    struct jlapp a = t_fresh();
+    struct jlapp_act o[2];
+    struct jlx_frame f;
+    if (!JLAPP_RECORD)
+        return;
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color == JLAPP_RED_THIRD);                 /* off: dim red */
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127, o) == 1 && o[0].kind == JLAPP_ACT_RECORD && o[0].vel == 1 && !strcmp(t_msg(&a), "RECORD ON"));
+    t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 0, o);
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color == JLAPP_RED);
+    jlapp_tick(&a, 1000u + JLAPP_RECORD_HOLD_MS);
+    jlapp_set_record(&a, 1, 1, 0, 0);                                                     /* the unit's own state: not armed (its REC key, or a refusal): the light follows */
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color == JLAPP_RED_THIRD && !a.record_on);
+    jlapp_set_record(&a, 1, 1, JDL_REC_ARMED, 0);                                         /* armed from the panel */
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color == JLAPP_RED);
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127, o) == 1 && o[0].vel == 0);     /* a press while armed: off */
+    jlapp_tick(&a, 5000);
+    jlapp_set_record(&a, 1, 1, JDL_REC_RECORDING, 0);                                     /* recording */
+    CHECK(a.record_on);
+    t_button(&a, JLX_TOP, 4, 127);                                                        /* the Session (clips) page: no Record, dark */
+    t_button(&a, JLX_TOP, 4, 0);
+    CHECK(a.mode == JLAPP_MODE_SESSION && t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127, o) == 0);
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color == 0);
+}
+
+/* the parts and lanes layout on the FM-1's configuration (15 tracks: the 4, then the drum track's lanes): the lanes 4..13, the colours, 4 track pads; a unit with fewer tracks does not take it */
+static void test_the_lanes_layout(void)
+{
+    struct jlapp a = t_fresh();
+    struct jlapp_act o[2];
+    if (JLN_TRACKS < JLN_LANE0 + JLN_LANES)
+        return;
+    jlapp_set_lane_layout(&a, 1);
+    t_button(&a, JLX_TOP, 6, 127);                                                        /* Custom twice: drum step */
+    t_button(&a, JLX_TOP, 6, 127);
+    CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_DRUM);
+    CHECK(t_colour(&a, 0, 3) == 37u && t_colour(&a, 1, 3) == 39u && t_colour(&a, 3, 3) == 0 && t_colour(&a, 0, 0) == 13u && t_colour(&a, 1, 2) == 13u && t_colour(&a, 2, 2) == 0);
+    CHECK(t_pad(&a, 1, 1, 100, o) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + 5u && o[1].kind == JLAPP_ACT_TRACK_ON);   /* lane 6: x 1, y 1 */
+    CHECK(t_colour(&a, 1, 1) == 5u);                                                      /* down: RED */
+    t_pad(&a, 1, 1, 0, o);
+    CHECK(t_colour(&a, 1, 1) == 21u);                                                     /* GREEN: the lane shown */
+    t_button(&a, JLX_TOP, TOP_NOTE, 127);
+    t_button(&a, JLX_TOP, TOP_NOTE, 0);                                                   /* Note mode: the 4 tracks, the lane is the drum track */
+    CHECK(a.mode == JLAPP_MODE_NOTE && a.n.track == JLN_DRUM_TRACK);
+    a.track_pads = JLAPP_TRACKS_SELECT;
+    CHECK(t_colour(&a, 0, 1) == 39u && t_colour(&a, 2, 1) == 39u && t_colour(&a, 3, 1) == 13u && t_colour(&a, 4, 1) == 0 && t_colour(&a, 7, 0) == 0);
+    CHECK(t_pad(&a, 4, 1, 100, o) == 0 && a.n.track == JLN_DRUM_TRACK);
 }
 
 /* the messages' own formatter (no stdio): %s, %u, upper case, 7-bit, cut at 20 */
@@ -363,6 +425,8 @@ int main(void)
     test_the_clips_page();
     test_a_note_held_into_the_clips_page_ends();
     test_record_and_delete_absent();
+    test_record_present();
+    test_the_lanes_layout();
     test_the_formatter();
     test_x_only_and_no_fixed_velocity();
     printf("test_lpunit (%u tracks, %u clip columns): %d checks, %d failed\n", (unsigned)JLN_TRACKS, (unsigned)JLCL_TRACKS, checks, fails);

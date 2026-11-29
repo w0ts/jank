@@ -1791,8 +1791,177 @@ static void test_a_note_held_when_the_mixer_opens_still_ends(void)
     CHECK(acts(&a, pad(1, 0, 0), &o) == 1 && o.kind == JLAPP_ACT_NOTE_OFF);   /* its release still ends the note */
 }
 
+/* ---- the parts and lanes layout (the FM-1, the User 2026-11-29): jlapp_set_lane_layout ---- */
+
+/* the Record button's pages are the Digitone's own (the same code): Note, melodic step, drum step, the scale page and the colour chart press it; the mixer and the Session page do not */
+static void test_the_record_button_pages_are_the_same_with_the_lanes_layout(void)
+{
+    for (int lanes = 0; lanes <= 1; lanes++) {
+        struct jlapp a = fresh();
+        struct jlapp_act o;
+        struct jlx_frame f;
+        jlapp_set_lane_layout(&a, lanes);
+        jlapp_tick(&a, 1000);
+        CHECK(acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 1 && o.kind == JLAPP_ACT_RECORD && o.vel == 1);           /* Note mode */
+        acts(&a, side(JLAPP_SIDE_RECORD, 127), &o);
+        acts(&a, top(6, 127), &o);                                                                                      /* melodic step */
+        CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_MELODIC && acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 1 && o.kind == JLAPP_ACT_RECORD);
+        acts(&a, side(JLAPP_SIDE_RECORD, 127), &o);
+        acts(&a, top(6, 127), &o);                                                                                      /* drum step */
+        CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_DRUM && acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 1 && o.kind == JLAPP_ACT_RECORD);
+        jlapp_frame(&a, &f);
+        CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color == JLAPP_RED);
+        acts(&a, side(JLAPP_SIDE_RECORD, 127), &o);
+        acts(&a, top(NOTE_BTN, 127), &o);                                                                               /* the scale page (Note held) */
+        CHECK(a.page && acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 1 && o.kind == JLAPP_ACT_RECORD);
+        jlapp_frame(&a, &f);
+        CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color != 0);
+        acts(&a, side(JLAPP_SIDE_RECORD, 127), &o);
+        acts(&a, top(NOTE_BTN, 0), &o);
+        hold_session(&a);                                                                                               /* the colour chart */
+        CHECK(a.mode == JLAPP_MODE_PALETTE && acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 1 && o.kind == JLAPP_ACT_RECORD);
+        jlapp_frame(&a, &f);
+        CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color != 0);
+        acts(&a, side(JLAPP_SIDE_RECORD, 127), &o);
+        acts(&a, top(BUTTON_SESSION_IDX, 127), &o);
+        acts(&a, top(BUTTON_SESSION_IDX, 127), &o);                                                                     /* (back out of the chart) */
+        acts(&a, top(7, 127), &o);                                                                                      /* the mixer: scene 8 is a view there */
+        CHECK(a.mode == JLAPP_MODE_MIXER && acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 0);
+    }
+}
+
+static void test_lanes_note_mode_has_four_track_pads_three_light_blue_and_the_drum_track_yellow(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o;
+    jlapp_set_lane_layout(&a, 1);
+    jlapp_tick(&a, 1000);
+    a.track_pads = JLAPP_TRACKS_SELECT;
+    CHECK(JLAPP_NOTE_TRACKS == 4u);
+    CHECK(colour(&a, 0, 1) == JLST_COLOR_PART && colour(&a, 1, 1) == JLST_COLOR_PART_DIM && colour(&a, 2, 1) == JLST_COLOR_PART_DIM);   /* P1 chosen: bright, the others a third */
+    CHECK(colour(&a, 3, 1) == JLST_COLOR_DRUM_DIM);                                                                                      /* track 4: the drum track, YELLOW_THIRD while not chosen */
+    for (uint8_t x = 4; x < 8; x++)
+        CHECK(colour(&a, x, 1) == 0);                                                                                                  /* no pad for a fifth track ... */
+    for (uint8_t x = 0; x < 8; x++)
+        CHECK(colour(&a, x, 0) == 0);                                                                                                  /* ... nor for the second row of 8 */
+    CHECK(acts(&a, pad(5, 1, 100), &o) == 0 && a.n.track == 0);                                                                          /* a pad past the 4 does nothing */
+    CHECK(acts(&a, pad(3, 1, 100), &o) == 1 && o.kind == JLAPP_ACT_SELECT && o.track == 3 && a.n.track == 3);
+    CHECK(colour(&a, 3, 1) == JLST_COLOR_TRACK_IDLE && colour(&a, 0, 1) == JLST_COLOR_PART_DIM);                                          /* the drum track chosen: YELLOW, the parts a third */
+    CHECK(JLST_COLOR_TRACK_IDLE == 13u && JLST_COLOR_DRUM_DIM == 15u);
+    a.track_pads = JLAPP_TRACKS_TRIGGER;                                                                                                 /* TRIGGER shows the same 4 */
+    CHECK(colour(&a, 1, 1) == JLST_COLOR_PART_DIM && colour(&a, 3, 1) == JLST_COLOR_TRACK_IDLE && colour(&a, 4, 1) == 0);
+    CHECK(acts(&a, pad(4, 1, 100), &o) == 0 && a.track_held == 0);
+    CHECK(acts(&a, pad(1, 1, 100), &o) == 1 && o.kind == JLAPP_ACT_TRACK_ON && o.track == 1);
+}
+
+static void test_lanes_the_arrows_switch_between_the_four_tracks(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o;
+    struct jlx_frame f;
+    jlapp_set_lane_layout(&a, 1);
+    jlapp_tick(&a, 1000);
+    for (uint8_t t = 1; t <= 3; t++) {
+        CHECK(acts(&a, top(3, 127), &o) == 1 && o.kind == JLAPP_ACT_SELECT && o.track == t);
+        acts(&a, top(3, 0), &o);
+    }
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_TOP0 + 3].color == JLAPP_COLOR_ARROW_OFF && f.led[JLX_TOP0 + 2].color == JLAPP_COLOR_ARROW_ON);   /* the last of the 4: right is dim */
+    CHECK(acts(&a, top(3, 127), &o) == 0 && a.n.track == 3);                                                             /* no fifth track */
+    acts(&a, top(3, 0), &o);
+    a.n.track = JLN_LANE0 + 4u;                                                                                          /* a lane (the drum step mode chose it): the arrows step from the drum track */
+    CHECK(acts(&a, top(2, 127), &o) == 1 && o.kind == JLAPP_ACT_SELECT && o.track == 2);
+    acts(&a, top(2, 0), &o);
+    a.n.track = JLN_LANE0 + 4u;
+    CHECK(acts(&a, top(3, 127), &o) == 1 && o.kind == JLAPP_ACT_SELECT && o.track == JLN_DRUM_TRACK);
+}
+
+static void test_lanes_the_scale_pages_track_rows_are_the_four_tracks(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o;
+    jlapp_set_lane_layout(&a, 1);
+    jlapp_tick(&a, 1000);
+    acts(&a, top(NOTE_BTN, 127), &o);
+    CHECK(colour(&a, 0, 1) == JLST_COLOR_PART && colour(&a, 3, 1) == JLST_COLOR_DRUM_DIM && colour(&a, 4, 1) == 0 && colour(&a, 0, 0) == 0);
+    CHECK(acts(&a, pad(6, 1, 100), &o) == 0 && a.n.track == 0);
+    CHECK(acts(&a, pad(2, 1, 100), &o) == 1 && o.kind == JLAPP_ACT_SELECT && o.track == 2);
+    acts(&a, top(NOTE_BTN, 0), &o);
+}
+
+/* the drum step mode through the app: the parts row, the lanes under it, the messages, the lights; Note mode takes a lane back to the drum track */
+static void test_lanes_the_drum_step_mode_and_note_mode(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o[2];
+    jlapp_set_lane_layout(&a, 1);
+    jlapp_tick(&a, 1000);
+    acts(&a, top(6, 127), o);                                                            /* melodic step */
+    acts(&a, top(6, 127), o);                                                            /* drum step */
+    CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_DRUM);
+    CHECK(colour(&a, 0, 3) == JLST_COLOR_PART && colour(&a, 1, 3) == JLST_COLOR_PART_DIM && colour(&a, 3, 3) == 0 && colour(&a, 0, 0) == JLST_COLOR_TRACK_IDLE && colour(&a, 3, 2) == 0);
+    say_nothing_yet(&a);
+    CHECK(jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 0, 2, 0, 100}, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + 2u && o[1].kind == JLAPP_ACT_TRACK_ON);
+    CHECK(a.n.track == JLN_LANE0 + 2u && strcmp(msg(&a), "LANE 3") == 0);
+    CHECK(colour(&a, 2, 0) == JLST_COLOR_TRACK_PLAYING);                                  /* down: RED */
+    jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 0, 2, 0, 0}, o, 2);
+    CHECK(colour(&a, 2, 0) == JLST_COLOR_TRACK_CURRENT && colour(&a, 0, 3) == JLST_COLOR_PART_DIM);
+    CHECK(jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 3, 1, 0, 100}, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 1 && strcmp(msg(&a), "TRACK 2") == 0);   /* P2: selected, no sound */
+    jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 1, 3, 0, 0}, o, 2);
+    a.n.track = JLN_LANE0 + 6u;                                                           /* a lane chosen, then a tap on Note: Note mode has 4 tracks: the drum track */
+    acts(&a, top(NOTE_BTN, 127), o);
+    acts(&a, top(NOTE_BTN, 0), o);
+    CHECK(a.mode == JLAPP_MODE_NOTE && a.n.track == JLN_DRUM_TRACK);
+}
+
+/* the quadrant's pads play while the transport runs when the Record button is lit (so the notes are recorded); not otherwise */
+static void test_lanes_the_pads_play_while_recording(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o[2];
+    jlapp_set_lane_layout(&a, 1);
+    jlapp_tick(&a, 1000);
+    jlapp_set_transport(&a, 1);
+    acts(&a, top(6, 127), o);
+    acts(&a, top(6, 127), o);                                                            /* drum step */
+    CHECK(jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 0, 1, 0, 100}, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT);   /* running: select only */
+    jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 0, 1, 0, 0}, o, 2);
+    CHECK(jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127}, o, 2) == 1 && o[0].kind == JLAPP_ACT_RECORD && o[0].vel == 1);
+    CHECK(jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 0, 3, 0, 100}, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[1].kind == JLAPP_ACT_TRACK_ON && o[1].track == JLN_LANE0 + 3u);   /* recording: it plays */
+    jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 0, 3, 0, 0}, o, 2);
+    jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127}, o, 2);   /* off again */
+    CHECK(jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 0, 2, 0, 100}, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT);
+}
+
+/* the flag off (the Digitone): 16 track pads, the arrows through all 16, the drum quadrant the 16 tracks, as before */
+static void test_lanes_flag_off_is_the_digitones_layout(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o[2];
+    jlapp_tick(&a, 1000);
+    CHECK(a.lanes == 0);
+    a.track_pads = JLAPP_TRACKS_SELECT;
+    CHECK(colour(&a, 0, 1) == JLAPP_COLOR_TRACK_CURRENT && colour(&a, 1, 1) == JLAPP_COLOR_TRACK_IDLE && colour(&a, 7, 0) == JLAPP_COLOR_TRACK_IDLE);
+    CHECK(acts(&a, pad(5, 1, 100), o) == 1 && a.n.track == 5);                           /* a fifth, a sixth ... track pad */
+    for (int i = 0; i < 12; i++) {
+        acts(&a, top(3, 127), o);
+        acts(&a, top(3, 0), o);
+    }
+    CHECK(a.n.track == 15);
+    acts(&a, top(6, 127), o);
+    acts(&a, top(6, 127), o);
+    CHECK(colour(&a, 3, 0) == JLST_COLOR_TRACK_CURRENT && colour(&a, 0, 3) == JLST_COLOR_TRACK_IDLE);   /* the 16 tracks: track 16 bottom right */
+}
+
 int main(void)
 {
+    test_the_record_button_pages_are_the_same_with_the_lanes_layout();
+    test_lanes_note_mode_has_four_track_pads_three_light_blue_and_the_drum_track_yellow();
+    test_lanes_the_arrows_switch_between_the_four_tracks();
+    test_lanes_the_scale_pages_track_rows_are_the_four_tracks();
+    test_lanes_the_drum_step_mode_and_note_mode();
+    test_lanes_the_pads_play_while_recording();
+    test_lanes_flag_off_is_the_digitones_layout();
     test_the_loop_selector_in_the_app();
     test_capture_enters_the_mixer_and_the_buttons_follow();
     test_scene_buttons_pick_the_view_and_say_it();
