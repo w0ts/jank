@@ -53,4 +53,14 @@ menu "jank"
             The XIAO has no LINE IN. This samples pad D3 (GPIO4) with the LINE IN path (main/linein.c) so it can be tried
             on the bench: a line signal through a bias network to D3 (docs/linein.md), then `set source line`. Off in the
             normal XIAO build (USB audio only). firmware/sdkconfig.linein-bench turns it on.
+
+    config JANK_DN2_AUDIO_CLIENT
+        bool "Start the USB audio client in host mode on a board whose table says host_audio = 0 (the XIAO): the Digitone's audio test"
+        depends on JANK_BOARD_XIAO || JANK_BOARD_AUTO
+        default n
+        help
+            The XIAO's table has host_audio = 0 (its internal RAM is the host library's pipes, board.c), so the audio client
+            never starts and the Digitone's full-speed audio (JK_DN2_AUDIO, usb_uac_host.c) is never opened. On: the client
+            (two tasks, 7 KB of stack) starts there too; the beat tracker still does not run. Off: the XIAO as it was.
+            firmware/sdkconfig.dn2audio turns it on. Not measured: whether a Launchpad's claim still fits with it on.
 endmenu

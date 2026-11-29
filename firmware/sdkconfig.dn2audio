@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The Digitone audio test on a XIAO: the USB audio client starts in host mode (Kconfig JANK_DN2_AUDIO_CLIENT). JANK_EXTRA_DEFAULTS=sdkconfig.dn2audio
+CONFIG_JANK_DN2_AUDIO_CLIENT=y
