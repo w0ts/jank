@@ -328,8 +328,8 @@ static void test_record_and_delete_absent(void)
     CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_START_STOP].color == JLAPP_GREEN_THIRD);
 }
 
-/* Delete on the FM-1 (the User 2026-11-29: "we need it on fm1 too"): scene 6 held asks for JLAPP_ACT_ERASE (track, vel 1), let go ends it (vel 0), PINK held / PINK_THIRD, in Note mode and the step
- * modes; the mixer's scene 6 is a view; the page keeps it dark */
+/* Delete on the FM-1 (the User 2026-11-29: "we need it on fm1 too"): scene 4 held asks for JLAPP_ACT_ERASE (track, vel 1), let go ends it (vel 0), PINK held / PINK_THIRD, in Note mode and the step
+ * modes; the mixer's scene 4 is a view; the page keeps it dark */
 static void test_delete_present(void)
 {
     struct jlapp a = t_fresh();
@@ -348,7 +348,7 @@ static void test_delete_present(void)
     CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 127, o) == 1 && o[0].vel == 1);
     CHECK(t_pad(&a, 0, 7, 100, o) == 0);                                                  /* (steps are not read: nothing to toggle) */
     t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 0, o);
-    t_button(&a, JLX_TOP, 7, 127);                                                        /* the mixer: scene 6 is a view, not Delete */
+    t_button(&a, JLX_TOP, 7, 127);                                                        /* the mixer: scene 4 is a view, not Delete */
     CHECK(a.mode == JLAPP_MODE_MIXER && t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 127, o) == 0 && !a.erase_on);
 }
 

@@ -132,7 +132,7 @@ enum jlapp_mode { JLAPP_MODE_NOTE, JLAPP_MODE_STEP, JLAPP_MODE_MIXER, JLAPP_MODE
 #define JLAPP_COLOR_REDO 37u                /* LIGHT_BLUE */
 #define JLAPP_COLOR_REDO_DIM 39u            /* LIGHT_BLUE_THIRD */
 #define JLAPP_SIDE_START_STOP 4u            /* the side buttons, top (scene 1) = 0: scene 5 */
-#define JLAPP_SIDE_DELETE 5u                /* scene 6 (owner 2026-11-24): held, the Digitone erases the track's steps as its playhead passes; Note and step modes (the mixer's scene 6 is a view).
+#define JLAPP_SIDE_DELETE 3u                /* scene 4 (owner 2026-11-24 on scene 6; the User 2026-11-29 moved it to scene 4: the scene buttons of Note and the step modes are 1 undo, 2 redo, 3 grid speed (not yet), 4 erase, 5 play/pause, 6 mute and 7 solo (not yet), 8 record): held, the Digitone erases the track's steps as its playhead passes; Note and step modes (the mixer's scene 4 is a view).
                                              * Scene 8 will be Record, lit once the Digitone has a record command (dn2-wishes stage 7) */
 #define JLAPP_SIDE_RECORD 7u                /* scene 8 (owner 2026-11-24, red): the Digitone's own live record, RECORD 58 (dn2-wishes stage 7); Note and step modes. RED when armed or recording, RED_THIRD
                                              * when not, dark on a Digitone that has no RECORD. It does not start the sequencer: it arms, and recording runs while the sequencer plays */

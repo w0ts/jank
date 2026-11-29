@@ -168,7 +168,8 @@ hands it to `usb_lp.c` every second).
   carries the transport and the patterns; what that costs the Digitone is not measured).
 - `diag`: `hostdiag_tr=sent:<TRANSPORT sent>,ok:<not refused>,dn2:<0 stopped, 1 playing, 2 paused, -1 none read>,peers:<1: Link leads>,follows:<starts / stops the Digitone's keys
   asked of Jank's session>,chains:<CHAIN sent>,chain_ok:<not refused>,tstop:<TRANSPORT STOPs after Jank's MIDI Stop>`. Host-tested (`tests/test_lptrans.c`); not tried on hardware.
-- **Delete = scene button 6, held, in Note and step modes** (owner 2026-11-24: "hold Delete wipes the current track under the playhead"; PINK_THIRD dim, PINK while held; in the mixer scene 6 is a view): the Digitone
+- **The scene buttons of Note and the step modes** (the User 2026-11-29, one map for both units): 1 UNDO, 2 REDO (`JLAPP_UNDO` units: the FM-1), 3 grid speed (not yet), **4 Delete**, 5 play / pause (start / stop), 6 mute and 7 solo (not yet), 8 Record. In `core/jank_lpapp.h` they are named constants: `JLAPP_SIDE_UNDO` 0, `JLAPP_SIDE_REDO` 1, `JLAPP_SIDE_DELETE` 3, `JLAPP_SIDE_START_STOP` 4, `JLAPP_SIDE_RECORD` 7 (index = scene - 1); handled in `side_event` and lit in `jlapp_frame` (both in `core/jank_lpapp.c`, the non-mixer part at the end of `jlapp_frame`). Scenes 3, 6 and 7 are dark and do nothing. In the mixer the scenes pick the view as before.
+- **Delete = scene button 4, held, in Note and step modes** (owner 2026-11-24, on scene 6 until 2026-11-29: "hold Delete wipes the current track under the playhead"; PINK_THIRD dim, PINK while held; in the mixer scene 4 is a view): the Digitone
   **erases the track's steps as its own playhead passes them** (LIVE ERASE, 44 sub 3 with a u16 track mask, there since its lp2, dn2-wishes: it deletes each step just before it plays, never sounds it, so it is the Digitone's playhead and not Jank's
   extrapolation; it ends on LIVE OFF, the 10 s lease, REMOTE CONTROL OFF or USB down). The track is the current one when the button went down; letting go (or the Launchpad going away) sends mask 0. **In the step modes (melodic and drum) a step pad pressed while Delete is held clears that step** (owner: "delete should clear pressed steps in step seq";
   STEP clear, whatever the trig held; an empty step stays empty and no trig is ever set while Delete is held). Known limit (dn2-wishes): the first step after PLAY
@@ -365,7 +366,7 @@ run-time choice. `core/jank_lpunit.h` holds the configuration, its `#ifndef` def
 | `JLAPP_CLIPS` | 0 | 1 | the Session page: 0 the Digitone's 128 patterns, 1 the unit's clips (`core/jank_lpclips.[ch]`) |
 | `JLCL_TRACKS` | `JLN_TRACKS` | 4 | the clips page's track columns, 1..7 |
 | `JLCL_SLOTS` | 16 | 16 | a track's slots, and the scenes |
-| `JLAPP_RECORD`, `JLAPP_ERASE` | 1 | 1, 1 | scene 8 Record, scene 6 Delete; 0: dark, doing nothing, their code compiled away. The FM-1 has both since 2026-11-29 (below) |
+| `JLAPP_RECORD`, `JLAPP_ERASE` | 1 | 1, 1 | scene 8 Record, scene 4 Delete; 0: dark, doing nothing, their code compiled away. The FM-1 has both since 2026-11-29 (below) |
 | `JLAPP_UNDO` | 0 | 1 | scenes 1 and 2 are UNDO and REDO (`JLAPP_ACT_UNDO` / `REDO`; below); 0 (the Digitone has no such command): dark, doing nothing, compiled away |
 | `JLN_PARTS`, `JLN_DRUM_TRACK`, `JLN_LANE0`, `JLN_LANES` | 3, 3, 4, 10 | the same | the parts and lanes layout's tracks (below): parts 0..2, the drum track 3, its lanes 4..13; used only when the unit turns the layout on |
 | `JLX_ONLY_X` | 0 | 1 | 1: the Launchpad X alone: the other models' table, SysEx and code paths (`core/jank_lpx.h`) compiled away |
@@ -407,7 +408,7 @@ lane is not shown). With the flag on:
   chosen in the drum step mode counts as the drum track there, and a tap on Note puts it back to the drum track (Note mode has 4 tracks). In Note mode the drum track's notes are still the lanes' GM-style notes.
 - The mixer and the clips page are not changed.
 
-**Delete on the FM-1** (the User 2026-11-29: "we need it on fm1 too"): `JLAPP_ERASE` 1, the same button as the Digitone's (scene 6 held, in Note and the step modes; PINK_THIRD, PINK while held; a step pad pressed while it is held clears that step). The press asks `JLAPP_ACT_ERASE` (track = the current track, vel 1; vel 0 when let go or the Launchpad goes away); the unit wipes that track's steps as its playhead reaches them, before they sound.
+**Delete on the FM-1** (the User 2026-11-29: "we need it on fm1 too"): `JLAPP_ERASE` 1, the same button as the Digitone's (scene 4 held, in Note and the step modes; PINK_THIRD, PINK while held; a step pad pressed while it is held clears that step). The press asks `JLAPP_ACT_ERASE` (track = the current track, vel 1; vel 0 when let go or the Launchpad goes away); the unit wipes that track's steps as its playhead reaches them, before they sound.
 
 **Undo and Redo on the FM-1** (the User 2026-11-29: "undo redo of course (on the scene button)", "we use top ones"): `JLAPP_UNDO` 1. **Scene 1 UNDO, scene 2 REDO**, in Note mode and the step modes (the mixer's scenes are views; the Session page keeps them dark). The unit gives its state each pass with `jlapp_set_undo(a, can_undo, can_redo)`; a press with a level asks `JLAPP_ACT_UNDO` / `JLAPP_ACT_REDO` (one act per press) and says UNDO / REDO; with none it says EMPTY and does nothing else (no act, no flash). Lights: UNDO AMBER_THIRD (11) and REDO LIGHT_BLUE_THIRD (39) always, AMBER (9) / LIGHT_BLUE (37) for `JLAPP_UNDO_FLASH_MS` (150 ms) after a press that did something.
 

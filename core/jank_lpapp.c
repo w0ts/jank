@@ -57,9 +57,12 @@ void jlapp_init(struct jlapp *a, const struct jln_scale *scale)
 
 static void say_chart_page(struct jlapp *a) { jlapp_say(a, "COLOURS %u-%u", (unsigned)a->palette_page * 64u, (unsigned)a->palette_page * 64u + 63u); }
 
+static void sync_step_kind(struct jlapp *a);
+
 void jlapp_tick(struct jlapp *a, uint32_t now_ms)
 {
     a->now_ms = now_ms;
+    sync_step_kind(a);                 /* (the layout's step mode is the current track's, however the track changed) */
     if (a->sess_down && (uint32_t)(now_ms - a->sess_down_ms) >= JLAPP_SESSION_HOLD_MS) {   /* Session held: the colour chart (jank_lpapp.h), on its first page, while it is still down */
         a->sess_down = 0;
         a->palette_prev = a->mode;     /* it goes back to the mode it came from (the Session page too) */
@@ -742,7 +745,7 @@ size_t jlapp_pump_acts(struct jlapp *a, struct jlapp_act *out, size_t max)
 }
 
 /* the scene buttons (Launchpad 95's Note mode): 5 starts / stops the transport; the others have no job yet. In the mixer they pick the view (jank_lpmix.h) */
-/* Delete (scene 6), held: the Digitone erases the track's steps as its own playhead passes (LIVE ERASE); let go ends it, in any mode (it can be held into the mixer) */
+/* Delete (scene 4), held: the Digitone erases the track's steps as its own playhead passes (LIVE ERASE); let go ends it, in any mode (it can be held into the mixer) */
 static size_t delete_button(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_act *out, size_t max)
 {
     if (!ev->value) {

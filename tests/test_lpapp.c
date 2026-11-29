@@ -557,7 +557,7 @@ static void test_buttons_lit(void)
     CHECK(f.led[JLX_TOP0 + 6].color == JLAPP_COLOR_CUSTOM_MELODIC_DIM);   /* Custom does something: lit, dim (melodic step is the one it leads to) */
     CHECK(f.led[JLX_TOP0 + 7].color == JLMX_COLOR_BUTTON_DIM);   /* Capture is the mixer's: lit, dim (MINT_THIRD) */
     for (uint32_t i = 0; i < 8; i++)
-        CHECK(f.led[JLX_SIDE0 + i].color == (i == 4 ? JLAPP_GREEN_THIRD : i == 5 ? JLAPP_PINK_THIRD : i == 7 ? JLAPP_RED_THIRD : 0));   /* start / stop (dim green while stopped, owner 2026-11-25), Delete (dim pink) and Record (dim red) are lit */
+        CHECK(f.led[JLX_SIDE0 + i].color == (i == 4 ? JLAPP_GREEN_THIRD : i == JLAPP_SIDE_DELETE ? JLAPP_PINK_THIRD : i == 7 ? JLAPP_RED_THIRD : 0));   /* start / stop (dim green while stopped, owner 2026-11-25), Delete (dim pink) and Record (dim red) are lit */
     CHECK(f.led[JLX_LOGO].color == 0);
     for (uint32_t i = 0; i < JLX_LEDS; i++)
         CHECK(f.led[i].mode == JLX_STATIC);
@@ -1139,13 +1139,13 @@ static void test_the_start_stop_scene_button(void)
     CHECK(f.led[JLX_SIDE0 + SCENE5].color == JLAPP_GREEN_THIRD);   /* stopped: green, third (owner 2026-11-25) */
 }
 
-/* owner 2026-11-24: Delete on scene 6, held: the Digitone erases the track's steps as its own playhead passes (LIVE ERASE); Note and step modes */
+/* owner 2026-11-24: Delete on scene 4, held: the Digitone erases the track's steps as its own playhead passes (LIVE ERASE); Note and step modes */
 static void test_the_delete_scene_button_is_held(void)
 {
     struct jlapp a = fresh();
     struct jlapp_act o;
     struct jlx_frame f;
-    CHECK(JLAPP_SIDE_DELETE == 5);
+    CHECK(JLAPP_SIDE_DELETE == 3);
     jlapp_frame(&a, &f);
     CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_DELETE].color == JLAPP_PINK_THIRD && f.led[JLX_SIDE0 + 7].color == JLAPP_RED_THIRD);   /* dim; scene 8 is Record, dim red */
     acts(&a, top(3, 127), &o);                                     /* the track: the next one (index 1) */
@@ -1174,7 +1174,7 @@ static void test_delete_in_a_step_mode_and_in_the_mixer_and_without_live_control
     ev.value = 0;
     CHECK(jlapp_on_lpx_acts(&a, &ev, o, 1) == 1 && o[0].kind == JLAPP_ACT_ERASE && o[0].vel == 0);   /* its release still ends it */
     ev.value = 127;
-    CHECK(jlapp_on_lpx_acts(&a, &ev, o, 1) == 0 && a.mix.view == JLMX_MUTE);   /* in the mixer scene 6 is a view, not Delete */
+    CHECK(jlapp_on_lpx_acts(&a, &ev, o, 1) == 0 && a.mix.view == JLMX_REV);   /* in the mixer scene 4 is a view (the reverb send), not Delete */
     {
         struct jlapp b = fresh_not_live(JDL_REMOTE_OFF);           /* no live control: it says why and erases nothing */
         say_nothing_yet(&b);
@@ -1326,7 +1326,7 @@ static void test_the_mode_buttons_light(void)
     CHECK(a.mode == JLAPP_MODE_NOTE && f.led[JLX_TOP0 + NOTE_BTN].color == JLAPP_COLOR_MODE && f.led[JLX_TOP0 + CUSTOM].color == JLAPP_COLOR_CUSTOM_DRUM_DIM);
 }
 
-/* the whole path in the app: Delete (scene 6) held in a step mode: a step pad press clears that step (a trig is cleared, an empty step stays empty) while the track wipe runs */
+/* the whole path in the app: Delete (scene 4) held in a step mode: a step pad press clears that step (a trig is cleared, an empty step stays empty) while the track wipe runs */
 static void test_a_step_press_with_delete_held_in_the_app(void)
 {
     struct jlapp a = fresh();
