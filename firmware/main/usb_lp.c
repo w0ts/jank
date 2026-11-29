@@ -327,6 +327,7 @@ static void sync_live(void)
     g_hostdiag.live_msg_ok = s_jdl.msg_ok;
     jlapp_set_mixer_writes(&s_app, s_jdl.mix_set_ok);
     jlapp_set_record(&s_app, s_jdl.record_ok, s_jdl.st.rec_valid, s_jdl.st.rec_bits, s_jdl.record_busy);
+    jlapp_set_step_busy(&s_app, s_jdl.step_busy);      /* Record held: the clear's STEP writes the Digitone refused (queue full) go again */
     jlapp_set_patterns(&s_app, s_jdl.patterns_ok, s_jdl.pattern_ok);
     jlapp_set_stage8(&s_app, s_jdl.transport_ok, s_jdl.chain_ok);
     jlapp_set_loop_unit(&s_app, s_jdl.loop_ok, 0, JDL_STEPS_MAX, s_jdl.length_ok);   /* (the Digitone's loop is one for the whole pattern; its patterns reach 128 steps, LENGTH lengthens them) */
