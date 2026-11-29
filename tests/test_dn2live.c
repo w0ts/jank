@@ -967,7 +967,7 @@ static void test_the_scale_needs_live_control(void)
     CHECK(jdl_scale_read(&d, 0, out, sizeof out) == 0 && jdl_scale_set(&d, 0, 1, 0, out, sizeof out) == 0);
 }
 
-/* the loop selector's PAGES (67, provisional): `u8 mask` -> `u8 mask`; the mask also trails STEPS (byte 104) and LIVE STATUS (byte 89); an old build sends neither: mask 0 */
+/* the loop selector's PAGES (67, provisional): `u8 mask` -> `u8 mask`; the mask also trails STEPS (byte 104) and LIVE STATUS (byte 116 of 117); an old build sends neither: mask 0 */
 static void test_pages_request_and_answer(void)
 {
     struct jdl d = live(0);
@@ -975,7 +975,7 @@ static void test_pages_request_and_answer(void)
     size_t n = jdl_pages(&d, 10, 0x06, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 4 && body[2] == JDL_CMD_PAGES && body[3] == 0x06);
     CHECK(JDL_CMD_PAGES == 67u && jdl_pages(&d, 11, 0, out, sizeof out) > 0);                  /* mask 0 clears the loop */
-    CHECK(jdl_pages(&d, 12, 0x10, out, sizeof out) == 0);                                      /* a page past the Digitone's 4: never sent */
+    CHECK(jdl_pages(&d, 12, 0x10, out, sizeof out) > 0);                                        /* a full u8 is sent (jank only asks for pages it knows) */
     CHECK(!jdl_take_pages(&d, &m));
     reply_to(&d, d.seq, JDL_CMD_PAGES, 0, (const uint8_t[]){0x06}, 1);
     CHECK(jdl_take_pages(&d, &m) && m == 0x06 && !jdl_take_pages(&d, &m));                     /* taken once */
@@ -1007,25 +1007,25 @@ static void test_the_loop_mask_trails_steps_and_an_old_build_sends_none(void)
     reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, k + 1u);                                       /* a new one: the byte after the steps */
     CHECK(jdl_take_page(&d, &pg) && pg.loop_mask == 0x06 && pg.step[15].note == 55 && pg.length == 64);   /* (the steps are where they were) */
     data[k] = 0xF3;
-    reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, k + 1u);                                       /* bits past 4 pages are not pages */
-    CHECK(jdl_take_page(&d, &pg) && pg.loop_mask == 0x03);
+    reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, k + 1u);                                       /* kept as reported: a full u8 */
+    CHECK(jdl_take_page(&d, &pg) && pg.loop_mask == 0xF3);
 }
 
 static void test_the_loop_mask_in_live_status(void)
 {
     struct jdl d = live(0);
     struct jdl_live7 s;
-    uint8_t st[JDL_P7_COUNTERS_BYTES + 1u] = {0};
-    st[0] = 7;
+    uint8_t st[JDL_LOOP_STATUS_BYTES] = {0};
+    st[0] = 9;
     st[1] = 1;
     st[2] = 10;
     st[73] = JDL_TR_PLAYING;
-    st[JDL_P7_LOOP_BYTE] = 0x0C;
+    st[JDL_LOOP_BYTE] = 0xC4;
     jdl_poll(&d, 5000, (uint8_t[64]){0}, 64);
-    reply_to(&d, d.seq, JDL_CMD_LIVE, 0, st, JDL_P7_COUNTERS_BYTES + 1u);
-    CHECK(jdl_take_live7(&d, &s) && s.counters && s.loop_valid && s.loop_mask == 0x0C);
+    reply_to(&d, d.seq, JDL_CMD_LIVE, 0, st, JDL_LOOP_STATUS_BYTES);
+    CHECK(jdl_take_live7(&d, &s) && s.counters && s.loop_valid && s.loop_mask == 0xC4);   /* a full u8: 8 pages */
     jdl_poll(&d, 10000, (uint8_t[64]){0}, 64);
-    reply_to(&d, d.seq, JDL_CMD_LIVE, 0, st, JDL_P7_COUNTERS_BYTES);                           /* an old build's 89 bytes: no mask, 0 */
+    reply_to(&d, d.seq, JDL_CMD_LIVE, 0, st, JDL_LOOP_STATUS_BYTES - 1u);                       /* protocol 8's 116 bytes: no mask, 0 */
     CHECK(jdl_take_live7(&d, &s) && s.counters && !s.loop_valid && s.loop_mask == 0);
 }
 

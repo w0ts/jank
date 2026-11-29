@@ -422,8 +422,8 @@ static void take_live7(struct jdl *d, const uint8_t *s, size_t n)
     p->counters = n >= JDL_P7_COUNTERS_BYTES;
     p->applied = p->counters ? u32be(s + 8) : 0u;
     p->refused = p->counters ? u32be(s + 12) : 0u;
-    p->loop_valid = n > JDL_P7_LOOP_BYTE;          /* (a build without the byte answers 89 bytes: no loop) */
-    p->loop_mask = p->loop_valid ? (uint8_t)(s[JDL_P7_LOOP_BYTE - JDL_P7_BYTE] & JDL_PAGES_MASK_MAX) : 0u;
+    p->loop_valid = n >= JDL_LOOP_STATUS_BYTES;    /* (protocol 8's 116 bytes and older: no loop) */
+    p->loop_mask = p->loop_valid ? s[JDL_LOOP_BYTE - JDL_P7_BYTE] : 0u;
     d->live7_fresh = 1;
 }
 
@@ -485,7 +485,7 @@ static void take_steps(struct jdl *d, const struct jd2_reply *r)
     p->page = r->data[1];
     p->pages = r->data[2];
     p->length = r->data[3];
-    p->loop_mask = r->n > STEPS_BYTES ? (uint8_t)(r->data[STEPS_BYTES] & JDL_PAGES_MASK_MAX) : 0u;   /* an old Digitone sends no mask: 0, all pages */
+    p->loop_mask = r->n > STEPS_BYTES ? r->data[STEPS_BYTES] : 0u;   /* an old Digitone sends no mask: 0, all pages */
     for (unsigned i = 0; i < JDL_PAGE_STEPS; i++) {
         const uint8_t *s = r->data + STEPS_HEAD + i * STEPS_STEP_BYTES;
         p->step[i].trig = s[1] & 1u;              /* the u16 flags, big-endian: bit 0 is in the second byte */
@@ -611,7 +611,7 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         } else if (r.status == ST_BUSY) {
             d->pages_busy++;
         } else if (r.status == 0 && r.n >= 1u) {
-            d->pages_mask = r.data[0] & JDL_PAGES_MASK_MAX;
+            d->pages_mask = r.data[0];
             d->pages_fresh = 1;
         }
         return JDL_IN_REPLY;
