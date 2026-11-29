@@ -1376,6 +1376,25 @@ static void test_a_step_press_in_the_app(void)
     }
 }
 
+/* the loop selector through the app: a unit that says it can loop makes JLAPP_ACT_LOOP acts, what it reports is shown; one that cannot (the default) keeps plain page pads */
+static void test_the_loop_selector_in_the_app(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o;
+    acts(&a, top(CUSTOM, 127), &o);
+    acts(&a, top(CUSTOM, 127), &o);                                /* drum */
+    read_pages(&a, 4, 0);
+    CHECK(acts(&a, pad(4, 3, 100), &o) == 0 && acts(&a, pad(6, 3, 100), &o) == 0 && a.step.first_page == 2);   /* not set: plain page pads */
+    acts(&a, pad(4, 3, 0), &o);
+    acts(&a, pad(6, 3, 0), &o);
+    jlapp_set_loop_unit(&a, 1, 0);                                 /* the Digitone: PAGES is there, one loop for the pattern */
+    CHECK(acts(&a, pad(5, 3, 100), &o) == 0 && acts(&a, pad(7, 3, 100), &o) == 1 && o.kind == JLAPP_ACT_LOOP && o.note == 1 && o.vel == 3 && o.op == 0);
+    CHECK(a.step.loop_mask == 0x0E && a.step.first_page == 1);
+    jlapp_tick(&a, 5000);
+    jlapp_on_loop(&a, 0x06);                                       /* the unit's word, once the press is old: pages 2 and 3 */
+    CHECK(a.step.loop_mask == 0x06 && colour(&a, 7, 3) == 0);
+}
+
 static void test_a_drum_track_pad_changes_the_current_track(void)
 {
     struct jlapp a = fresh();
@@ -1773,6 +1792,7 @@ static void test_a_note_held_when_the_mixer_opens_still_ends(void)
 
 int main(void)
 {
+    test_the_loop_selector_in_the_app();
     test_capture_enters_the_mixer_and_the_buttons_follow();
     test_scene_buttons_pick_the_view_and_say_it();
     test_the_mixer_opens_on_the_overview();

@@ -99,7 +99,13 @@ lower left, the sequence on top, the loop selector lower right):
   shows, WHITE for 150 ms. The pages come from the Digitone
   (STEPS, 46, every 400 ms for the two shown); a press is shown at once and the next read does not undo it for 300 ms; a page the Digitone has not answered is dark and
   does nothing.
-- **Lower right 4x4:** the top row of it holds four page pads (the Digitone's 64 steps): the page the top rows start at.
+- **Lower right 4x4: the loop selector** (the User, 2026-11-29; Launchpad 95's LoopSelectorComponent), one pad = one page of 16 steps in reading order (pad i = (3 - y) * 4 + (x - 4)); only the
+  pattern's pages have a pad (the Digitone: up to 4), the rest are dark. A plain press moves the view (the two pages shown) to that page, but only inside the loop. A pad held and a second
+  pressed loop the pages between them (the view goes to the first of them); the same pad pressed twice within 250 ms loops that page alone; the range of the whole pattern clears the loop.
+  Colours: the pages in the view GREEN (21), a page inside the loop GREEN_THIRD (23), outside it dark, the page with the playhead PURPLE (48, Launchpad 95's own). No loop (mask 0): every
+  page shows as inside. The act is `JLAPP_ACT_LOOP` (first page, last page or JLST_LOOP_NONE, op 1 when the loop is the track's own, 0 for the whole pattern: the Digitone's, always);
+  the Digitone carries it out with PAGES (cmd 67: request `u8 mask`, reply `u8 mask`, bit i = page i + 1, 0 = all pages) and sends the mask back as a trailing byte of STEPS (byte 104) and
+  of LIVE STATUS (byte 89, after the protocol-7 counters); an old Digitone sends none and reads as 0. A unit that cannot loop (`jlapp_set_loop_unit`) keeps plain page pads.
 - **Lower left 4x4, drum:** the 16 tracks in reading order (track 1 top left of the quadrant), coloured as Launchpad 95's drum rack (owner 2026-11-24): **YELLOW** (13) tracks,
   the track the steps show GREEN (21, its step sequencer's selected note), a pad that is down RED (5, its playing note). A press selects the track the steps show and edit. **Melodic:** a 4x4 keyboard
   of **16 different notes** (owner 2026-11-24: Note mode's layout repeats pitches between rows, this one never does): the scale's steps one after the other from the root at
