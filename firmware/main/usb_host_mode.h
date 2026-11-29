@@ -11,6 +11,13 @@
 #include "jank_lpapp.h"
 #include "usb/usb_host.h"
 
+/* The Digitone II's audio (docs/usb.md "The Digitone's audio"): its full-speed USB AUDIO/MIDI configuration (iso IN 392 bytes, dn2-wishes'
+ * docs/design/system/usb-fs-audio.md) is streamed like any other device's, and the Launchpad is not claimed while it runs. 0: the old
+ * behaviour, byte for byte (a Digitone is played over MIDI only, never opened for audio). Defined before its first use below. */
+#ifndef JK_DN2_AUDIO
+#define JK_DN2_AUDIO 1
+#endif
+
 /* usb_hostlib.c: the USB Host Library, installed once; its event task */
 esp_err_t usb_hostlib_start(void);
 int usb_hostlib_up(void);
@@ -48,13 +55,6 @@ void usb_lp_detach(enum jlapp_role r);
 void usb_lp_rx(enum jlapp_role r, const uint8_t *packets, size_t n);               /* 4-byte USB-MIDI packets the device sent */
 void usb_lp_pump(void);                                                          /* waiting packets for the Digitone, more lights: as the queues have room */
 uint32_t usb_lp_wait_ticks(void);                                                /* how long the client task may sleep (portMAX_DELAY: until an event) */
-
-/* The Digitone II's audio (docs/usb.md "The Digitone's audio"): its full-speed USB AUDIO/MIDI configuration (iso IN 392 bytes, dn2-wishes'
- * docs/design/system/usb-fs-audio.md) is streamed like any other device's, and the Launchpad is not claimed while it runs. 0: the old
- * behaviour, byte for byte (a Digitone is played over MIDI only, never opened for audio). */
-#ifndef JK_DN2_AUDIO
-#define JK_DN2_AUDIO 1
-#endif
 
 /* usb_uac_host.c: one hosted device's audio into the beat tracker's ring (usb_audio.h uac_feed) */
 esp_err_t usb_uac_host_start(void);
