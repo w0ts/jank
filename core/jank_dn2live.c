@@ -539,6 +539,7 @@ static void take_steps(struct jdl *d, const struct jd2_reply *r)
         p->step[i].vel = s[3];
         p->step[i].len = s[4];
         p->step[i].notes = s[5];
+        p->step[i].muted = 0;
     }
     d->page_fresh = 1;
 }

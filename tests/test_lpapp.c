@@ -557,7 +557,7 @@ static void test_buttons_lit(void)
     CHECK(f.led[JLX_TOP0 + 6].color == JLAPP_COLOR_CUSTOM_MELODIC_DIM);   /* Custom does something: lit, dim (melodic step is the one it leads to) */
     CHECK(f.led[JLX_TOP0 + 7].color == JLMX_COLOR_BUTTON_DIM);   /* Capture is the mixer's: lit, dim (MINT_THIRD) */
     for (uint32_t i = 0; i < 8; i++)
-        CHECK(f.led[JLX_SIDE0 + i].color == (i == 4 ? JLAPP_GREEN_THIRD : i == JLAPP_SIDE_DELETE ? JLAPP_PINK_THIRD : i == 7 ? JLAPP_RED_THIRD : 0));   /* start / stop (dim green while stopped, owner 2026-11-25), Delete (dim pink) and Record (dim red) are lit */
+        CHECK(f.led[JLX_SIDE0 + i].color == (i == 4 ? JLAPP_GREEN_THIRD : i == JLAPP_SIDE_DELETE ? JLAPP_PINK_THIRD : i == 7 ? JLAPP_RED_THIRD : i == JLAPP_SIDE_MUTE ? JLAPP_COLOR_MUTE_DIM : i == JLAPP_SIDE_SOLO ? JLAPP_COLOR_SOLO_DIM : 0));   /* start / stop (dim green while stopped, owner 2026-11-25), Delete (dim pink) and Record (dim red) are lit */
     CHECK(f.led[JLX_LOGO].color == 0);
     for (uint32_t i = 0; i < JLX_LEDS; i++)
         CHECK(f.led[i].mode == JLX_STATIC);
@@ -2018,6 +2018,129 @@ static void test_lanes_flag_off_is_the_digitones_layout(void)
     CHECK(colour(&a, 3, 0) == JLST_COLOR_TRACK_CURRENT && colour(&a, 0, 3) == JLST_COLOR_TRACK_IDLE);   /* the 16 tracks: track 16 bottom right */
 }
 
+/* ---- Mute, Solo, Grid on the Digitone (the User 2026-11-29): Mute held + a TRACK pad (Note mode's bottom rows, the drum step mode's 16 tracks) and Solo on the current track use the mixer's MUTE SET (the whole mask,
+ * read with MIXER while jlapp_masks_wanted); GRID SPEED and a step's mute have no Digitone command: dark, nothing ---- */
+
+static struct jdl_mixer mixer_with(uint32_t mute, uint32_t solo)
+{
+    struct jdl_mixer m;
+    memset(&m, 0, sizeof m);
+    m.mute = mute;
+    m.solo = solo;
+    return m;
+}
+
+static uint8_t side_colour(const struct jlapp *a, uint8_t idx)
+{
+    struct jlx_frame f;
+    jlapp_frame(a, &f);
+    return f.led[JLX_SIDE0 + idx].color;
+}
+
+static void test_mute_solo_grid_on_the_digitone(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o;
+    struct jdl_mixer mx = mixer_with(0x4u, 0);
+    CHECK(JLAPP_GRID == 0 && JLAPP_STEP_MUTE == 0 && JLAPP_MUTE == 1 && JLAPP_SOLO == 1);
+    CHECK(JLAPP_SIDE_GRID == 2 && JLAPP_SIDE_MUTE == 5 && JLAPP_SIDE_SOLO == 6);
+    CHECK(JLAPP_COLOR_MUTE == 13 && JLAPP_COLOR_MUTE_DIM == 15 && JLAPP_COLOR_SOLO == 45 && JLAPP_COLOR_SOLO_DIM == 47 && JLAPP_COLOR_GRID == 48 && JLAPP_COLOR_GRID_DIM == 51);
+    CHECK(JLAPP_COLOR_MUTED_PAD == 7 && JLAPP_COLOR_MUTED_CURRENT == 6);
+    jlapp_tick(&a, 1000);
+    say_nothing_yet(&a);
+    CHECK(side_colour(&a, JLAPP_SIDE_GRID) == 0);                  /* grid speed: dark on the Digitone, and nothing */
+    CHECK(acts(&a, side(JLAPP_SIDE_GRID, 127), &o) == 0 && msg(&a)[0] == 0);
+    CHECK(jlapp_masks_wanted(&a));                                 /* the firmware reads MIXER in Note mode now */
+    CHECK(side_colour(&a, JLAPP_SIDE_MUTE) == JLAPP_COLOR_MUTE_DIM && side_colour(&a, JLAPP_SIDE_SOLO) == JLAPP_COLOR_SOLO_DIM);
+    /* the masks not known yet: a whole mask would clobber the others, so nothing is written */
+    CHECK(acts(&a, side(JLAPP_SIDE_MUTE, 127), &o) == 0 && a.mute_on);
+    CHECK(acts(&a, pad(1, 1, 127), &o) == 0 && strcmp(msg(&a), "DN2 NOT READY") == 0);
+    acts(&a, pad(1, 1, 0), &o);
+    acts(&a, side(JLAPP_SIDE_MUTE, 0), &o);
+    CHECK(!a.mute_on);
+    jlapp_tick(&a, 4000);
+    CHECK(acts(&a, side(JLAPP_SIDE_SOLO, 127), &o) == 0 && strcmp(msg(&a), "DN2 NOT READY") == 0);
+    acts(&a, side(JLAPP_SIDE_SOLO, 0), &o);
+    jlapp_on_mixer(&a, &mx);                                       /* track 3 is muted */
+    /* Mute held in Note mode: the bottom rows are the track pads, the mute state in their colours */
+    CHECK(acts(&a, side(JLAPP_SIDE_MUTE, 127), &o) == 0);
+    CHECK(side_colour(&a, JLAPP_SIDE_MUTE) == JLAPP_COLOR_MUTE);   /* bright while held */
+    CHECK(colour(&a, 0, 1) == JLAPP_COLOR_TRACK_CURRENT && colour(&a, 1, 1) == JLAPP_COLOR_TRACK_IDLE && colour(&a, 2, 1) == JLAPP_COLOR_MUTED_PAD);
+    CHECK(colour(&a, 0, 0) == JLAPP_COLOR_TRACK_IDLE && colour(&a, 7, 0) == JLAPP_COLOR_TRACK_IDLE);   /* tracks 9..16 in the lower row */
+    CHECK(acts(&a, pad(1, 1, 127), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 0 && o.note == 0x06 && o.step == 0);   /* track 2 muted: the whole new mask */
+    CHECK(strcmp(msg(&a), "MUTE TRACK 2") == 0 && colour(&a, 1, 1) == JLAPP_COLOR_MUTED_PAD);
+    CHECK(acts(&a, pad(1, 1, 0), &o) == 0);
+    CHECK(acts(&a, pad(1, 1, 127), &o) == 1 && o.note == 0x04 && strcmp(msg(&a), "UNMUTE TRACK 2") == 0 && colour(&a, 1, 1) == JLAPP_COLOR_TRACK_IDLE);
+    acts(&a, pad(1, 1, 0), &o);
+    CHECK(acts(&a, pad(0, 0, 127), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.note == 0x04 && o.step == 0x01 && strcmp(msg(&a), "MUTE TRACK 9") == 0);   /* the lower row: tracks 9..16 (the mask's high byte) */
+    acts(&a, pad(0, 0, 0), &o);
+    CHECK(acts(&a, pad(3, 4, 127), &o) == 1 && o.kind == JLAPP_ACT_NOTE_ON);   /* the keyboard above them still plays */
+    acts(&a, pad(3, 4, 0), &o);
+    acts(&a, side(JLAPP_SIDE_MUTE, 0), &o);                        /* let go: the mutes stay as set, the pads are the keyboard again */
+    CHECK(!a.mute_on && colour(&a, 0, 0) != JLAPP_COLOR_MUTED_PAD);
+    CHECK(acts(&a, pad(1, 1, 127), &o) == 1 && o.kind == JLAPP_ACT_NOTE_ON);
+    acts(&a, pad(1, 1, 0), &o);
+    /* Solo: a tap, the current track, in Note mode */
+    CHECK(acts(&a, side(JLAPP_SIDE_SOLO, 127), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 1 && o.note == 0x01 && o.step == 0 && strcmp(msg(&a), "SOLO TRACK 1") == 0);
+    CHECK(side_colour(&a, JLAPP_SIDE_SOLO) == JLAPP_COLOR_SOLO);
+    CHECK(acts(&a, side(JLAPP_SIDE_SOLO, 0), &o) == 0);
+    CHECK(acts(&a, side(JLAPP_SIDE_SOLO, 127), &o) == 1 && o.op == 1 && o.note == 0 && strcmp(msg(&a), "UNSOLO TRACK 1") == 0 && side_colour(&a, JLAPP_SIDE_SOLO) == JLAPP_COLOR_SOLO_DIM);
+    acts(&a, side(JLAPP_SIDE_SOLO, 0), &o);
+    a.n.track = 4;
+    CHECK(acts(&a, side(JLAPP_SIDE_SOLO, 127), &o) == 1 && o.note == 0x10 && strcmp(msg(&a), "SOLO TRACK 5") == 0);
+    CHECK(side_colour(&a, JLAPP_SIDE_SOLO) == JLAPP_COLOR_SOLO);
+    a.n.track = 0;
+    CHECK(side_colour(&a, JLAPP_SIDE_SOLO) == JLAPP_COLOR_SOLO_DIM);   /* (the light is the current track's) */
+    acts(&a, side(JLAPP_SIDE_SOLO, 0), &o);
+    /* a Digitone without the mixer writes */
+    jlapp_set_mixer_writes(&a, 0);
+    jlapp_tick(&a, 9000);
+    CHECK(acts(&a, side(JLAPP_SIDE_SOLO, 127), &o) == 0 && strcmp(msg(&a), "MIXER READ ONLY") == 0);
+    acts(&a, side(JLAPP_SIDE_SOLO, 0), &o);
+    jlapp_set_mixer_writes(&a, 1);
+    /* the drum step mode (the Digitone's 16 tracks): a pad of the quadrant mutes its track, it neither selects nor plays */
+    acts(&a, top(CUSTOM, 127), &o);
+    acts(&a, top(CUSTOM, 127), &o);
+    CHECK(a.step_kind == JLST_DRUM);
+    CHECK(colour(&a, 0, 3) == JLST_COLOR_TRACK_CURRENT && colour(&a, 2, 3) == JLST_COLOR_MUTED);   /* track 1 chosen; track 3 muted: dim red, as every pad that shows it */
+    acts(&a, side(JLAPP_SIDE_MUTE, 127), &o);
+    CHECK(acts(&a, pad(1, 3, 127), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 0 && o.note == 0x06 && a.n.track == 0);   /* quadrant pad (1, 3) is track 2; the current track did not change */
+    CHECK(strcmp(msg(&a), "MUTE TRACK 2") == 0 && colour(&a, 1, 3) == JLST_COLOR_MUTED && !a.step.track_held);
+    acts(&a, pad(1, 3, 0), &o);
+    CHECK(acts(&a, pad(1, 3, 127), &o) == 1 && o.note == 0x04);
+    acts(&a, pad(1, 3, 0), &o);
+    a.n.track = 2;                                                 /* the current track muted: RED_HALF */
+    CHECK(colour(&a, 2, 3) == JLST_COLOR_MUTED_CURRENT);
+    a.n.track = 0;
+    /* a step pad: no step mute on the Digitone: said, nothing toggled */
+    read_pages(&a, 1, 1);
+    jlapp_tick(&a, 12000);
+    CHECK(acts(&a, pad(0, 7, 127), &o) == 0 && strcmp(msg(&a), "NO STEP MUTE") == 0);
+    CHECK(a.step.pg[0].step[0].trig == 1);
+    acts(&a, pad(0, 7, 0), &o);
+    acts(&a, side(JLAPP_SIDE_MUTE, 0), &o);
+    CHECK(acts(&a, pad(0, 7, 127), &o) == 1 && o.kind == JLAPP_ACT_STEP && o.op == JDL_STEP_CLEAR);   /* Mute let go: a step press edits as ever */
+    acts(&a, pad(0, 7, 0), &o);
+    /* the mixer's scene buttons are views: a Mute held into it is let go in it, and Mute does not hold there */
+    acts(&a, side(JLAPP_SIDE_MUTE, 127), &o);
+    acts(&a, top(7, 127), &o);
+    CHECK(a.mode == JLAPP_MODE_MIXER && a.mute_on);
+    acts(&a, side(JLAPP_SIDE_MUTE, 0), &o);
+    CHECK(!a.mute_on);
+    CHECK(acts(&a, side(JLAPP_SIDE_MUTE, 127), &o) == 0 && !a.mute_on);
+    acts(&a, side(JLAPP_SIDE_MUTE, 0), &o);
+    /* the Launchpad going away lets it go too */
+    acts(&a, top(5, 127), &o);
+    acts(&a, top(5, 0), &o);
+    acts(&a, side(JLAPP_SIDE_MUTE, 127), &o);
+    CHECK(a.mute_on);
+    {
+        struct jlapp_act off[JLAPP_PADS + JLN_TRACKS + 2];
+        jlapp_release_acts(&a, off, sizeof off / sizeof off[0]);
+    }
+    CHECK(!a.mute_on);
+}
+
 int main(void)
 {
     test_the_record_button_pages_are_the_same_with_the_lanes_layout();
@@ -2112,6 +2235,7 @@ int main(void)
     test_follow_shows_in_the_arrows();
     test_follow_needs_a_digitone_that_can_be_asked();
     test_follow_takes_the_digitones_track();
+    test_mute_solo_grid_on_the_digitone();
     printf("test_lpapp: %d checks, %d failed\n", checks, fails);
     return fails;
 }

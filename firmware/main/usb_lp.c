@@ -585,7 +585,7 @@ static void live_pump(void)
         g_hostdiag.live_reads += n != 0;
         dn2_send_sysex(sx, n);
     }
-    if (jlapp_mixer_wanted(&s_app) && t - s_mixer_ms >= JLMX_READ_MS) {   /* the mixer screen is on: the Digitone's values, 106 bytes, every 300 ms */
+    if ((jlapp_mixer_wanted(&s_app) || jlapp_masks_wanted(&s_app)) && t - s_mixer_ms >= JLMX_READ_MS) {   /* the mixer screen is on (or Note / a step mode: Mute and Solo need the masks): the Digitone's values, 106 bytes, every 300 ms */
         n = jdl_mixer_read(&s_jdl, t, sx, sizeof sx);
         s_mixer_ms = t;
         g_hostdiag.live_mixer_reads += n != 0;
