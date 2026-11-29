@@ -141,7 +141,7 @@ int jlapp_on_live7(struct jlapp *a, const struct jdl_live7 *s)
 {
     a->live7 = 1;
     if (s->loop_valid)
-        jlapp_on_loop(a, s->loop_mask);
+        jlapp_on_loop(a, s->loop_start, s->loop_len);
     jlss_on_next(&a->sess, s->playing, s->next, a->now_ms);
     jlss_on_chain_count(&a->sess, s->chain_count);
     return jltr_on_dn2(&a->tr, s->transport, 0, a->now_ms);

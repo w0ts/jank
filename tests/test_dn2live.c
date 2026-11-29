@@ -418,7 +418,7 @@ static void test_reading_a_page_of_steps(void)
     uint8_t out[64], body[32], data[104], trigs[16] = {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1};
     size_t n = jdl_steps_read(&d, 10, 3, 1, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 5 && body[2] == JDL_CMD_STEPS && body[3] == 3 && body[4] == 1);
-    CHECK(jdl_steps_read(&d, 10, 16, 0, out, sizeof out) == 0 && jdl_steps_read(&d, 10, 0, 4, out, sizeof out) == 0);   /* only tracks 0..15, pages 0..3 */
+    CHECK(jdl_steps_read(&d, 10, 16, 0, out, sizeof out) == 0 && jdl_steps_read(&d, 10, 0, 8, out, sizeof out) == 0 && jdl_steps_read(&d, 10, 0, 7, out, sizeof out) > 0);   /* only tracks 0..15, pages 0..7 (128 steps) */
     CHECK(!jdl_take_page(&d, &pg));
     reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, steps_data(data, 3, 1, 4, 64, trigs));
     CHECK(jdl_take_page(&d, &pg) && pg.track == 3 && pg.page == 1 && pg.pages == 4 && pg.length == 64);
@@ -440,7 +440,7 @@ static void test_a_damaged_steps_answer_is_not_taken(void)
     reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, n);
     CHECK(!jdl_take_page(&d, &pg));
     data[0] = 3;
-    data[1] = 4;                                                                             /* a page past the last */
+    data[1] = 8;                                                                             /* a page past the last */
     reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, n);
     CHECK(!jdl_take_page(&d, &pg));
 }
@@ -1029,12 +1029,108 @@ static void test_the_loop_mask_in_live_status(void)
     CHECK(jdl_take_live7(&d, &s) && s.counters && !s.loop_valid && s.loop_mask == 0);
 }
 
+/* LOOP (68) and LENGTH (69), the loop selector v2 (steps): requests, echoes, refusals; STEPS grows to 107 bytes, LIVE STATUS to protocol 10's 119 */
+static void test_loop_request_and_answer_in_steps(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[64], body[32], s = 0, l = 0;
+    size_t n = jdl_loop(&d, 10, 16, 32, out, sizeof out);
+    CHECK(JDL_CMD_LOOP == 68u && n > 0 && request_body(out, n, body) == 5 && body[2] == JDL_CMD_LOOP && body[3] == 16 && body[4] == 32);
+    CHECK(jdl_loop(&d, 11, 0, 0, out, sizeof out) > 0);                                        /* len 0 clears the loop */
+    CHECK(jdl_loop(&d, 12, 127, 1, out, sizeof out) > 0 && jdl_loop(&d, 13, 0, 128, out, sizeof out) > 0 && jdl_loop(&d, 13, 64, 64, out, sizeof out) > 0);
+    CHECK(jdl_loop(&d, 14, 128, 1, out, sizeof out) == 0 && jdl_loop(&d, 14, 0, 129, out, sizeof out) == 0 && jdl_loop(&d, 14, 100, 64, out, sizeof out) == 0);   /* what the Digitone would refuse */
+    CHECK(!jdl_take_loop(&d, &s, &l));
+    reply_to(&d, d.seq, JDL_CMD_LOOP, 0, (const uint8_t[]){16, 32}, 2);
+    CHECK(jdl_take_loop(&d, &s, &l) && s == 16 && l == 32 && !jdl_take_loop(&d, &s, &l));      /* taken once */
+    reply_to(&d, d.seq, JDL_CMD_LOOP, 5, NULL, 0);                                             /* queue full: that request only */
+    CHECK(d.loop_busy == 1 && d.loop_ok && jdl_is_live(&d) && !jdl_take_loop(&d, &s, &l));
+    reply_to(&d, d.seq, JDL_CMD_LOOP, 4, NULL, 0);                                             /* live control off: not a build without LOOP */
+    CHECK(d.loop_ok);
+    reply_to(&d, d.seq, JDL_CMD_LOOP, 2, NULL, 0);                                             /* a build without LOOP: once, then none */
+    CHECK(!d.loop_ok && jdl_loop(&d, 20, 1, 1, out, sizeof out) == 0 && d.length_ok);
+}
+
+static void test_length_request_and_answer(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[64], body[32], t = 0, l = 0;
+    size_t n = jdl_length(&d, 10, JDL_LENGTH_ALL, 48, out, sizeof out);
+    CHECK(JDL_CMD_LENGTH == 69u && n > 0 && request_body(out, n, body) == 5 && body[2] == JDL_CMD_LENGTH && body[3] == 255 && body[4] == 48);
+    CHECK(jdl_length(&d, 11, 15, 128, out, sizeof out) > 0 && jdl_length(&d, 12, 0, 1, out, sizeof out) > 0);
+    CHECK(jdl_length(&d, 13, 16, 48, out, sizeof out) == 0 && jdl_length(&d, 13, 0, 0, out, sizeof out) == 0 && jdl_length(&d, 13, 0, 129, out, sizeof out) == 0);
+    reply_to(&d, d.seq, JDL_CMD_LENGTH, 0, (const uint8_t[]){255, 48}, 2);
+    CHECK(jdl_take_length(&d, &t, &l) && t == 255 && l == 48 && !jdl_take_length(&d, &t, &l));
+    reply_to(&d, d.seq, JDL_CMD_LENGTH, 5, NULL, 0);
+    CHECK(d.length_busy == 1 && d.length_ok);
+    reply_to(&d, d.seq, JDL_CMD_LENGTH, 2, NULL, 0);
+    CHECK(!d.length_ok && jdl_length(&d, 20, 255, 32, out, sizeof out) == 0 && d.loop_ok && jdl_is_live(&d));
+}
+
+static void test_loop_and_length_need_live_control(void)
+{
+    struct jdl d;
+    uint8_t out[64];
+    jdl_init(&d);
+    CHECK(jdl_loop(&d, 0, 0, 8, out, sizeof out) == 0 && jdl_length(&d, 0, 255, 32, out, sizeof out) == 0);
+}
+
+static void test_the_loop_in_steps_trails_steps_at_105_and_106(void)
+{
+    struct jdl d = live(0);
+    struct jdl_page pg;
+    uint8_t data[110], trigs[16] = {0}, out[64];
+    size_t k = steps_data(data, 2, 0, 8, 128, trigs);
+    jdl_steps_read(&d, 10, 2, 0, out, sizeof out);
+    reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, k);                                            /* 104 bytes: none */
+    CHECK(jdl_take_page(&d, &pg) && pg.loop_start == 0 && pg.loop_len == 0 && pg.pages == 8 && pg.length == 128);
+    data[k] = 0x06;
+    reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, k + 1u);                                       /* 105: the mask (as v1), no loop in steps */
+    CHECK(jdl_take_page(&d, &pg) && pg.loop_mask == 0x06 && pg.loop_start == 0 && pg.loop_len == 0);
+    data[k + 1u] = 40;
+    data[k + 2u] = 24;
+    reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, k + 2u);                                       /* 106 bytes: still none (read as none) */
+    CHECK(jdl_take_page(&d, &pg) && pg.loop_len == 0);
+    reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, k + 3u);                                       /* 107: start 40, 24 steps; the mask and the steps where they were */
+    CHECK(JDL_STEPS_LOOP_BYTES == k + 3u && jdl_take_page(&d, &pg) && pg.loop_mask == 0x06 && pg.loop_start == 40 && pg.loop_len == 24 && pg.step[15].note == 55);
+    reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, k + 4u);                                       /* (a longer answer reads the same) */
+    CHECK(jdl_take_page(&d, &pg) && pg.loop_start == 40 && pg.loop_len == 24);
+}
+
+static void test_the_loop_in_steps_in_live_status_protocol_10(void)
+{
+    struct jdl d = live(0);
+    struct jdl_live7 s;
+    uint8_t st[JDL_LOOP2_STATUS_BYTES] = {0};
+    st[0] = 10;
+    st[1] = 1;
+    st[2] = 10;
+    st[73] = JDL_TR_PLAYING;
+    st[JDL_LOOP_BYTE] = 0x0C;
+    st[JDL_LOOP_START_BYTE] = 32;
+    st[JDL_LOOP_LEN_BYTE] = 16;
+    jdl_poll(&d, 5000, (uint8_t[64]){0}, 64);
+    reply_to(&d, d.seq, JDL_CMD_LIVE, 0, st, JDL_LOOP2_STATUS_BYTES);
+    CHECK(JDL_LOOP2_STATUS_BYTES == 119u && JDL_LOOP_START_BYTE == 117u && JDL_LOOP_LEN_BYTE == 118u);
+    CHECK(jdl_take_live7(&d, &s) && s.loop_valid && s.loop_mask == 0x0C && s.loop_start == 32 && s.loop_len == 16);
+    jdl_poll(&d, 10000, (uint8_t[64]){0}, 64);
+    reply_to(&d, d.seq, JDL_CMD_LIVE, 0, st, JDL_LOOP_STATUS_BYTES);                           /* protocol 9's 117 bytes: the mask, no loop in steps */
+    CHECK(jdl_take_live7(&d, &s) && s.loop_valid && s.loop_mask == 0x0C && s.loop_start == 0 && s.loop_len == 0);
+    jdl_poll(&d, 15000, (uint8_t[64]){0}, 64);
+    reply_to(&d, d.seq, JDL_CMD_LIVE, 0, st, JDL_LOOP_STATUS_BYTES - 1u);                       /* protocol 8's 116 bytes: nothing */
+    CHECK(jdl_take_live7(&d, &s) && !s.loop_valid && s.loop_len == 0);
+}
+
 int main(void)
 {
     test_pages_request_and_answer();
     test_pages_need_live_control();
     test_the_loop_mask_trails_steps_and_an_old_build_sends_none();
     test_the_loop_mask_in_live_status();
+    test_loop_request_and_answer_in_steps();
+    test_length_request_and_answer();
+    test_loop_and_length_need_live_control();
+    test_the_loop_in_steps_trails_steps_at_105_and_106();
+    test_the_loop_in_steps_in_live_status_protocol_10();
     test_erase_needs_live_control();
     test_record();
     test_reading_the_patterns();

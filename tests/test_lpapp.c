@@ -1384,15 +1384,16 @@ static void test_the_loop_selector_in_the_app(void)
     acts(&a, top(CUSTOM, 127), &o);
     acts(&a, top(CUSTOM, 127), &o);                                /* drum */
     read_pages(&a, 4, 0);
-    CHECK(acts(&a, pad(4, 3, 100), &o) == 0 && acts(&a, pad(6, 3, 100), &o) == 0 && a.step.first_page == 2);   /* not set: plain page pads */
+    CHECK(acts(&a, pad(4, 3, 100), &o) == 0 && acts(&a, pad(4, 2, 100), &o) == 0 && a.step.first_page == 2);   /* not set: plain block pads (block 4 is on page 3) */
     acts(&a, pad(4, 3, 0), &o);
-    acts(&a, pad(6, 3, 0), &o);
-    jlapp_set_loop_unit(&a, 1, 0);                                 /* the Digitone: PAGES is there, one loop for the pattern */
-    CHECK(acts(&a, pad(5, 3, 100), &o) == 0 && acts(&a, pad(7, 3, 100), &o) == 1 && o.kind == JLAPP_ACT_LOOP && o.note == 1 && o.vel == 3 && o.op == 0);
-    CHECK(a.step.loop_mask == 0x0E && a.step.first_page == 1);
+    acts(&a, pad(4, 2, 0), &o);
+    jlapp_set_loop_unit(&a, 1, 0, 128, 1);                         /* the Digitone: LOOP is there, one loop for the pattern, LENGTH too */
+    CHECK(acts(&a, pad(5, 3, 100), &o) == 0 && acts(&a, pad(7, 3, 100), &o) == 1 && o.kind == JLAPP_ACT_LOOP && o.note == 8 && o.vel == 24 && o.len == 0 && o.op == 0);   /* blocks 1..3 = steps 8..31 */
+    CHECK(a.step.loop_start == 8 && a.step.loop_len == 24 && a.step.first_page == 0);
     jlapp_tick(&a, 5000);
-    jlapp_on_loop(&a, 0x06);                                       /* the unit's word, once the press is old: pages 2 and 3 */
-    CHECK(a.step.loop_mask == 0x06 && colour(&a, 7, 3) == 0);
+    jlapp_on_loop(&a, 16, 16);                                     /* the unit's word, once the press is old: steps 16..31 */
+    CHECK(a.step.loop_start == 16 && a.step.loop_len == 16 && a.step.first_page == 1 && colour(&a, 5, 3) == 0);
+    CHECK(colour(&a, 4, 1) == JLST_COLOR_BLOCK_NEW && colour(&a, 7, 0) == JLST_COLOR_BLOCK_NEW);   /* blocks past the 64-step clip, up to 128: dim */
 }
 
 static void test_a_drum_track_pad_changes_the_current_track(void)
