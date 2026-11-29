@@ -273,6 +273,9 @@ static void run_act(const struct jlapp_act *act)
     case JLAPP_ACT_RECORD:             /* the Record button: the Digitone's own live record (RECORD, 58) */
         n = jdl_record(&s_jdl, t, act->vel ? 1u : 0u, sx, sizeof sx);
         break;
+    case JLAPP_ACT_LOOP:               /* the step modes' loop selector: the Digitone loops those pages (PAGES, 67, provisional; one set for the whole pattern, whatever the track) */
+        n = jdl_pages(&s_jdl, t, (uint8_t)jlapp_loop_mask(act), sx, sizeof sx);
+        break;
     case JLAPP_ACT_PATTERN:            /* a Session page pad: the Digitone cues that pattern (PATTERN, 60, provisional; a build without it refuses once and no more go) */
         n = jdl_pattern(&s_jdl, t, act->note, act->vel, sx, sizeof sx);
         g_hostdiag.live_pat_cues += n != 0;
@@ -320,6 +323,8 @@ static void sync_live(void)
     jlapp_set_record(&s_app, s_jdl.record_ok, s_jdl.st.rec_valid, s_jdl.st.rec_bits, s_jdl.record_busy);
     jlapp_set_patterns(&s_app, s_jdl.patterns_ok, s_jdl.pattern_ok);
     jlapp_set_stage8(&s_app, s_jdl.transport_ok, s_jdl.chain_ok);
+    jlapp_set_loop_unit(&s_app, s_jdl.pages_ok, 0);   /* (the Digitone's loop is one for the whole pattern) */
+    jlapp_set_loop_whole(&s_app, 1);                  /* (its page-set routine plays a range wrongly unless the steps divide the length) */
     jlapp_set_peers(&s_app, s_peers);
     s_dn2_leads = (uint8_t)jlapp_dn2_leads(&s_app);
     g_hostdiag.tr_ok = s_jdl.transport_ok;
@@ -377,6 +382,13 @@ static void dn2_sysex(void)
         if (jdl_take_page(&s_jdl, &page)) {        /* a step mode: a page of the current track */
             jlapp_tick(&s_app, now_ms());
             jlapp_on_page(&s_app, &page);
+        }
+        {
+            uint8_t loop;
+            if (jdl_take_pages(&s_jdl, &loop)) {   /* PAGES' answer: the loop now in force */
+                jlapp_tick(&s_app, now_ms());
+                jlapp_on_loop(&s_app, loop);
+            }
         }
         if (jdl_take_mixer(&s_jdl, &mixer)) {      /* the mixer screen: the faders follow the Digitone's values */
             jlapp_tick(&s_app, now_ms());
