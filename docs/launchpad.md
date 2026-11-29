@@ -84,11 +84,11 @@ sends is not read at all. (The clock stays MIDI: Jank is the clock.)
 
 ### Modes: Note, melodic step, drum step (`core/jank_lpstep.[ch]`)
 
-Owner, 2026-11-24. **Custom** (top button 7) enters the step modes and cycles **melodic <-> drum** (green / amber); **a tap on Note** goes back to Note mode (held it is the
+Owner, 2026-11-24. **Custom** (top button 7) enters the step modes and cycles **melodic <-> drum** (green / amber) (with the parts and lanes layout, the FM-1's, it only enters: the mode follows the current track, see "The parts and lanes layout"); **a tap on Note** goes back to Note mode (held it is the
 scale page in every mode, as before; a quick press that touched a page pad is not a tap). One layout for both, after Launchpad 95's drum step sequencer (its drum rack
 lower left, the sequence on top, the loop selector lower right):
 
-- **Top 4x8 = 32 steps** as the Digitone shows them: steps 1-8 on the top row, 9-16 below (one page of 16), then the next page on the two rows under it. A press toggles
+- **Top 4x8 = 32 steps of the ACTIVE SECTION** (the User 2026-11-29: "the first pad of the top 4 rows should always be the first top left pad"). The section is the loop, or the whole clip when there is none; **the top left pad is the section's first step** (aligned down to a block of 8) and the four rows show the 32 steps from it, 8 to a row, **cut to the section**: with a loop on steps 9-24 the top left pad is step 9, the rows show 9-24 and the pads of steps 25-40 are dark and do nothing; with no loop it is step 1. A section longer than 32 steps shows its first 32 (set the loop to the part to edit, the loop is the edit window); a clip longer than 32 with no loop shows steps 1-32. The window starts on a block of 8, so it can span **three** of the unit's pages of 16: `jlst_wanted` / `jlapp_step_wanted` name up to `JLST_WANT_MAX` (3) pages, only the ones the lit pads need. A press toggles
   the trig (GREEN on, DARK_GREY off, dark past the pattern's length). **The playhead** (owner 2026-11-24, like Launchpad 95's) runs over the step rows while the
   transport runs: **BLUE** on a step without a trig, **RED** on one that plays (its metronome and playing colours). Its position is Jank's own clock, not the Digitone's
   playing-step byte (wrong on firmware 1.12): the session's beat x 4 (sixteenth notes, sampled by the ui task, extrapolated between samples), modulo the pattern's
@@ -100,16 +100,16 @@ lower left, the sequence on top, the loop selector lower right):
   (STEPS, 46, every 400 ms for the two shown); a press is shown at once and the next read does not undo it for 300 ms; a page the Digitone has not answered is dark and
   does nothing.
 - **Lower right 4x4: the loop selector, v2 (blocks of 8 steps)** (the User, 2026-11-29; Launchpad 95's LoopSelectorComponent). Pad i = (3 - y) * 4 + (x - 4) in reading order is the BLOCK of
-  steps 8i .. 8i+7: 16 pads = up to 128 steps; a default 16-step pattern is two pads. The view (the top 4 rows, 32 steps) keeps its pages of 16: a plain press on a block pad moves it to
-  the page that holds the block, only inside the loop when there is one. A pad held and a second pressed loop from the lower block to the higher one (steps 8 min .. 8 max + 7, the last
+  steps 8i .. 8i+7: 16 pads = up to 128 steps; a default 16-step pattern is two pads. **A single short press changes nothing** (no view, no loop): the view is the loop's (above). A unit that carries out no loop (`loop_ok` 0: a Digitone without LOOP) keeps the old **paged view**: the pads are page pads, a press moves the 2 pages shown to the page that holds the block (inside a reported loop only), the pages in the view GREEN, the others of the clip GREEN_THIRD, the page with the playhead PURPLE, as before. A pad held and a second pressed loop from the lower block to the higher one (steps 8 min .. 8 max + 7, the last
   block cut to the clip); the same pad pressed twice within `JLST_TAP_MS` (400 ms, press to press: a hand taps slower than Launchpad 95's 250 ms, and the FM-1 sees an event once a main-loop pass) loops that one block (8 steps); a range that covers the whole clip clears the loop.
-  **Past the clip:** a unit that can lengthen its clip (`jlapp_set_loop_unit(a, loop_ok, per_track, max_len, extend)`) shows the blocks past the clip, up to `max_len` steps, DIM
-  (`JLST_COLOR_BLOCK_NEW` = 1, DARK_GREY: the palette's step-without-trig grey, lit but not green) and lets them be pressed. A range whose end block lies past the clip EXTENDS the clip to
+  **Past the clip:** a unit that can lengthen its clip (`jlapp_set_loop_unit(a, loop_ok, per_track, max_len, extend)`) shows the blocks past the clip, up to `max_len` steps, dark but pressable
+  (dark, not lit: the User 2026-11-29) and lets them be pressed. A range whose end block lies past the clip EXTENDS the clip to
   that block's end (`(end block + 1) * 8` steps; the new steps are empty) and loops the range; a double tap on one block past the clip extends to its end and loops that block. Pads past
   `max_len` stay dark and ignore presses (FM-1: 64 steps = 8 blocks, its `LEN` maximum and its `NSTEP` arrays; Digitone: 128).
-  Colours (the lit pads are what plays, the User 2026-11-29): **a block outside the loop is dark, in the view or not**; a block of the loop in the view GREEN (21), one out of the view GREEN_THIRD (23),
-  the block with the playhead PURPLE (48, Launchpad 95's own), past the clip DARK_GREY (1). No loop: every block of the clip shows as inside (view bright). The gestures: pad 1 = steps 1-8 (the top row of
-  the page shown from the start), pad 2 = 9-16 ...; a double tap on pad 1 loops steps 1-8; pads 1 + 2 held (either order, either release) loop 1-16; 1 + 3 loop 1-24; all of the clip clears the loop (so on a
+  Colours (the User 2026-11-29: "it should only display in white the active section"): **the active section WHITE** (`JLST_COLOR_SECTION` = 3, Launchpad palette WHITE, the same index as the step rows' just-played): the blocks of the
+  loop, or every block of the clip when there is no loop; **every other pad dark**, a block past the clip too (pressable, it extends the clip when a range ends there). No green, grey, third or purple playhead on the quadrant
+  (the playhead is on the step rows); a refused range still flashes RED. The gestures: pad 1 = steps 1-8 (the top row of
+  the section's first row), pad 2 = 9-16 ...; a double tap on pad 1 loops steps 1-8; pads 1 + 2 held (either order, either release) loop 1-16; 1 + 3 loop 1-24; all of the clip clears the loop (so on a
   16-step clip pads 1 + 2 are the whole pattern: no loop). The loop is in STEPS everywhere (`jlst.loop_start`, `loop_len`; 0 = none).
   **The act:** `JLAPP_ACT_LOOP`: `note` = first step (0..127), `vel` = length in steps (1..128, 0 = no loop), `len` = the clip's new length in steps when the range reaches past it (0 = no
   extension: the unit lengthens FIRST, then sets the loop; a single act, so the two cannot be told apart in the queue), `op` = 1 when the loop (and the length) is the track's own, 0 for the
@@ -168,7 +168,8 @@ hands it to `usb_lp.c` every second).
   carries the transport and the patterns; what that costs the Digitone is not measured).
 - `diag`: `hostdiag_tr=sent:<TRANSPORT sent>,ok:<not refused>,dn2:<0 stopped, 1 playing, 2 paused, -1 none read>,peers:<1: Link leads>,follows:<starts / stops the Digitone's keys
   asked of Jank's session>,chains:<CHAIN sent>,chain_ok:<not refused>,tstop:<TRANSPORT STOPs after Jank's MIDI Stop>`. Host-tested (`tests/test_lptrans.c`); not tried on hardware.
-- **Delete = scene button 6, held, in Note and step modes** (owner 2026-11-24: "hold Delete wipes the current track under the playhead"; PINK_THIRD dim, PINK while held; in the mixer scene 6 is a view): the Digitone
+- **The scene buttons of Note and the step modes** (the User 2026-11-29, one map for both units): 1 UNDO, 2 REDO (`JLAPP_UNDO` units: the FM-1), 3 grid speed (not yet), **4 Delete**, 5 play / pause (start / stop), 6 mute and 7 solo (not yet), 8 Record. In `core/jank_lpapp.h` they are named constants: `JLAPP_SIDE_UNDO` 0, `JLAPP_SIDE_REDO` 1, `JLAPP_SIDE_DELETE` 3, `JLAPP_SIDE_START_STOP` 4, `JLAPP_SIDE_RECORD` 7 (index = scene - 1); handled in `side_event` and lit in `jlapp_frame` (both in `core/jank_lpapp.c`, the non-mixer part at the end of `jlapp_frame`). Scenes 3, 6 and 7 are dark and do nothing. In the mixer the scenes pick the view as before.
+- **Delete = scene button 4, held, in Note and step modes** (owner 2026-11-24, on scene 6 until 2026-11-29: "hold Delete wipes the current track under the playhead"; PINK_THIRD dim, PINK while held; in the mixer scene 4 is a view): the Digitone
   **erases the track's steps as its own playhead passes them** (LIVE ERASE, 44 sub 3 with a u16 track mask, there since its lp2, dn2-wishes: it deletes each step just before it plays, never sounds it, so it is the Digitone's playhead and not Jank's
   extrapolation; it ends on LIVE OFF, the 10 s lease, REMOTE CONTROL OFF or USB down). The track is the current one when the button went down; letting go (or the Launchpad going away) sends mask 0. **In the step modes (melodic and drum) a step pad pressed while Delete is held clears that step** (owner: "delete should clear pressed steps in step seq";
   STEP clear, whatever the trig held; an empty step stays empty and no trig is ever set while Delete is held). Known limit (dn2-wishes): the first step after PLAY
@@ -365,7 +366,8 @@ run-time choice. `core/jank_lpunit.h` holds the configuration, its `#ifndef` def
 | `JLAPP_CLIPS` | 0 | 1 | the Session page: 0 the Digitone's 128 patterns, 1 the unit's clips (`core/jank_lpclips.[ch]`) |
 | `JLCL_TRACKS` | `JLN_TRACKS` | 4 | the clips page's track columns, 1..7 |
 | `JLCL_SLOTS` | 16 | 16 | a track's slots, and the scenes |
-| `JLAPP_RECORD`, `JLAPP_ERASE` | 1 | 1, 0 | scene 8 Record, scene 6 Delete; 0: dark, doing nothing, their code compiled away. The FM-1 has Record since 2026-11-29 (below), still no Delete |
+| `JLAPP_RECORD`, `JLAPP_ERASE` | 1 | 1, 1 | scene 8 Record, scene 4 Delete; 0: dark, doing nothing, their code compiled away. The FM-1 has both since 2026-11-29 (below) |
+| `JLAPP_UNDO` | 0 | 1 | scenes 1 and 2 are UNDO and REDO (`JLAPP_ACT_UNDO` / `REDO`; below); 0 (the Digitone has no such command): dark, doing nothing, compiled away |
 | `JLN_PARTS`, `JLN_DRUM_TRACK`, `JLN_LANE0`, `JLN_LANES` | 3, 3, 4, 10 | the same | the parts and lanes layout's tracks (below): parts 0..2, the drum track 3, its lanes 4..13; used only when the unit turns the layout on |
 | `JLX_ONLY_X` | 0 | 1 | 1: the Launchpad X alone: the other models' table, SysEx and code paths (`core/jank_lpx.h`) compiled away |
 | `JLAPP_FIXED_VEL` | 1 | 0 | the scale page's pad 3, fixed velocity (and the Mini MK3 / MK2 playing fixed); 0: dark, doing nothing |
@@ -388,7 +390,8 @@ lane is not shown). With the flag on:
   reading left to right and then upward: row 1 lanes 1-4, row 2 lanes 5-8, row 3 lanes 9-10, two pads spare (dark); the top row of the 4x4 is dark and does nothing. A part is chosen with the left / right arrows. A lane is **YELLOW** (13, the drum quadrant's DrumGroup.PadFilled), the lane shown GREEN (21), one that is down or sounds RED (5), as the drum pads
   were. A lane pad **selects that lane** (the steps then show and edit it: `SELECT` with the lane's track) and **plays** it as the drum pads did (`TRACK_ON`, only while the transport is stopped, **or
   while Record is lit**, so the hit is recorded). The messages: TRACK n for a part, LANE n for a lane.
-- **Melodic step mode**: the same quadrant (the lanes alone) takes the place of the keyboard while the current track is the drum track or a lane (the keyboard is back on a part). A step press on a lane toggles the trig,
+- **The step mode follows the current track** (the User 2026-11-29: "we autoswitch the stepseq based on the current track ... no tapping on custom"): the drum track and every lane are the **drum step mode** (the lane quadrant), a part (tracks 1-3) the **melodic step mode** (the keyboard), by any route that changes the track (the arrows, a lane pad, the FM-1's panel with follow on), in the very next frame (`jlst` derives the mode from the track at every pad and frame, `kind_of`; `jlapp` mirrors it in `step_kind` at every event). **Custom only enters the step mode** (and Note, as ever, leaves it): it toggles nothing and says nothing (no MELODIC STEP / DRUM STEP: the track change already says TRACK n / LANE n); with the flag off (the Digitone) Custom toggles as ever. The melodic mode on the drum track shows the same lane quadrant.
+- **Melodic step mode on a lane**:  A step press on a lane toggles the trig,
   whatever key was picked on a part. A key (or lane pad) that went down before the quadrant changed still ends at its release.
 - **Note mode on the drum track** (the User, 2026-11-29: "just show the drum mode notes in the note mode in the lower left quadrant", then "only display the yellow pads, all the rest should be dark"): while
   the current track is the drum track (or a lane, which Note mode counts as it) **only the lanes are lit, on the 64 pads**: the lower-left 4x4 (pad rows 4..1, columns 1..4) is the drum step mode's lane
@@ -404,6 +407,10 @@ lane is not shown). With the flag on:
   and the scale page's track rows) show **4 pads**: the 3 parts **LIGHT_BLUE** (37 chosen, 39 not), the drum track **YELLOW** (13 chosen, 15 YELLOW_THIRD not); one that sounds RED. A lane
   chosen in the drum step mode counts as the drum track there, and a tap on Note puts it back to the drum track (Note mode has 4 tracks). In Note mode the drum track's notes are still the lanes' GM-style notes.
 - The mixer and the clips page are not changed.
+
+**Delete on the FM-1** (the User 2026-11-29: "we need it on fm1 too"): `JLAPP_ERASE` 1, the same button as the Digitone's (scene 4 held, in Note and the step modes; PINK_THIRD, PINK while held; a step pad pressed while it is held clears that step). The press asks `JLAPP_ACT_ERASE` (track = the current track, vel 1; vel 0 when let go or the Launchpad goes away); the unit wipes that track's steps as its playhead reaches them, before they sound.
+
+**Undo and Redo on the FM-1** (the User 2026-11-29: "undo redo of course (on the scene button)", "we use top ones"): `JLAPP_UNDO` 1. **Scene 1 UNDO, scene 2 REDO**, in Note mode and the step modes (the mixer's scenes are views; the Session page keeps them dark). The unit gives its state each pass with `jlapp_set_undo(a, can_undo, can_redo)`; a press with a level asks `JLAPP_ACT_UNDO` / `JLAPP_ACT_REDO` (one act per press) and says UNDO / REDO; with none it says EMPTY and does nothing else (no act, no flash). Lights: UNDO AMBER_THIRD (11) and REDO LIGHT_BLUE_THIRD (39) always, AMBER (9) / LIGHT_BLUE (37) for `JLAPP_UNDO_FLASH_MS` (150 ms) after a press that did something.
 
 **Record on the FM-1** (the same button and pages as the Digitone's, see "Record = scene button 8"): `JLAPP_RECORD` 1. The press asks `JLAPP_ACT_RECORD` (vel 1 arm, 0 off); the unit arms or disarms its
 own live record and gives its state back each pass with `jlapp_set_record(a, 1, 1, bits, 0)` (`JDL_REC_ARMED` armed, `JDL_REC_RECORDING` recording): the button is RED while either, RED_THIRD
@@ -428,7 +435,7 @@ configuration (15 tracks, 4 clip columns, the X alone, no fixed velocity), and w
 - **Acts to carry out:** NOTE_ON / NOTE_OFF (track, note, vel; vel 0: the track's own), TRACK_ON / TRACK_OFF (the track's own note), SELECT, STEP (track, step, op 0
   clear / 1 trig / 2 note, note; vel and len 255: the track's), MIX (track, op = `enum jdl_mix_param`, vel = 0..127; VOL is the volume view's LEVEL), MUTE (op 0 mute /
   1 solo, the whole mask = note | step << 8), SCALE (note = its index, vel = the root), TRANSPORT (start / stop: the unit leads its own), CLIP, SCENE. RECORD (with `JLAPP_RECORD` 1: arm / disarm
-  the unit's own record). Never made: ERASE and DN2_TRANSPORT (compiled away), PATTERN and CHAIN (the Digitone's Session page).
+  the unit's own record). ERASE (with `JLAPP_ERASE` 1: track, vel 1 on / 0 off), UNDO / REDO (with `JLAPP_UNDO` 1). Never made: DN2_TRANSPORT (compiled away), PATTERN and CHAIN (the Digitone's Session page).
 - **News to give:** `jlapp_on_push` (each note it plays: track, step, note) for the lights and the playhead's phase; `jlapp_set_transport(playing)` (scene 5's light,
   the step modes' clock) with `jlapp_set_beat(1, sixteenths)` for the playhead; while
   `jlapp_step_wanted` names pages, each through `jlapp_on_page` (`struct jdl_page`: the track's 16 steps of that page, its pages and length), at once while

@@ -568,7 +568,7 @@ static void live_pump(void)
     /* a step mode: the pages on the top rows, of the current track. Every STEP_READ_MS; at once (STEP_URGENT_MS) when the track or the page was just switched and its pages are
      * missing, a few times only: a Digitone that never answers STEPS must not be asked 12 times a second */
     if (live && t - s_page_ms >= (jlapp_step_urgent(&s_app) && s_urgent_tries < STEP_URGENT_TRIES ? STEP_URGENT_MS : STEP_READ_MS)) {
-        uint8_t pages[2];
+        uint8_t pages[JLST_WANT_MAX];
         size_t k = jlapp_step_wanted(&s_app, pages);
         if (jlapp_step_urgent(&s_app))
             s_urgent_tries++;

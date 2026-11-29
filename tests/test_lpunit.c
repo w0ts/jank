@@ -289,6 +289,9 @@ static void test_the_clips_page(void)
     jlapp_set_transport(&a, 1);
     jlapp_frame(&a, &f);
     CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_START_STOP].color == JLAPP_GREEN && f.led[JLX_SIDE0 + JLAPP_SIDE_DELETE].color == 0);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_UNDO].color == 0 && f.led[JLX_SIDE0 + JLAPP_SIDE_REDO].color == 0);   /* (the page keeps UNDO and REDO dark too) */
+    jlapp_set_undo(&a, 1, 1);
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_UNDO, 127, o) == 0 && t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_REDO, 127, o) == 0);   /* nor do they act there */
     t_button(&a, JLX_TOP, 4, 127);
     t_button(&a, JLX_TOP, 4, 0);
     CHECK(a.mode == JLAPP_MODE_NOTE && !strcmp(t_msg(&a), "SESSION OFF"));
@@ -325,6 +328,72 @@ static void test_record_and_delete_absent(void)
     CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_START_STOP].color == JLAPP_GREEN_THIRD);
 }
 
+/* Delete on the FM-1 (the User 2026-11-29: "we need it on fm1 too"): scene 4 held asks for JLAPP_ACT_ERASE (track, vel 1), let go ends it (vel 0), PINK held / PINK_THIRD, in Note mode and the step
+ * modes; the mixer's scene 4 is a view; the page keeps it dark */
+static void test_delete_present(void)
+{
+    struct jlapp a = t_fresh();
+    struct jlapp_act o[2];
+    struct jlx_frame f;
+    if (!JLAPP_ERASE)
+        return;
+    a.n.track = 2;
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_DELETE].color == JLAPP_PINK_THIRD);
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 127, o) == 1 && o[0].kind == JLAPP_ACT_ERASE && o[0].track == 2 && o[0].vel == 1 && a.erase_on);
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_DELETE].color == JLAPP_PINK);
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 0, o) == 1 && o[0].kind == JLAPP_ACT_ERASE && o[0].track == 2 && o[0].vel == 0 && !a.erase_on);
+    t_button(&a, JLX_TOP, 6, 127);                                                        /* the step mode */
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 127, o) == 1 && o[0].vel == 1);
+    CHECK(t_pad(&a, 0, 7, 100, o) == 0);                                                  /* (steps are not read: nothing to toggle) */
+    t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 0, o);
+    t_button(&a, JLX_TOP, 7, 127);                                                        /* the mixer: scene 4 is a view, not Delete */
+    CHECK(a.mode == JLAPP_MODE_MIXER && t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 127, o) == 0 && !a.erase_on);
+}
+
+/* UNDO and REDO (the User 2026-11-29: "undo redo of course (on the scene button)", "we use top ones"): scenes 1 and 2 in Note and the step modes; the act only when the unit has a level, else EMPTY;
+ * AMBER_THIRD / LIGHT_BLUE_THIRD lit, bright for JLAPP_UNDO_FLASH_MS after a press that did something; the mixer's scenes are views and the page keeps them dark */
+static void test_undo_redo(void)
+{
+    struct jlapp a = t_fresh();
+    struct jlapp_act o[2];
+    struct jlx_frame f;
+    jlapp_frame(&a, &f);
+    if (!JLAPP_UNDO) {
+        CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_UNDO].color == 0 && f.led[JLX_SIDE0 + JLAPP_SIDE_REDO].color == 0);
+        jlapp_set_undo(&a, 1, 1);
+        CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_UNDO, 127, o) == 0 && !strcmp(t_msg(&a), ""));
+        return;
+    }
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_UNDO].color == JLAPP_COLOR_UNDO_DIM && f.led[JLX_SIDE0 + JLAPP_SIDE_REDO].color == JLAPP_COLOR_REDO_DIM);
+    CHECK(JLAPP_COLOR_UNDO_DIM == 11u && JLAPP_COLOR_UNDO == 9u && JLAPP_COLOR_REDO == 37u && JLAPP_COLOR_REDO_DIM == 39u);
+    t_msg(&a);
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_UNDO, 127, o) == 0 && !strcmp(t_msg(&a), "EMPTY"));   /* nothing to undo: no act, no flash */
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_UNDO].color == JLAPP_COLOR_UNDO_DIM);
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_REDO, 127, o) == 0 && !strcmp(t_msg(&a), "EMPTY"));
+    jlapp_set_undo(&a, 1, 0);
+    jlapp_tick(&a, 2000);
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_UNDO, 127, o) == 1 && o[0].kind == JLAPP_ACT_UNDO && !strcmp(t_msg(&a), "UNDO"));
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_UNDO].color == JLAPP_COLOR_UNDO && f.led[JLX_SIDE0 + JLAPP_SIDE_REDO].color == JLAPP_COLOR_REDO_DIM);   /* the flash */
+    jlapp_tick(&a, 2000 + JLAPP_UNDO_FLASH_MS);
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_UNDO].color == JLAPP_COLOR_UNDO_DIM);
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_UNDO, 0, o) == 0);                          /* a release is nothing */
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_REDO, 127, o) == 1 && o[0].kind == JLAPP_ACT_REDO && !strcmp(t_msg(&a), "REDO"));   /* (an undo made a redo level) */
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_REDO].color == JLAPP_COLOR_REDO);
+    t_button(&a, JLX_TOP, 6, 127);                                                        /* the step modes have them too */
+    jlapp_set_undo(&a, 1, 1);
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_UNDO, 127, o) == 1 && o[0].kind == JLAPP_ACT_UNDO);
+    t_button(&a, JLX_TOP, 7, 127);                                                        /* the mixer: scenes are views */
+    CHECK(a.mode == JLAPP_MODE_MIXER && t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_UNDO, 127, o) == 0);
+    jlapp_frame(&a, &f);
+    CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_UNDO].color != JLAPP_COLOR_UNDO_DIM || a.mix.view == 0);
+}
+
 /* The FM-1's Record (the User 2026-11-29: "just like the DN2's"): arms and disarms through JLAPP_ACT_RECORD, lit RED when armed or recording, from the unit's own state
  * (jlapp_set_record each pass); on the pages the Digitone has it on (Note, the step modes, the scale page, the colour chart), not the mixer or the clips page */
 static void test_record_present(void)
@@ -358,6 +427,71 @@ static void test_record_present(void)
     CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_RECORD].color == 0);
 }
 
+/* the arrows to track t (from wherever the current one is) */
+static void t_to_track(struct jlapp *a, unsigned t)
+{
+    for (unsigned guard = 0; a->n.track != t && guard < 20u; guard++) {
+        uint8_t arrow = a->n.track < t ? TOP_RIGHT : TOP_LEFT;
+        t_button(a, JLX_TOP, arrow, 127);
+        t_button(a, JLX_TOP, arrow, 0);
+    }
+}
+
+/* The step mode follows the current track with the parts and lanes layout (the User 2026-11-29: "we autoswitch the stepseq based on the current track ... no tapping on custom"): the drum
+ * track and its lanes are DRUM (the yellow lane quadrant), a part MELODIC (the keyboard), by the arrows, a lane pad and the FM-1's panel (follow); the first frame already shows it; Custom only
+ * enters the step mode, no message. Without the layout (the Digitone) Custom still toggles. */
+static void test_the_step_mode_follows_the_track(void)
+{
+    struct jlapp a = t_fresh();
+    struct jlapp_act o[2];
+    uint8_t keyboard_pad;
+    if (JLN_TRACKS < JLN_LANE0 + JLN_LANES)
+        return;
+    jlapp_set_lane_layout(&a, 1);
+    t_msg(&a);
+    t_button(&a, JLX_TOP, 6, 127);
+    CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_MELODIC && !strcmp(t_msg(&a), ""));   /* the part's mode, nothing said */
+    keyboard_pad = t_colour(&a, 0, 0);
+    CHECK(keyboard_pad != JLST_COLOR_TRACK_IDLE);
+    t_button(&a, JLX_TOP, 6, 127);                                                        /* Custom again: unchanged */
+    CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_MELODIC && !strcmp(t_msg(&a), ""));
+    t_button(&a, JLX_TOP, TOP_RIGHT, 127);                                                /* the arrows: P1 -> P2 -> P3 stay melodic, the drum track is DRUM, in the first frame after the press */
+    t_button(&a, JLX_TOP, TOP_RIGHT, 0);
+    t_button(&a, JLX_TOP, TOP_RIGHT, 127);
+    t_button(&a, JLX_TOP, TOP_RIGHT, 0);
+    CHECK(a.n.track == 2 && a.step_kind == JLST_MELODIC && t_colour(&a, 0, 0) == keyboard_pad);
+    t_button(&a, JLX_TOP, TOP_RIGHT, 127);
+    t_button(&a, JLX_TOP, TOP_RIGHT, 0);
+    CHECK(a.n.track == JLN_DRUM_TRACK && a.step_kind == JLST_DRUM && t_colour(&a, 0, 0) == JLST_COLOR_TRACK_IDLE);
+    t_msg(&a);
+    t_button(&a, JLX_TOP, 6, 127);
+    CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_DRUM && !strcmp(t_msg(&a), ""));
+    CHECK(t_pad(&a, 1, 1, 100, o) == 2 && a.n.track == JLN_LANE0 + 5u && a.step_kind == JLST_DRUM);   /* a lane pad: still the lanes */
+    t_pad(&a, 1, 1, 0, o);
+    t_button(&a, JLX_TOP, TOP_LEFT, 127);                                                 /* the arrows from a lane: the part before the drum track, melodic */
+    t_button(&a, JLX_TOP, TOP_LEFT, 0);
+    CHECK(a.n.track == JLN_DRUM_TRACK - 1u && a.step_kind == JLST_MELODIC && t_colour(&a, 0, 0) == keyboard_pad);
+    /* the FM-1's panel with FOLLOW on: the track changes under the Launchpad, in the step mode */
+    a.follow = 1;
+    jlapp_tick(&a, 5000);
+    jlapp_on_active_track(&a, JLN_DRUM_TRACK);
+    CHECK(a.n.track == JLN_DRUM_TRACK && a.step_kind == JLST_DRUM && t_colour(&a, 0, 0) == JLST_COLOR_TRACK_IDLE);
+    jlapp_tick(&a, 9000);
+    jlapp_on_active_track(&a, 1);
+    CHECK(a.n.track == 1 && a.step_kind == JLST_MELODIC && t_colour(&a, 0, 0) == keyboard_pad);
+    /* the layout off: Custom toggles melodic / drum as ever, and says so */
+    {
+        struct jlapp b = t_fresh();
+        t_msg(&b);
+        t_button(&b, JLX_TOP, 6, 127);
+        CHECK(b.step_kind == JLST_MELODIC && !strcmp(t_msg(&b), "MELODIC STEP"));
+        t_button(&b, JLX_TOP, 6, 127);
+        CHECK(b.step_kind == JLST_DRUM && !strcmp(t_msg(&b), "DRUM STEP"));
+        t_button(&b, JLX_TOP, TOP_RIGHT, 127);                                            /* (the track does not change it) */
+        CHECK(b.step_kind == JLST_DRUM);
+    }
+}
+
 /* the parts and lanes layout on the FM-1's configuration (15 tracks: the 4, then the drum track's lanes): the lanes 4..13, the colours, 4 track pads; a unit with fewer tracks does not take it */
 static void test_the_lanes_layout(void)
 {
@@ -366,12 +500,13 @@ static void test_the_lanes_layout(void)
     if (JLN_TRACKS < JLN_LANE0 + JLN_LANES)
         return;
     jlapp_set_lane_layout(&a, 1);
-    t_button(&a, JLX_TOP, 6, 127);                                                        /* Custom twice: drum step */
-    t_button(&a, JLX_TOP, 6, 127);
+    t_button(&a, JLX_TOP, 6, 127);                                                        /* Custom: the step mode, the track's (a part: melodic) */
+    CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_MELODIC);
+    t_to_track(&a, JLN_DRUM_TRACK);                                                       /* the drum track: the step mode is DRUM at once */
     CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_DRUM);
     /* the drum step mode's quadrant: the 10 lanes YELLOW (the kick bottom left), the top row and the two spare pads dark: no part pads (the User 2026-11-29: useless and confusing) */
     CHECK(t_colour(&a, 0, 3) == 0 && t_colour(&a, 1, 3) == 0 && t_colour(&a, 2, 3) == 0 && t_colour(&a, 3, 3) == 0 && t_colour(&a, 0, 0) == 13u && t_colour(&a, 1, 2) == 13u && t_colour(&a, 2, 2) == 0 && t_colour(&a, 3, 2) == 0);
-    CHECK(t_pad(&a, 0, 3, 100, o) == 0 && t_pad(&a, 2, 3, 100, o) == 0 && a.n.track == 0);   /* (a dark pad does nothing) */
+    CHECK(t_pad(&a, 0, 3, 100, o) == 0 && t_pad(&a, 2, 3, 100, o) == 0 && a.n.track == JLN_DRUM_TRACK);   /* (a dark pad does nothing) */
     t_pad(&a, 0, 3, 0, o);
     t_pad(&a, 2, 3, 0, o);
     CHECK(t_pad(&a, 1, 1, 100, o) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + 5u && o[1].kind == JLAPP_ACT_TRACK_ON);   /* lane 6: x 1, y 1 */
@@ -504,24 +639,25 @@ static void test_step_quadrant_has_no_part_pads(void)
     if (JLN_TRACKS < JLN_LANE0 + JLN_LANES)
         return;
     jlapp_set_lane_layout(&a, 1);
-    t_button(&a, JLX_TOP, 6, 127);                                                        /* Custom: melodic step */
-    t_button(&a, JLX_TOP, 6, 127);                                                        /* drum step */
+    t_button(&a, JLX_TOP, 6, 127);                                                        /* Custom: the step mode */
+    t_to_track(&a, JLN_DRUM_TRACK);                                                       /* the drum track: the drum step mode */
     CHECK(a.step_kind == JLST_DRUM && JLN_PARTS == 3u);
     for (uint8_t x = 0; x < 4u; x++) {
         CHECK(t_colour(&a, x, 3) == 0);
-        CHECK(t_pad(&a, x, 3, 100, o) == 0 && a.n.track == 0);
+        CHECK(t_pad(&a, x, 3, 100, o) == 0 && a.n.track == JLN_DRUM_TRACK);
         t_pad(&a, x, 3, 0, o);
     }
     CHECK(t_pad(&a, 3, 0, 100, o) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + 3u);   /* a lane: the drum track is current */
     t_pad(&a, 3, 0, 0, o);
-    t_button(&a, JLX_TOP, 6, 127);                                                        /* melodic step on the drum track: the lanes, no parts, no keys */
-    CHECK(a.step_kind == JLST_MELODIC);
+    t_msg(&a);
+    t_button(&a, JLX_TOP, 6, 127);                                                        /* Custom again: no toggle with the layout (the User 2026-11-29), no message */
+    CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_DRUM && !strcmp(t_msg(&a), ""));
     for (uint8_t x = 0; x < 4u; x++)
         CHECK(t_colour(&a, x, 3) == 0);
     CHECK(t_colour(&a, 0, 0) == JLST_COLOR_TRACK_IDLE || t_colour(&a, 0, 0) == JLST_COLOR_TRACK_CURRENT);
-    t_button(&a, JLX_TOP, TOP_LEFT, 127);                                                 /* a part: the arrows */
+    t_button(&a, JLX_TOP, TOP_LEFT, 127);                                                 /* a part: the arrows (from a lane they step from the drum track) */
     t_button(&a, JLX_TOP, TOP_LEFT, 0);
-    CHECK(a.n.track == JLN_DRUM_TRACK - 1u);
+    CHECK(a.n.track == JLN_DRUM_TRACK - 1u && a.step_kind == JLST_MELODIC);
 }
 
 /* the messages' own formatter (no stdio): %s, %u, upper case, 7-bit, cut at 20 */
@@ -569,7 +705,10 @@ int main(void)
     test_a_note_held_into_the_clips_page_ends();
     test_record_and_delete_absent();
     test_record_present();
+    test_delete_present();
+    test_undo_redo();
     test_the_lanes_layout();
+    test_the_step_mode_follows_the_track();
     test_note_mode_track_change_keeps_the_keyboard();
     test_note_mode_on_the_drum_track_lights_only_the_lanes();
     test_step_quadrant_has_no_part_pads();
