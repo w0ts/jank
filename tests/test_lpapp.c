@@ -1024,8 +1024,8 @@ static void read_pages(struct jlapp *a, uint8_t pages, int every4)
     pg.track = a->n.track;
     pg.pages = pages;
     pg.length = (uint8_t)(pages * 16u);
-    for (unsigned p = 0; p < 2; p++) {
-        pg.page = (uint8_t)(a->step.first_page + p);
+    for (unsigned p = 0; p < 3; p++) {                               /* (every page: the ones outside the window are dropped) */
+        pg.page = (uint8_t)p;
         for (unsigned i = 0; i < 16; i++) {
             pg.step[i].trig = every4 && i % 4 == 0;
             pg.step[i].note = (uint8_t)(40 + i);
@@ -1348,7 +1348,7 @@ static void test_a_step_press_in_the_app(void)
 {
     struct jlapp a = fresh();
     struct jlapp_act o;
-    uint8_t pages[2];
+    uint8_t pages[JLST_WANT_MAX];
     acts(&a, top(CUSTOM, 127), &o);
     CHECK(jlapp_step_wanted(&a, pages) == 1 && pages[0] == 0);     /* page 0 first: it says the length */
     CHECK(acts(&a, pad(1, 7, 100), &o) == 0);                      /* nothing read: nothing to toggle */
@@ -1384,16 +1384,17 @@ static void test_the_loop_selector_in_the_app(void)
     acts(&a, top(CUSTOM, 127), &o);
     acts(&a, top(CUSTOM, 127), &o);                                /* drum */
     read_pages(&a, 4, 0);
-    CHECK(acts(&a, pad(4, 3, 100), &o) == 0 && acts(&a, pad(4, 2, 100), &o) == 0 && a.step.first_page == 2);   /* not set: plain block pads (block 4 is on page 3) */
+    CHECK(acts(&a, pad(4, 3, 100), &o) == 0 && acts(&a, pad(4, 2, 100), &o) == 0 && a.step.first_page == 2);   /* not set: plain page pads, the paged view (block 4 is on page 3) */
     acts(&a, pad(4, 3, 0), &o);
     acts(&a, pad(4, 2, 0), &o);
     jlapp_set_loop_unit(&a, 1, 0, 128, 1);                         /* the Digitone: LOOP is there, one loop for the pattern, LENGTH too */
     CHECK(acts(&a, pad(5, 3, 100), &o) == 0 && acts(&a, pad(7, 3, 100), &o) == 1 && o.kind == JLAPP_ACT_LOOP && o.note == 8 && o.vel == 24 && o.len == 0 && o.op == 0);   /* blocks 1..3 = steps 8..31 */
-    CHECK(a.step.loop_start == 8 && a.step.loop_len == 24 && a.step.first_page == 0);
+    CHECK(a.step.loop_start == 8 && a.step.loop_len == 24 && !a.step.paged);
     jlapp_tick(&a, 5000);
     jlapp_on_loop(&a, 16, 16);                                     /* the unit's word, once the press is old: steps 16..31 */
-    CHECK(a.step.loop_start == 16 && a.step.loop_len == 16 && a.step.first_page == 1 && colour(&a, 5, 3) == 0);
-    CHECK(colour(&a, 4, 1) == JLST_COLOR_BLOCK_NEW && colour(&a, 7, 0) == JLST_COLOR_BLOCK_NEW);   /* blocks past the 64-step clip, up to 128: dim */
+    CHECK(a.step.loop_start == 16 && a.step.loop_len == 16 && colour(&a, 5, 3) == 0);
+    CHECK(colour(&a, 4, 1) == 0 && colour(&a, 7, 0) == 0);         /* blocks past the 64-step clip, up to 128: dark (and pressable) */
+    CHECK(colour(&a, 6, 3) == JLST_COLOR_SECTION && colour(&a, 7, 3) == JLST_COLOR_SECTION && colour(&a, 5, 3) == 0);   /* blocks 2, 3 (x 6, 7 on the top row of the quadrant? pad i = (3 - y) * 4 + x - 4): the loop, white */
 }
 
 static void test_a_drum_track_pad_changes_the_current_track(void)
@@ -1807,6 +1808,8 @@ static void test_the_record_button_pages_are_the_same_with_the_lanes_layout(void
         acts(&a, top(6, 127), &o);                                                                                      /* melodic step */
         CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_MELODIC && acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 1 && o.kind == JLAPP_ACT_RECORD);
         acts(&a, side(JLAPP_SIDE_RECORD, 127), &o);
+        if (lanes)
+            a.n.track = JLN_DRUM_TRACK;                                                                                 /* (the layout: the drum step mode is the drum track's) */
         acts(&a, top(6, 127), &o);                                                                                      /* drum step */
         CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_DRUM && acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 1 && o.kind == JLAPP_ACT_RECORD);
         jlapp_frame(&a, &f);
@@ -1899,8 +1902,10 @@ static void test_lanes_the_drum_step_mode_and_note_mode(void)
     struct jlapp_act o[2];
     jlapp_set_lane_layout(&a, 1);
     jlapp_tick(&a, 1000);
-    acts(&a, top(6, 127), o);                                                            /* melodic step */
-    acts(&a, top(6, 127), o);                                                            /* drum step */
+    acts(&a, top(6, 127), o);                                                            /* the step mode: a part, melodic */
+    CHECK(a.step_kind == JLST_MELODIC);
+    a.n.track = JLN_DRUM_TRACK;                                                          /* the drum track (its arrows: tests/test_lpunit.c): the drum step mode at the next event */
+    acts(&a, top(6, 127), o);                                                            /* Custom: no toggle with the layout */
     CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_DRUM);
     CHECK(colour(&a, 0, 3) == 0 && colour(&a, 1, 3) == 0 && colour(&a, 3, 3) == 0 && colour(&a, 0, 0) == JLST_COLOR_TRACK_IDLE && colour(&a, 3, 2) == 0);   /* the lanes alone */
     say_nothing_yet(&a);
@@ -1926,7 +1931,8 @@ static void test_lanes_the_pads_play_while_recording(void)
     jlapp_tick(&a, 1000);
     jlapp_set_transport(&a, 1);
     acts(&a, top(6, 127), o);
-    acts(&a, top(6, 127), o);                                                            /* drum step */
+    a.n.track = JLN_DRUM_TRACK;                                                          /* the drum track: the drum step mode */
+    acts(&a, top(6, 127), o);
     CHECK(jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 0, 1, 0, 100}, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT);   /* running: select only */
     jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_PAD, 0, 1, 0, 0}, o, 2);
     CHECK(jlapp_on_lpx_acts(&a, &(struct jlx_ev){JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127}, o, 2) == 1 && o[0].kind == JLAPP_ACT_RECORD && o[0].vel == 1);
