@@ -102,13 +102,15 @@ lower left, the sequence on top, the loop selector lower right):
 - **Lower right 4x4: the loop selector, v2 (blocks of 8 steps)** (the User, 2026-11-29; Launchpad 95's LoopSelectorComponent). Pad i = (3 - y) * 4 + (x - 4) in reading order is the BLOCK of
   steps 8i .. 8i+7: 16 pads = up to 128 steps; a default 16-step pattern is two pads. The view (the top 4 rows, 32 steps) keeps its pages of 16: a plain press on a block pad moves it to
   the page that holds the block, only inside the loop when there is one. A pad held and a second pressed loop from the lower block to the higher one (steps 8 min .. 8 max + 7, the last
-  block cut to the clip); the same pad pressed twice within 250 ms loops that one block (8 steps); a range that covers the whole clip clears the loop.
+  block cut to the clip); the same pad pressed twice within `JLST_TAP_MS` (400 ms, press to press: a hand taps slower than Launchpad 95's 250 ms, and the FM-1 sees an event once a main-loop pass) loops that one block (8 steps); a range that covers the whole clip clears the loop.
   **Past the clip:** a unit that can lengthen its clip (`jlapp_set_loop_unit(a, loop_ok, per_track, max_len, extend)`) shows the blocks past the clip, up to `max_len` steps, DIM
   (`JLST_COLOR_BLOCK_NEW` = 1, DARK_GREY: the palette's step-without-trig grey, lit but not green) and lets them be pressed. A range whose end block lies past the clip EXTENDS the clip to
   that block's end (`(end block + 1) * 8` steps; the new steps are empty) and loops the range; a double tap on one block past the clip extends to its end and loops that block. Pads past
   `max_len` stay dark and ignore presses (FM-1: 64 steps = 8 blocks, its `LEN` maximum and its `NSTEP` arrays; Digitone: 128).
-  Colours: the blocks in the view GREEN (21), a block inside the loop GREEN_THIRD (23), outside it (within the clip) dark, the block with the playhead PURPLE (48, Launchpad 95's own),
-  past the clip DARK_GREY (1). No loop: every block of the clip shows as inside. The loop is in STEPS everywhere (`jlst.loop_start`, `loop_len`; 0 = none).
+  Colours (the lit pads are what plays, the User 2026-11-29): **a block outside the loop is dark, in the view or not**; a block of the loop in the view GREEN (21), one out of the view GREEN_THIRD (23),
+  the block with the playhead PURPLE (48, Launchpad 95's own), past the clip DARK_GREY (1). No loop: every block of the clip shows as inside (view bright). The gestures: pad 1 = steps 1-8 (the top row of
+  the page shown from the start), pad 2 = 9-16 ...; a double tap on pad 1 loops steps 1-8; pads 1 + 2 held (either order, either release) loop 1-16; 1 + 3 loop 1-24; all of the clip clears the loop (so on a
+  16-step clip pads 1 + 2 are the whole pattern: no loop). The loop is in STEPS everywhere (`jlst.loop_start`, `loop_len`; 0 = none).
   **The act:** `JLAPP_ACT_LOOP`: `note` = first step (0..127), `vel` = length in steps (1..128, 0 = no loop), `len` = the clip's new length in steps when the range reaches past it (0 = no
   extension: the unit lengthens FIRST, then sets the loop; a single act, so the two cannot be told apart in the queue), `op` = 1 when the loop (and the length) is the track's own, 0 for the
   whole pattern (the Digitone: always).
@@ -382,24 +384,24 @@ roles (`jlapp_role_from_name`, `jlapp_midi_interface_index`: a unit tells a Laun
 `JLN_PARTS` (3) synth parts P1..P3 (tracks 0..2), the drum track as a whole (track 3) and the drum track's lanes, each a track of its own (`JLN_LANE0` + lane: 4..13; the FM-1's ACCENT
 lane is not shown). With the flag on:
 
-- **Drum step mode, the lower-left 4x4** (pad rows 4..1): the **top row is the parts** P1 P2 P3 (the 4th pad spare, dark), **LIGHT_BLUE** (palette 37), the selected part bright (37), the others its third
-  (39, LIGHT_BLUE_THIRD); the three rows under it are the **drum track's lanes**, the lowest lane (the kick) at the **bottom left**, reading left to right and then upward: row 1 lanes 1-4, row 2 lanes
-  5-8, row 3 lanes 9-10, two pads spare (dark). A lane is **YELLOW** (13, the drum quadrant's DrumGroup.PadFilled), the lane shown GREEN (21), one that is down or sounds RED (5), as the drum pads
+- **Drum step mode, the lower-left 4x4** (pad rows 4..1): **only the drum track's lanes** (the User 2026-11-29: the part pads were "useless and confusing"): the lowest lane (the kick) at the **bottom left**,
+  reading left to right and then upward: row 1 lanes 1-4, row 2 lanes 5-8, row 3 lanes 9-10, two pads spare (dark); the top row of the 4x4 is dark and does nothing. A part is chosen with the left / right arrows. A lane is **YELLOW** (13, the drum quadrant's DrumGroup.PadFilled), the lane shown GREEN (21), one that is down or sounds RED (5), as the drum pads
   were. A lane pad **selects that lane** (the steps then show and edit it: `SELECT` with the lane's track) and **plays** it as the drum pads did (`TRACK_ON`, only while the transport is stopped, **or
-  while Record is lit**, so the hit is recorded); a part pad only selects the part (`SELECT`, no sound). The messages: TRACK n for a part, LANE n for a lane.
-- **Melodic step mode**: the same quadrant takes the place of the keyboard while the current track is the drum track or a lane (the keyboard is back on a part). A step press on a lane toggles the trig,
+  while Record is lit**, so the hit is recorded). The messages: TRACK n for a part, LANE n for a lane.
+- **Melodic step mode**: the same quadrant (the lanes alone) takes the place of the keyboard while the current track is the drum track or a lane (the keyboard is back on a part). A step press on a lane toggles the trig,
   whatever key was picked on a part. A key (or lane pad) that went down before the quadrant changed still ends at its release.
-- **Note mode on the drum track** (the User, 2026-11-29: "just show the drum mode notes in the note mode in the lower left quadrant, same position as in step seq"): while the current track is the drum
-  track (or a lane, which Note mode counts as it) the **lower-left 4x4 (pad rows 4..1, columns 1..4) is the drum step mode's quadrant, in the same place and layout**: the top row P1 P2 P3 LIGHT_BLUE
-  (39: the drum track is the chosen one; the 4th pad spare, dark), the lanes under it YELLOW (13), the kick bottom left, lanes 1-4 / 5-8 / 9-10 on rows 1-3, two pads spare; a lane that is down or sounds RED (5).
-  A **lane pad plays that lane** (`TRACK_ON` on press, `TRACK_OFF` on release; the lane's own note, as the drum step mode's pad) and **never selects it** (Note mode stays on the drum track); it plays
-  whether or not the transport runs, as Note mode's own pads do, so **with Record lit the hit is recorded** by the unit. A **part pad selects that part** (`SELECT`, no sound) and Note mode is then the
-  usual one. A spare pad does nothing. **Every other pad is as before**: the keys of the drum track (the lanes' GM-style notes) stay on the pads outside the 4x4, and the track pads' row (the bottom rows) is
-  covered only where the 4x4 is (its 4 pads sit under the quadrant, so the parts are chosen on the quadrant's top row or with the arrows). The keys and the track pads under the 4x4 do not sound.
-  On a part (tracks 1-3) Note mode is unchanged, and so it is with the flag off. A lane pad held when Note mode is left still ends at its release. `jlst_lanes_track` (`jank_lpstep.h`) is the one map of
-  the 4x4 the step mode and Note mode share.
-- **Note mode and the track switches are limited to 4 tracks** (`JLAPP_NOTE_TRACKS`): left / right step through the 3 parts and the drum track and no further; the track pads (TRIGGER, SELECT, the
-  select overlay and the scale page's track rows) show **4 pads**: the 3 parts **LIGHT_BLUE** (37 chosen, 39 not), the drum track **YELLOW** (13 chosen, 15 YELLOW_THIRD not); one that sounds RED. A lane
+- **Note mode on the drum track** (the User, 2026-11-29: "just show the drum mode notes in the note mode in the lower left quadrant", then "only display the yellow pads, all the rest should be dark"): while
+  the current track is the drum track (or a lane, which Note mode counts as it) **only the lanes are lit, on the 64 pads**: the lower-left 4x4 (pad rows 4..1, columns 1..4) is the drum step mode's lane
+  layout, YELLOW (13), the kick bottom left, lanes 1-4 / 5-8 / 9-10 on rows 1-3; a lane that is down or sounds RED (5). **Every other pad is dark and does nothing**: no keyboard, no track pads, no part
+  pads, no select overlay. A **lane pad plays that lane** (`TRACK_ON` on press, `TRACK_OFF` on release; the lane's own note) and **never selects it** (Note mode stays on the drum track); it plays whether
+  or not the transport runs, so **with Record lit the hit is recorded** by the unit. The arrows (left / right), the other top buttons and the scene buttons (start / stop, Record) are not pads and stay as
+  they were: **left / right choose the part** (the way to a part from the drum track). On a part (tracks 1-3) Note mode is unchanged, and so it is with the flag off. A lane pad held when Note mode is left
+  still ends at its release. `jlst_lanes_track` (`jank_lpstep.h`) is the one map of the 4x4 the step mode and Note mode share.
+- **No select overlay in Note mode** (the User 2026-11-29: "on synth tracks the bottom 2 rows are strange and then fix themselves"): the Digitone's layout paints the track pads over the two bottom rows for
+  `JLAPP_SELECT_MS` after a track change; with the parts and lanes layout that painted 4 lit pads and 12 dark ones over the keyboard for a second. With the flag on a track change leaves the keyboard as it is
+  (the track is said in the message); the track pads appear only when they are switched on (TRIGGER / SELECT).
+- **Note mode and the track switches are limited to 4 tracks** (`JLAPP_NOTE_TRACKS`): left / right step through the 3 parts and the drum track and no further; the track pads (TRIGGER, SELECT
+  and the scale page's track rows) show **4 pads**: the 3 parts **LIGHT_BLUE** (37 chosen, 39 not), the drum track **YELLOW** (13 chosen, 15 YELLOW_THIRD not); one that sounds RED. A lane
   chosen in the drum step mode counts as the drum track there, and a tap on Note puts it back to the drum track (Note mode has 4 tracks). In Note mode the drum track's notes are still the lanes' GM-style notes.
 - The mixer and the clips page are not changed.
 
