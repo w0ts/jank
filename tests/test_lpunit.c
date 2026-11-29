@@ -341,6 +341,8 @@ static void test_delete_present(void)
     jlapp_frame(&a, &f);
     CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_DELETE].color == JLAPP_PINK_THIRD);
     CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 127, o) == 1 && o[0].kind == JLAPP_ACT_ERASE && o[0].track == 2 && o[0].vel == 1 && a.erase_on);
+    CHECK(!strcmp(t_msg(&a), JLAPP_TXT_DELETE));                                          /* the unit's own text: the FM-1's long one in its 32-character buffer, else the Digitone's 19 */
+    CHECK(JLAPP_MSG_MAX > 21u ? !strcmp(JLAPP_TXT_DELETE, "DELETE NOTE UNDER PLAYHEAD") : !strcmp(JLAPP_TXT_DELETE, "DEL NOTE UNDER HEAD"));
     jlapp_frame(&a, &f);
     CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_DELETE].color == JLAPP_PINK);
     CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_DELETE, 0, o) == 1 && o[0].kind == JLAPP_ACT_ERASE && o[0].track == 2 && o[0].vel == 0 && !a.erase_on);
@@ -392,6 +394,60 @@ static void test_undo_redo(void)
     CHECK(a.mode == JLAPP_MODE_MIXER && t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_UNDO, 127, o) == 0);
     jlapp_frame(&a, &f);
     CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_UNDO].color != JLAPP_COLOR_UNDO_DIM || a.mix.view == 0);
+}
+
+/* Record HELD on a unit that draws the ring itself (the FM-1, JLAPP_RECHOLD_UNIT): 0.7 s after the press the ring starts (JLAPP_ACT_REC_RING vel 1: the unit undoes the arm and draws the panel's ring), 1.3 s later the clear
+ * (JLAPP_ACT_REC_CLEAR, once); let go before: the ring is cancelled (vel 0) and nothing is cleared; a tap only arms. Else (the Digitone's way: a MESSAGE bar and STEP clears) the same timing from the message */
+static size_t t_pump(struct jlapp *a, uint32_t t, struct jlapp_act *o)
+{
+    jlapp_tick(a, t);
+    memset(o, 0, JLMX_SLIDES * sizeof *o);
+    return jlapp_pump_acts(a, o, JLMX_SLIDES);
+}
+static void test_record_held(void)
+{
+    struct jlapp a = t_fresh();
+    struct jlapp_act o[2], p[JLMX_SLIDES];
+    uint32_t t;
+    if (!JLAPP_RECORD || !JLAPP_RECHOLD)
+        return;
+    a.n.track = 1;
+    CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127, o) == 1 && o[0].kind == JLAPP_ACT_RECORD && o[0].vel == 1);   /* the press arms at once, on both units */
+    for (t = 1020; t < 1700; t += 20)
+        CHECK(t_pump(&a, t, p) == 0);
+    if (JLAPP_RECHOLD_UNIT) {
+        CHECK(t_pump(&a, 1700, p) == 1 && p[0].kind == JLAPP_ACT_REC_RING && p[0].vel == 1 && p[0].track == 1);
+        for (t = 1720; t < 3000; t += 20)
+            CHECK(t_pump(&a, t, p) == 0);
+        CHECK(t_pump(&a, 3000, p) == 1 && p[0].kind == JLAPP_ACT_REC_CLEAR && p[0].track == 1);
+        CHECK(t_pump(&a, 3020, p) == 0 && t_pump(&a, 6000, p) == 0);                     /* once: held on, nothing more */
+        CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 0, o) == 0);                   /* the release after the clear: nothing to cancel */
+        /* let go with the ring filling: cancelled */
+        t_pump(&a, 7000, p);
+        CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127, o) == 1);
+        CHECK(t_pump(&a, 7700, p) == 1 && p[0].kind == JLAPP_ACT_REC_RING && p[0].vel == 1);
+        CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 0, o) == 1 && o[0].kind == JLAPP_ACT_REC_RING && o[0].vel == 0 && o[0].track == 1);
+        for (t = 7720; t < 11000; t += 20)
+            CHECK(t_pump(&a, t, p) == 0);
+        /* a tap: no ring */
+        CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127, o) == 1);
+        CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 0, o) == 0);
+        for (t = 11020; t < 14000; t += 20)
+            CHECK(t_pump(&a, t, p) == 0);
+        /* the Launchpad goes away with the ring filling: cancelled by the release acts */
+        t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_RECORD, 127, o);
+        CHECK(t_pump(&a, 14800, p) == 1 && p[0].kind == JLAPP_ACT_REC_RING && p[0].vel == 1);
+        {
+            struct jlapp_act r[JLAPP_PADS + JLN_TRACKS + 1u];
+            size_t n = jlapp_release_acts(&a, r, sizeof r / sizeof r[0]), i, rings = 0;
+            for (i = 0; i < n; i++)
+                rings += r[i].kind == JLAPP_ACT_REC_RING && r[i].vel == 0;
+            CHECK(rings == 1);
+        }
+    } else {
+        CHECK(t_pump(&a, 1700, p) == 1 && p[0].kind == JLAPP_ACT_RECORD && p[0].vel == 0);   /* the Digitone's: the arm undone by RECORD, the ring a message bar */
+        CHECK(!strncmp(t_msg(&a), "CLEAR T2 ", 9));
+    }
 }
 
 /* The FM-1's Record (the User 2026-11-29: "just like the DN2's"): arms and disarms through JLAPP_ACT_RECORD, lit RED when armed or recording, from the unit's own state
@@ -670,7 +726,9 @@ static void test_the_formatter(void)
     jlapp_say(&a, "%u %u", 4294967295u, 10u);
     CHECK(!strcmp(t_msg(&a), "4294967295 10"));
     jlapp_say(&a, "%s", "a long message that is cut");
-    CHECK(!strcmp(t_msg(&a), "A LONG MESSAGE THAT ") && strlen("A LONG MESSAGE THAT ") == JLAPP_MSG_MAX - 1u);
+    CHECK(JLAPP_MSG_MAX > 21u ? !strcmp(t_msg(&a), "A LONG MESSAGE THAT IS CUT") : !strcmp(t_msg(&a), "A LONG MESSAGE THAT "));   /* cut at the unit's buffer (20 characters, the FM-1's 31) */
+    jlapp_say(&a, "%s", "a long message that is cut off at the end of the buffer, always");
+    CHECK(strlen(t_msg(&a)) == JLAPP_MSG_MAX - 1u);
     jlapp_say(&a, "TAB\tHERE\x80");
     CHECK(!strcmp(t_msg(&a), "TAB?HERE?"));
     jlapp_say(&a, "x%uy", 123u);
@@ -969,6 +1027,7 @@ int main(void)
     test_a_note_held_into_the_clips_page_ends();
     test_record_and_delete_absent();
     test_record_present();
+    test_record_held();
     test_delete_present();
     test_undo_redo();
     test_grid_speed();

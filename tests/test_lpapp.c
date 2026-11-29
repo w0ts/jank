@@ -1151,7 +1151,7 @@ static void test_the_delete_scene_button_is_held(void)
     acts(&a, top(3, 127), &o);                                     /* the track: the next one (index 1) */
     CHECK(a.n.track == 1);
     say_nothing_yet(&a);
-    CHECK(acts(&a, side(JLAPP_SIDE_DELETE, 127), &o) == 1 && o.kind == JLAPP_ACT_ERASE && o.track == 1 && o.vel == 1 && strcmp(msg(&a), "DELETE TRACK 2") == 0);
+    CHECK(acts(&a, side(JLAPP_SIDE_DELETE, 127), &o) == 1 && o.kind == JLAPP_ACT_ERASE && o.track == 1 && o.vel == 1 && strcmp(msg(&a), "DEL NOTE UNDER HEAD") == 0 && strlen(JLAPP_TXT_DELETE) <= 20);
     jlapp_frame(&a, &f);
     CHECK(f.led[JLX_SIDE0 + JLAPP_SIDE_DELETE].color == JLAPP_PINK);                                          /* bright while held */
     CHECK(acts(&a, side(JLAPP_SIDE_DELETE, 127), &o) == 0);        /* a second press while held: nothing */
@@ -2141,8 +2141,181 @@ static void test_mute_solo_grid_on_the_digitone(void)
     CHECK(!a.mute_on);
 }
 
+
+/* Record HELD (the User 2026-11-29): what the FM-1 panel's REC held does (a ring after 0.7 s that undoes the tap's arm, the clear 1.3 s later; let go before: nothing). The Digitone's ring is a MESSAGE bar and its clear is STEP clears
+ * of the trigs the ring read in */
+static struct jdl_page rh_page(uint8_t track, uint8_t page, uint8_t pages, uint16_t trigs)
+{
+    struct jdl_page p;
+    memset(&p, 0, sizeof p);
+    p.track = track;
+    p.page = page;
+    p.pages = pages;
+    p.length = (uint8_t)(pages * 16u);
+    for (unsigned i = 0; i < 16u; i++)
+        p.step[i].trig = (uint8_t)((trigs >> i) & 1u);
+    return p;
+}
+
+/* a Record press at t, the pump every 20 ms to `until`, what it asked collected */
+static size_t rh_run(struct jlapp *a, uint32_t from, uint32_t until, struct jlapp_act *all, size_t cap)
+{
+    size_t n = 0;
+    for (uint32_t t = from; t <= until; t += 20u) {
+        struct jlapp_act o[JLMX_SLIDES];
+        size_t k;
+        jlapp_tick(a, t);
+        k = jlapp_pump_acts(a, o, JLMX_SLIDES);
+        for (size_t i = 0; i < k && n < cap; i++)
+            all[n++] = o[i];
+    }
+    return n;
+}
+
+static void test_record_held_a_tap_only_arms(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o, all[64];
+    jlapp_tick(&a, 1000);
+    CHECK(acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 1 && o.kind == JLAPP_ACT_RECORD && o.vel == 1 && a.record_on);
+    jlapp_tick(&a, 1300);
+    CHECK(acts(&a, side(JLAPP_SIDE_RECORD, 0), &o) == 0);          /* let go at 300 ms: a tap, the arm stays */
+    CHECK(rh_run(&a, 1300, 6000, all, 64) == 0 && a.record_on && a.rh_state == JLAPP_RH_NONE);
+    CHECK(JLAPP_RECHOLD_ARM_MS == 700u && JLAPP_RECHOLD_CLEAR_MS == 1300u);   /* the panel's RH_ARM_MS and RH_CLEAR_MS (op_state.c) */
+}
+
+static void test_record_held_the_ring_and_the_clear(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o, all[96];
+    struct jdl_page pg;
+    size_t n, i, clears = 0;
+    jlapp_tick(&a, 1000);
+    acts(&a, top(3, 127), &o);                                     /* track 2 (index 1) */
+    CHECK(a.n.track == 1);
+    jlapp_tick(&a, 1100);
+    say_nothing_yet(&a);
+    CHECK(acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 1 && o.vel == 1 && a.record_on);   /* the press arms at once */
+    say_nothing_yet(&a);
+    CHECK(rh_run(&a, 1120, 1790, all, 96) == 0 && a.record_on && a.rh_state == JLAPP_RH_DOWN);   /* under 0.7 s: nothing more */
+    n = rh_run(&a, 1800, 1800, all, 96);                           /* 0.7 s: the arm is undone, the ring starts */
+    CHECK(n == 1 && all[0].kind == JLAPP_ACT_RECORD && all[0].vel == 0 && !a.record_on && a.rh_state == JLAPP_RH_RING);
+    CHECK(strcmp(msg(&a), "CLEAR T2 ........") == 0);
+    {
+        uint8_t want[JLST_WANT_MAX];
+        CHECK(jlapp_step_wanted(&a, want) == 1 && want[0] == 0);   /* the ring reads the track's pages, in any mode (page 0 first: the length is not known) */
+        pg = rh_page(1, 0, 4, 0x1111);                             /* steps 1, 5, 9, 13 */
+        jlapp_on_page(&a, &pg);
+        CHECK(jlapp_step_wanted(&a, want) == 3 && want[0] == 1 && want[1] == 2 && want[2] == 3);
+        pg = rh_page(1, 1, 4, 0x0001);
+        jlapp_on_page(&a, &pg);
+        pg = rh_page(0, 2, 4, 0xFFFF);                             /* another track's page: not this clear's */
+        jlapp_on_page(&a, &pg);
+        pg = rh_page(1, 2, 4, 0);
+        jlapp_on_page(&a, &pg);
+        pg = rh_page(1, 3, 4, 0x8000);                             /* step 64 */
+        jlapp_on_page(&a, &pg);
+        CHECK(jlapp_step_wanted(&a, want) == 0);                   /* all four read: back to the step mode's own (none in Note mode) */
+    }
+    CHECK(rh_run(&a, 1820, 2100, all, 96) == 0);
+    CHECK(strcmp(msg(&a), "CLEAR T2 #.......") == 0);              /* 300 ms into the ring: the bar grows in steps (eighths of 1.3 s), re-said when its step changes */
+    CHECK(rh_run(&a, 2120, 2400, all, 96) == 0 && strcmp(msg(&a), "CLEAR T2 ###.....") == 0);   /* 600 ms in: 3 of 8 */
+    n = rh_run(&a, 2120, 3090, all, 96);
+    CHECK(n == 0 && a.rh_state == JLAPP_RH_RING);                  /* 1.3 s after the ring began (1800 + 1300 = 3100): not yet */
+    n = rh_run(&a, 3100, 3100, all, 96);                           /* the clear: the trigs, a chunk (<= JLAPP_RECHOLD_CHUNK) a pass */
+    CHECK(strcmp(msg(&a), "T2 CLEARED") == 0 && a.rh_state == JLAPP_RH_CLEARING);
+    CHECK(n >= 1 && n <= JLAPP_RECHOLD_CHUNK);
+    n += rh_run(&a, 3120, 4000, all + n, 96 - n);
+    for (i = 0; i < n; i++)
+        if (all[i].kind == JLAPP_ACT_STEP && all[i].op == JDL_STEP_CLEAR && all[i].track == 1 && all[i].vel == 255 && all[i].len == 255)
+            clears++;
+    CHECK(clears == 6 && n == 6);                                  /* steps 0, 4, 8, 12 (page 1), 16 (page 2) and 63 (page 4): every trig and no other step */
+    for (i = 0; i < n; i++)
+        CHECK(all[i].step == (i < 4 ? i * 4u : i == 4 ? 16u : 63u));
+    CHECK(a.rh_state == JLAPP_RH_DONE && rh_run(&a, 4020, 5000, all, 96) == 0);   /* it ends: nothing more, held on or not */
+    CHECK(acts(&a, side(JLAPP_SIDE_RECORD, 0), &o) == 0 && a.rh_state == JLAPP_RH_NONE);
+}
+
+static void test_record_held_let_go_before_the_end_cancels(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o, all[64];
+    jlapp_tick(&a, 1000);
+    acts(&a, side(JLAPP_SIDE_RECORD, 127), &o);
+    CHECK(rh_run(&a, 1020, 1900, all, 64) == 1 && a.rh_state == JLAPP_RH_RING && !a.record_on);   /* the ring runs: the arm is undone (as the panel's) */
+    CHECK(rh_run(&a, 1920, 2500, all, 64) == 0);
+    CHECK(acts(&a, side(JLAPP_SIDE_RECORD, 0), &o) == 0 && a.rh_state == JLAPP_RH_NONE);       /* let go at 1.5 s: nothing is cleared */
+    CHECK(rh_run(&a, 2520, 8000, all, 64) == 0);
+    /* a track change while it fills cancels it */
+    jlapp_tick(&a, 9000);
+    acts(&a, side(JLAPP_SIDE_RECORD, 127), &o);
+    CHECK(rh_run(&a, 9020, 9800, all, 64) == 1 && a.rh_state == JLAPP_RH_RING);
+    acts(&a, top(3, 127), &o);
+    CHECK(rh_run(&a, 9820, 12000, all, 64) == 0 && a.rh_state == JLAPP_RH_DONE);
+    CHECK(acts(&a, side(JLAPP_SIDE_RECORD, 0), &o) == 0 && a.rh_state == JLAPP_RH_NONE);
+    /* a hold that was armed before the press puts that arm back (the panel restores the state it found) */
+    jlapp_tick(&a, 13000);
+    a.record_on = 1;
+    CHECK(acts(&a, side(JLAPP_SIDE_RECORD, 127), &o) == 1 && o.vel == 0 && !a.record_on);       /* the press disarms ... */
+    CHECK(rh_run(&a, 13020, 13800, all, 64) == 1 && all[0].kind == JLAPP_ACT_RECORD && all[0].vel == 1 && a.record_on);   /* ... the hold puts it back */
+}
+
+/* the writes: a full 64-step track, 64 STEP clears, six a pass 40 ms apart; a refusal (queue full: jdl.step_busy) sends the last ones again; a track with no trig sends none */
+static void test_record_held_the_clear_writes_and_the_busy_retry(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o, all[256];
+    size_t n, i;
+    jlapp_tick(&a, 1000);
+    acts(&a, side(JLAPP_SIDE_RECORD, 127), &o);
+    rh_run(&a, 1020, 1800, all, 256);
+    for (uint8_t p = 0; p < 4; p++) {
+        struct jdl_page pg = rh_page(0, p, 4, 0xFFFF);
+        jlapp_on_page(&a, &pg);
+    }
+    n = rh_run(&a, 1720, 3000, all, 256);
+    CHECK(n == 6 && a.rh_state == JLAPP_RH_CLEARING);              /* the first chunk */
+    {
+        uint32_t t = 3120;
+        size_t sent = n;
+        struct jlapp_act c[JLMX_SLIDES];
+        jlapp_set_step_busy(&a, 2);                                /* the Digitone refused two (its queue of 16 was full): they go again */
+        for (; t < 4600 && a.rh_state == JLAPP_RH_CLEARING; t += 20) {
+            size_t k;
+            jlapp_tick(&a, t);
+            k = jlapp_pump_acts(&a, c, JLMX_SLIDES);
+            CHECK(k <= JLAPP_RECHOLD_CHUNK);
+            for (i = 0; i < k; i++)
+                all[sent++] = c[i];
+        }
+        CHECK(sent == 66 && a.rh_state == JLAPP_RH_DONE);          /* 64 steps + the two again; one chunk of 6 per 40 ms: about 0.45 s */
+        CHECK(all[6].step == 4 && all[7].step == 5 && all[sent - 1u].step == 63 && all[sent - 2u].step == 62);
+    }
+    {
+        struct jlapp b = fresh();                                  /* nothing to clear: the pages show no trig */
+        jlapp_tick(&b, 1000);
+        acts(&b, side(JLAPP_SIDE_RECORD, 127), &o);
+        rh_run(&b, 1020, 1800, all, 256);
+        for (uint8_t p = 0; p < 2; p++) {
+            struct jdl_page pg = rh_page(0, p, 2, 0);
+            jlapp_on_page(&b, &pg);
+        }
+        CHECK(rh_run(&b, 1820, 4000, all, 256) == 0 && b.rh_state == JLAPP_RH_DONE && strcmp(msg(&b), "T1 CLEARED") == 0);
+    }
+    {
+        struct jlapp c2 = fresh();                                 /* the pages never come: it waits JLAPP_RECHOLD_SCAN_MS, then clears what it has (nothing) */
+        jlapp_tick(&c2, 1000);
+        acts(&c2, side(JLAPP_SIDE_RECORD, 127), &o);
+        CHECK(rh_run(&c2, 1020, 9000, all, 256) == 1 && c2.rh_state == JLAPP_RH_DONE);
+    }
+}
+
 int main(void)
 {
+    test_record_held_a_tap_only_arms();
+    test_record_held_the_ring_and_the_clear();
+    test_record_held_let_go_before_the_end_cancels();
+    test_record_held_the_clear_writes_and_the_busy_retry();
     test_the_record_button_pages_are_the_same_with_the_lanes_layout();
     test_lanes_note_mode_has_four_track_pads_three_light_blue_and_the_drum_track_yellow();
     test_lanes_the_arrows_switch_between_the_four_tracks();
