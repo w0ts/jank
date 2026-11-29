@@ -69,6 +69,9 @@ static struct {
     volatile uint8_t active;              /* resubmit transfers */
     uint32_t inflight;                    /* __atomic: the worker adds, the callbacks take away */
     uint8_t itf, channels, subframe, bits;
+#if JK_DN2_AUDIO
+    volatile uint8_t dn2;                 /* the stream is the Digitone's (or is being opened): the Launchpad is left alone meanwhile */
+#endif
     uint16_t mps;
     uint32_t rate;
     uint32_t packets, errors;             /* under s_mux */
@@ -327,6 +330,25 @@ static void wait_for_stream(uint8_t address)
         }
 }
 
+#if JK_DN2_AUDIO
+/* The Digitone's audio against the controller's 8 host channels (usb_hostlib.c: a device's control pipe, a hub's interrupt pipe, every open
+ * endpoint). Counted: a hub 2 (control + interrupt, when one came: g_hostdiag.filter.hub_seen); the Digitone 3 (control, MIDI OUT, MIDI IN: the
+ * MIDI client's claim) + 1 (this stream's isochronous IN; the OUT and the feedback endpoints of its audio are never opened); a Launchpad behind
+ * a hub keeps its control pipe (1) once its claim is dropped (usb_midi_host_drop_launchpad): 2 + 3 + 1 + 1 = 7 at most, 4 with the Digitone alone
+ * on the port. Any other claimed device would add to that and is not counted (the enumeration filter, core/jank_hostfilter.h, keeps useless ones
+ * off). 1: it fits. */
+#define HOST_CHANNELS 8u
+#define DN2_CHANNELS 4u
+static int dn2_audio_fits(void)
+{
+    unsigned hub = g_hostdiag.filter.hub_seen ? 2u : 0u;
+    unsigned lpx_control = g_hostdiag.filter.hub_seen ? 1u : 0u;
+    return hub + DN2_CHANNELS + lpx_control <= HOST_CHANNELS;
+}
+
+int usb_uac_host_dn2_audio(void) { return s_dev.dn2; }
+#endif
+
 static void add_device(uint8_t address)
 {
     usb_device_handle_t h;
@@ -343,7 +365,16 @@ static void add_device(uint8_t address)
     if (open_dev(address, &h) != ESP_OK)
         return;
     usb_host_product_name(h, name, sizeof name);
+#if JK_DN2_AUDIO
+    /* The Digitone II on a full-speed link (the S3's host is full speed only): its USB AUDIO/MIDI configuration is dn2-wishes' full-speed twin
+     * (iso IN 392 bytes: a packet that holds a millisecond of 2 x 32 bits at 48 kHz); the high-speed one (56) fits nothing here, ju_choose says so
+     * and the Digitone stays a MIDI device. A Launchpad is never opened for audio. */
+    enum jlapp_role role = jlapp_role_from_name(name);
+    int dn2 = role == JLAPP_DN2 && dn2_audio_fits();
+    if (role == JLAPP_LPX || (role == JLAPP_DN2 && !dn2)) {
+#else
     if (jlapp_role_from_name(name) != JLAPP_OTHER) {
+#endif
         /* A Launchpad X and a Digitone are played over MIDI (usb_lp.c): the controller has 8 pipes (usb_hostlib.c), and a hub (2),
          * the Launchpad (control, OUT, IN) and the Digitone (control, OUT, IN) already take all 8: no room for the Digitone's
          * audio. Deterministic: whichever device enumerates first would otherwise win the pipes. */
@@ -362,6 +393,13 @@ static void add_device(uint8_t address)
         return;
     }
     a = &d.alt[pick.index];
+#if JK_DN2_AUDIO
+    if (dn2) {                           /* the trigger: a Digitone whose configuration has a stream in range (ju_choose above) */
+        s_dev.dn2 = 1;                   /* a Launchpad that comes now is left alone (usb_midi_host.c) ... */
+        if (usb_midi_host_drop_launchpad())   /* ... and one already claimed is released (logged there) */
+            ESP_LOGW(TAG, "Digitone audio on: the Launchpad's pipes are freed");
+    }
+#endif
     e = usb_host_interface_claim(s_client, h, a->itf, a->alt);
     if (e == ESP_OK) {
         e = select_stream(h, &d, a, pick.rate);
@@ -384,6 +422,9 @@ static void add_device(uint8_t address)
             usb_host_interface_release(s_client, h, a->itf);
     }
     if (e != ESP_OK) {
+#if JK_DN2_AUDIO
+        s_dev.dn2 = 0;
+#endif
         ESP_LOGW(TAG, "device %u: %s", address, esp_err_to_name(e));
         close_dev(h);
         return;
@@ -410,6 +451,9 @@ static void remove_device(usb_device_handle_t h)
         usb_host_interface_release(s_client, h, s_dev.itf);
         portENTER_CRITICAL(&s_mux);
         s_dev.h = NULL;
+#if JK_DN2_AUDIO
+        s_dev.dn2 = 0;
+#endif
         s_dev.rate = 0;
         s_dev.name[0] = 0;
         s_dev.vid = s_dev.pid = 0;

@@ -38,6 +38,9 @@ void usb_midi_host_list(struct jk_usb *u);
 void usb_midi_host_send_to(enum jlapp_role r, const uint8_t *packets, size_t n);   /* to the device that has that role, if any */
 size_t usb_midi_host_room(enum jlapp_role r);                                      /* packets still fitting in its queue; 0 if none */
 void usb_midi_host_wake(void);                                                     /* any task: the client task runs its pass now (a page for the Digitone is ready) */
+#if JK_DN2_AUDIO
+unsigned usb_midi_host_drop_launchpad(void);                                       /* any task: releases the Launchpad's claim (the client task does it); returns how many */
+#endif
 
 /* usb_lp.c: Launchpad -> Digitone II, Note mode (core/jank_lpapp.h), called from usb_midi_host.c's client task only */
 void usb_lp_attach(enum jlapp_role r, const char *product);                    /* product: the USB product name (which Launchpad: core/jank_lpx.h) */
@@ -46,10 +49,20 @@ void usb_lp_rx(enum jlapp_role r, const uint8_t *packets, size_t n);            
 void usb_lp_pump(void);                                                          /* waiting packets for the Digitone, more lights: as the queues have room */
 uint32_t usb_lp_wait_ticks(void);                                                /* how long the client task may sleep (portMAX_DELAY: until an event) */
 
+/* The Digitone II's audio (docs/usb.md "The Digitone's audio"): its full-speed USB AUDIO/MIDI configuration (iso IN 392 bytes, dn2-wishes'
+ * docs/design/system/usb-fs-audio.md) is streamed like any other device's, and the Launchpad is not claimed while it runs. 0: the old
+ * behaviour, byte for byte (a Digitone is played over MIDI only, never opened for audio). */
+#ifndef JK_DN2_AUDIO
+#define JK_DN2_AUDIO 1
+#endif
+
 /* usb_uac_host.c: one hosted device's audio into the beat tracker's ring (usb_audio.h uac_feed) */
 esp_err_t usb_uac_host_start(void);
 void usb_uac_host_list(struct jk_usb *u);        /* its name and format */
 int usb_uac_host_id(uint16_t *vid, uint16_t *pid);   /* 1: a device streams, its VID:PID (beat_latency's key, core/jank_lat.h) */
+#if JK_DN2_AUDIO
+int usb_uac_host_dn2_audio(void);                /* 1: the Digitone's audio stream is open (or being opened): its pipes are spoken for */
+#endif
 
 /* usbrole.c: the role at the start, then the role task */
 uint8_t usbrole_boot(void);                      /* enum jur_stack to start: reads the setting, the CC chip, VBUS */

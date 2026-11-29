@@ -38,7 +38,7 @@ struct parse {
     uint8_t n_ent;
     uint8_t link[JU_ALTS_MAX];
     /* the alternate setting being read */
-    uint8_t in_as, in_ac, uac2, pcm, format_ok, have_ep, link_cur;
+    uint8_t in_as, in_ac, uac2, pcm, format_ok, have_ep, link_cur, have_ac;
     struct ju_alt cur;
 };
 
@@ -67,8 +67,13 @@ static void on_interface(struct parse *p, const uint8_t *x)
         return;
     if (x[6] == SUB_CONTROL) {
         p->in_ac = 1;
-        p->d->ac_itf = x[2];
-        p->d->uac2 = (uint8_t)(x[7] == PROTO_V2);
+        /* A device may have more than one audio-control interface: the Digitone II's MIDI function has its own (protocol 0) after its
+         * 2.0 one. The first stays, unless a later one is 2.0 and the first was not: that is the one with the clocks. */
+        if (!p->have_ac || (x[7] == PROTO_V2 && !p->d->uac2)) {
+            p->have_ac = 1;
+            p->d->ac_itf = x[2];
+            p->d->uac2 = (uint8_t)(x[7] == PROTO_V2);
+        }
     } else if (x[6] == SUB_STREAMING && x[4] > 0u) {
         memset(&p->cur, 0, sizeof p->cur);
         p->cur.itf = x[2];

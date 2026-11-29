@@ -411,6 +411,13 @@ static void add_device(uint8_t address, int reuse, uint8_t tries_left)
     }
     usb_host_product_name(h, name, sizeof name);
     role = jlapp_role_from_name(name);
+#if JK_DN2_AUDIO
+    if (role == JLAPP_LPX && usb_uac_host_dn2_audio()) {     /* the Digitone's audio holds the pipes a Launchpad would take (usb_uac_host.c) */
+        ESP_LOGW(TAG, "device %u: Launchpad left alone, the Digitone's audio is on", address);
+        usb_host_device_close(s_client, h);
+        return;
+    }
+#endif
     e = usb_host_get_active_config_descriptor(h, &c);
     if (reuse >= 0) {                  /* a retry: the same line, not a new one */
         idx = (uint8_t)reuse;
@@ -502,6 +509,28 @@ static void remove_device(usb_device_handle_t h)
     }
     usb_host_device_close(s_client, h);
 }
+
+#if JK_DN2_AUDIO
+/* The Digitone's audio needs the pipes a claimed Launchpad holds (usb_uac_host.c counts them): its claim is released as if it had gone (the client
+ * task's remove_device, through the event queue); the device stays enumerated (its control pipe stays). Returns how many were dropped. */
+unsigned usb_midi_host_drop_launchpad(void)
+{
+    usb_device_handle_t gone[JH_DEVICES];
+    unsigned n = 0, k;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (uint32_t i = 0; i < JH_DEVICES; i++)
+        if (s_dev[i].h && s_dev[i].role == JLAPP_LPX)
+            gone[n++] = s_dev[i].h;
+    xSemaphoreGive(s_lock);
+    for (k = 0; k < n; k++) {
+        struct event ev = {0, gone[k]};
+        if (xQueueSend(s_events, &ev, 0) != pdTRUE)
+            break;
+        ESP_LOGW(TAG, "Launchpad dropped: the Digitone's audio needs its pipes");
+    }
+    return k;
+}
+#endif
 
 static void on_event(const usb_host_client_event_msg_t *m, void *arg)
 {
