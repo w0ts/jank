@@ -70,7 +70,7 @@ static struct {
     uint32_t inflight;                    /* __atomic: the worker adds, the callbacks take away */
     uint8_t itf, channels, subframe, bits;
 #if JK_DN2_AUDIO
-    volatile uint8_t dn2;                 /* the stream is the Digitone's (or is being opened): the Launchpad is left alone meanwhile */
+    volatile uint8_t dn2;                 /* the stream is the Digitone's (or is being opened): a Launchpad that comes closes it (usb_midi_host.c) */
 #endif
     uint16_t mps;
     uint32_t rate;
@@ -332,21 +332,32 @@ static void wait_for_stream(uint8_t address)
 
 #if JK_DN2_AUDIO
 /* The Digitone's audio against the controller's 8 host channels (usb_hostlib.c: a device's control pipe, a hub's interrupt pipe, every open
- * endpoint). Counted: a hub 2 (control + interrupt, when one came: g_hostdiag.filter.hub_seen); the Digitone 3 (control, MIDI OUT, MIDI IN: the
- * MIDI client's claim) + 1 (this stream's isochronous IN; the OUT and the feedback endpoints of its audio are never opened); a Launchpad behind
- * a hub keeps its control pipe (1) once its claim is dropped (usb_midi_host_drop_launchpad): 2 + 3 + 1 + 1 = 7 at most, 4 with the Digitone alone
- * on the port. Any other claimed device would add to that and is not counted (the enumeration filter, core/jank_hostfilter.h, keeps useless ones
- * off). 1: it fits. */
+ * endpoint). The Launchpad wins (the User, 2026-11-29): the audio is opened only while no Launchpad is attached (usb_midi_host_launchpads), so the
+ * Launchpad's term below is 0. Counted: a hub 2 (control + interrupt, when one came: g_hostdiag.filter.hub_seen); the Digitone 3 (control, MIDI OUT,
+ * MIDI IN: the MIDI client's claim) + 1 (this stream's isochronous IN; the OUT and the feedback endpoints of its audio are never opened): 4 with the
+ * Digitone alone on the port, 6 behind a hub. Any other claimed device would add to that and is not counted (the enumeration filter,
+ * core/jank_hostfilter.h, keeps useless ones off). 1: it fits. */
 #define HOST_CHANNELS 8u
 #define DN2_CHANNELS 4u
+#define LPX_CHANNELS 0u
 static int dn2_audio_fits(void)
 {
     unsigned hub = g_hostdiag.filter.hub_seen ? 2u : 0u;
-    unsigned lpx_control = g_hostdiag.filter.hub_seen ? 1u : 0u;
-    return hub + DN2_CHANNELS + lpx_control <= HOST_CHANNELS;
+    return hub + DN2_CHANNELS + LPX_CHANNELS <= HOST_CHANNELS;
 }
 
 int usb_uac_host_dn2_audio(void) { return s_dev.dn2; }
+
+/* a Launchpad came: the worker closes the stream as it does when the device goes (the device stays attached and is opened again only at its next
+ * enumeration: replug the Digitone, or a restart of the host). 1: asked for (the stream was open) */
+int usb_uac_host_stop_dn2(void)
+{
+    struct event ev = {EV_GONE, 0, s_dev.h};
+    if (!s_dev.dn2 || !s_dev.h || xQueueSend(s_events, &ev, 0) != pdTRUE)
+        return 0;
+    ESP_LOGW(TAG, "Digitone audio: stop asked for, a Launchpad is attached");
+    return 1;
+}
 #endif
 
 static void add_device(uint8_t address)
@@ -370,7 +381,7 @@ static void add_device(uint8_t address)
      * (iso IN 392 bytes: a packet that holds a millisecond of 2 x 32 bits at 48 kHz); the high-speed one (56) fits nothing here, ju_choose says so
      * and the Digitone stays a MIDI device. A Launchpad is never opened for audio. */
     enum jlapp_role role = jlapp_role_from_name(name);
-    int dn2 = role == JLAPP_DN2 && dn2_audio_fits();
+    int dn2 = role == JLAPP_DN2 && dn2_audio_fits() && usb_midi_host_launchpads() == 0;     /* the Launchpad wins */
     if (role == JLAPP_LPX || (role == JLAPP_DN2 && !dn2)) {
 #else
     if (jlapp_role_from_name(name) != JLAPP_OTHER) {
@@ -394,11 +405,8 @@ static void add_device(uint8_t address)
     }
     a = &d.alt[pick.index];
 #if JK_DN2_AUDIO
-    if (dn2) {                           /* the trigger: a Digitone whose configuration has a stream in range (ju_choose above) */
-        s_dev.dn2 = 1;                   /* a Launchpad that comes now is left alone (usb_midi_host.c) ... */
-        if (usb_midi_host_drop_launchpad())   /* ... and one already claimed is released (logged there) */
-            ESP_LOGW(TAG, "Digitone audio on: the Launchpad's pipes are freed");
-    }
+    if (dn2)                             /* the trigger: a Digitone whose configuration has a stream in range (ju_choose above) */
+        s_dev.dn2 = 1;                   /* a Launchpad that comes now closes the stream (usb_midi_host.c) */
 #endif
     e = usb_host_interface_claim(s_client, h, a->itf, a->alt);
     if (e == ESP_OK) {
@@ -431,6 +439,10 @@ static void add_device(uint8_t address)
     }
     ESP_LOGI(TAG, "device %u '%s': UAC %s, itf %u alt %u, %lu Hz, %u ch, %u bits, mps %u", address, s_dev.name, d.uac2 ? "2.0" : "1.0",
              a->itf, a->alt, (unsigned long)pick.rate, a->channels, a->bits, a->mps);
+#if JK_DN2_AUDIO
+    if (dn2 && usb_midi_host_launchpads())   /* one came while this was being set up: it wins */
+        usb_uac_host_stop_dn2();
+#endif
 }
 
 static void remove_device(usb_device_handle_t h)

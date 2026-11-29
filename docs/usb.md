@@ -116,9 +116,12 @@ The setting `usb` (`set usb device|host`, the menu's USB: DEVICE / HOST later; s
 - **The Digitone II's audio** (`JK_DN2_AUDIO`, `main/usb_host_mode.h`, default 1; 0 = the old behaviour, a Digitone is a MIDI device only). With
   dn2-wishes' full-speed USB AUDIO/MIDI configuration (iso IN 392 bytes; the stock high-speed one, 56, fits nothing at full speed) the same audio
   path streams the Digitone's capture stream (interface 2, alternate setting 1). The trigger is the configuration itself: `ju_choose` finds a
-  stream in range. Channels (of the controller's 8): control + MIDI OUT + MIDI IN + the iso IN = 4 with the Digitone alone, 7 behind a hub with a
-  Launchpad (hub 2, Launchpad's control pipe 1). While the stream runs a Launchpad is left alone, and one already claimed is released (both
-  logged `Launchpad ...`); when the Digitone goes, a Launchpad is claimed again at its next enumeration (replug). Not measured on a unit.
+  stream in range. **The Launchpad wins** (the User, 2026-11-29): the audio is opened only while no Launchpad is attached
+  (`usb_midi_host_launchpads`); a Launchpad that comes while it streams closes the stream first (logged `Launchpad attached, the Digitone's audio
+  is closed`), then its claim goes ahead (up to 0.4 s later; a claim that still finds no pipe is tried again as before). The audio is opened again
+  only when the Digitone is enumerated again (replug it, or restart the host): a Launchpad leaving does not start it. Channels (of the
+  controller's 8): control + MIDI OUT + MIDI IN + the iso IN = 4 with the Digitone alone, 6 behind a hub (`dn2_audio_fits`, `usb_uac_host.c`).
+  Not measured on a unit.
 - `status` says `usb_role`, `usb_cc` (what the cable has: `device`, `host` for a computer or a charger, `none`;
   `nochip` on the XIAO), `usb_dev=<name>,midi+audio` for each device, `usb_audio=<rate>/<channels>/<bits>`.
 

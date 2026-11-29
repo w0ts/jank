@@ -46,7 +46,7 @@ void usb_midi_host_send_to(enum jlapp_role r, const uint8_t *packets, size_t n);
 size_t usb_midi_host_room(enum jlapp_role r);                                      /* packets still fitting in its queue; 0 if none */
 void usb_midi_host_wake(void);                                                     /* any task: the client task runs its pass now (a page for the Digitone is ready) */
 #if JK_DN2_AUDIO
-unsigned usb_midi_host_drop_launchpad(void);                                       /* any task: releases the Launchpad's claim (the client task does it); returns how many */
+unsigned usb_midi_host_launchpads(void);                                           /* any task: Launchpads attached (seen by the client task, not yet gone) */
 #endif
 
 /* usb_lp.c: Launchpad -> Digitone II, Note mode (core/jank_lpapp.h), called from usb_midi_host.c's client task only */
@@ -61,7 +61,8 @@ esp_err_t usb_uac_host_start(void);
 void usb_uac_host_list(struct jk_usb *u);        /* its name and format */
 int usb_uac_host_id(uint16_t *vid, uint16_t *pid);   /* 1: a device streams, its VID:PID (beat_latency's key, core/jank_lat.h) */
 #if JK_DN2_AUDIO
-int usb_uac_host_dn2_audio(void);                /* 1: the Digitone's audio stream is open (or being opened): its pipes are spoken for */
+int usb_uac_host_dn2_audio(void);                /* 1: the Digitone's audio stream is open (or being opened) */
+int usb_uac_host_stop_dn2(void);                 /* any task: the worker closes it (a Launchpad came: it wins); 1: a stop was asked for */
 #endif
 
 /* usbrole.c: the role at the start, then the role task */
