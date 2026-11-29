@@ -80,7 +80,7 @@ sends is not read at all. (The clock stays MIDI: Jank is the clock.)
   they go to the Digitone**: live control MESSAGE (54, stage 5 of dn2-wishes: `u8 duration` in 100 ms units, 0 = 1 s, then 1..20 characters 0x20..0x7e; a box over the
   Digitone's page that changes nothing and never covers one of stock's dialogs; a newer one replaces it). Jank sends them with duration 0. A Digitone build without it
   (stage 4) answers status 2 once and nothing more is sent. A message made while live control is not up (the "why the pads do not play" ones) cannot be shown and is dropped.
-  `diag`: `msgs:` made, `msgs_sent:` sent to the Digitone, `msg_ok:` not refused. Needs stage 5 installed on the Digitone; **not tried on hardware**.
+  **The FM-1** (Optimist) shows each one full screen under its header in the large face its four-line pages use, centred (a long one broken at a space), for about a second (the Digitone's default), the newest replacing the one showing; the screen behind is drawn again in place when it ends, never a black fill. It does not come over a question, the hold ring, a Bluetooth code, the Link count, a name entry or the load / project lists. Which messages exist is the core's decision (every `jlapp_say`); a note press or a step toggle says nothing. `diag`: `msgs:` made, `msgs_sent:` sent to the Digitone, `msg_ok:` not refused. Needs stage 5 installed on the Digitone; **not tried on hardware**.
 
 ### Modes: Note, melodic step, drum step (`core/jank_lpstep.[ch]`)
 
