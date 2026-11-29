@@ -457,12 +457,33 @@ static void test_editing_a_step(void)
     CHECK(n > 0 && request_body(out, n, body) == 9 && body[3] == 15 && body[4] == 127 && body[5] == 0);
     CHECK(jdl_step_edit(&d, 13, 16, 0, JDL_STEP_TRIG, 0, 255, 255, out, sizeof out) == 0);       /* what the Digitone would refuse is not sent */
     CHECK(jdl_step_edit(&d, 13, 0, 128, JDL_STEP_TRIG, 0, 255, 255, out, sizeof out) == 0);
-    CHECK(jdl_step_edit(&d, 13, 0, 0, (enum jdl_step_op)3, 0, 255, 255, out, sizeof out) == 0);
+    CHECK(jdl_step_edit(&d, 13, 0, 0, (enum jdl_step_op)5, 0, 255, 255, out, sizeof out) == 0);
     CHECK(jdl_step_edit(&d, 13, 0, 0, JDL_STEP_NOTE, 128, 255, 255, out, sizeof out) == 0);
     CHECK(jdl_step_edit(&d, 13, 0, 0, JDL_STEP_NOTE, 60, 0, 255, out, sizeof out) == 0);         /* velocity 0 is refused by design */
     CHECK(jdl_step_edit(&d, 13, 0, 0, JDL_STEP_NOTE, 60, 128, 255, out, sizeof out) == 0);
     CHECK(jdl_step_edit(&d, 13, 0, 0, JDL_STEP_NOTE, 60, 100, 128, out, sizeof out) == 0);
     CHECK(jdl_step_edit(&d, 13, 0, 0, JDL_STEP_NOTE, 60, 100, 127, out, sizeof out) > 0);
+}
+
+/* STEP op 3 (add a note to the step's chord, proposed): the request, and a build without it (status 2 for THAT write) turns it off for good */
+static void test_adding_a_chord_note_and_a_build_that_cannot(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[64], body[32];
+    size_t n = jdl_step_edit(&d, 10, 2, 17, JDL_STEP_ADD, 64, 255, 255, out, sizeof out);
+    CHECK(d.chord_ok && n > 0 && request_body(out, n, body) == 9 && body[2] == JDL_CMD_STEP && body[3] == 2 && body[4] == 17 && body[5] == 3 && body[6] == 64);
+    CHECK(d.chord_seq == d.seq);
+    reply_to(&d, d.seq, JDL_CMD_STEP, 5, NULL, 0);                                             /* queue full: that write only */
+    CHECK(d.chord_ok && d.step_busy == 1);
+    n = jdl_step_edit(&d, 11, 2, 17, JDL_STEP_NOTE, 60, 255, 255, out, sizeof out);            /* an op 2 refused (a bad track, say) is not the chord's */
+    reply_to(&d, d.seq, JDL_CMD_STEP, 2, NULL, 0);
+    CHECK(d.chord_ok && d.step_refused == 1);
+    n = jdl_step_edit(&d, 12, 2, 17, JDL_STEP_REMOVE, 67, 255, 255, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) == 9 && body[5] == 4 && d.chord_seq == d.seq);
+    reply_to(&d, d.seq, JDL_CMD_STEP, 2, NULL, 0);                                             /* the op 4 refused: a build without the chord ops */
+    CHECK(!d.chord_ok && jdl_is_live(&d) && d.step_refused == 2);
+    CHECK(jdl_step_edit(&d, 13, 2, 17, JDL_STEP_ADD, 67, 255, 255, out, sizeof out) == 0);     /* none goes again; the other ops still do */
+    CHECK(jdl_step_edit(&d, 13, 2, 17, JDL_STEP_NOTE, 67, 255, 255, out, sizeof out) > 0);
 }
 
 static void test_steps_need_live_control(void)
@@ -1155,6 +1176,7 @@ int main(void)
     test_reading_a_page_of_steps();
     test_a_damaged_steps_answer_is_not_taken();
     test_editing_a_step();
+    test_adding_a_chord_note_and_a_build_that_cannot();
     test_steps_need_live_control();
     test_a_refused_or_full_step_request_changes_nothing_else();
     test_play_is_asked_about_once_when_live();

@@ -926,6 +926,38 @@ static void test_solo(void)
     t_scene(&a, JLAPP_SIDE_SOLO, 0, o);
 }
 
+static void test_the_chord_gesture_in_the_melodic_step_mode(void)
+{
+    struct jlapp a = t_fresh();
+    struct jlapp_act o[2];
+    jlapp_tick(&a, 1000);
+    t_button(&a, JLX_TOP, 6, 127);
+    t_button(&a, JLX_TOP, 6, 0);
+    CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_MELODIC);
+    t_trig_pages(&a);
+    jlapp_set_live(&a, JDL_LIVE, 0, 1);                        /* (no PLAY: the keys do not sound, only the step is written) */
+    t_msg(&a);
+    CHECK(t_pad(&a, 1, 7, 127, o) == 0);                       /* a melodic step pad held: nothing written yet */
+    CHECK(t_pad(&a, 0, 0, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP && o[0].op == JDL_STEP_ADD && o[0].step == 1 && o[0].len == 1 && a.step.note == -1);   /* an unlit key adds its note; not a picked key */
+    CHECK(t_colour(&a, 0, 0) == JLST_COLOR_CHORD);              /* and it is lit now */
+    t_pad(&a, 0, 0, 0, o);
+    for (unsigned i = 1; i < JLAPP_CHORD_MAX; i++)
+        CHECK(t_pad(&a, (uint8_t)(i % 4u), (uint8_t)(i / 4u), 127, o) == 1 && o[0].op == JDL_STEP_ADD && o[0].len == 0);
+    CHECK(!t_msg(&a)[0]);
+    CHECK(t_pad(&a, 0, 3, 127, o) == 0 && !strcmp(t_msg(&a), "CHORD FULL"));   /* one more: said, nothing written */
+    CHECK(t_pad(&a, 0, 0, 127, o) == 1 && o[0].op == JDL_STEP_REMOVE);         /* a lit key leaves */
+    t_pad(&a, 1, 7, 0, o);                                     /* the step let go: the gesture is over */
+    CHECK(t_pad(&a, 0, 3, 127, o) == 0 && !t_msg(&a)[0] && a.step.note >= 0);   /* a key picks again */
+    t_pad(&a, 0, 3, 0, o);
+    /* a unit that cannot add or remove (the Digitone today): a key sets or clears the one note */
+    jlapp_set_chord_add(&a, 0);
+    t_pad(&a, 2, 7, 127, o);
+    CHECK(t_pad(&a, 0, 0, 127, o) == 1 && o[0].op == JDL_STEP_NOTE && o[0].step == 2);
+    t_pad(&a, 0, 0, 0, o);
+    t_pad(&a, 2, 7, 0, o);
+    jlapp_set_chord_add(&a, 1);
+}
+
 static void test_mute_in_the_step_modes(void)
 {
     struct jlapp a = t_fresh();
@@ -964,8 +996,8 @@ static void test_mute_in_the_step_modes(void)
         t_pad(&a, 0, 7, 0, o);
     }
     t_scene(&a, JLAPP_SIDE_MUTE, 0, o);
-    CHECK(t_pad(&a, 0, 7, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP && o[0].op == JDL_STEP_CLEAR);
-    t_pad(&a, 0, 7, 0, o);
+    t_pad(&a, 0, 7, 127, o);                                   /* (a melodic step press acts at the release) */
+    CHECK(t_pad(&a, 0, 7, 0, o) == 1 && o[0].kind == JLAPP_ACT_STEP && o[0].op == JDL_STEP_CLEAR);
     /* the drum step mode: the quadrant's track / lane pad mutes it (neither selects nor plays) */
     t_button(&a, JLX_TOP, 6, 127);
     if (!lanes) {                                              /* the units without the layout: Custom toggles */
@@ -1035,6 +1067,7 @@ int main(void)
     test_mute_in_note_mode();
     test_solo();
     test_mute_in_the_step_modes();
+    test_the_chord_gesture_in_the_melodic_step_mode();
     test_the_lanes_layout();
     test_the_step_mode_follows_the_track();
     test_note_mode_track_change_keeps_the_keyboard();

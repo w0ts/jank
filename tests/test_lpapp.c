@@ -1338,7 +1338,8 @@ static void test_a_step_press_with_delete_held_in_the_app(void)
     CHECK(acts(&a, pad(1, 7, 100), &o) == 0);                      /* step 2 is empty: nothing, and no trig is set */
     CHECK(colour(&a, 1, 7) == JLST_COLOR_OFF);
     acts(&a, side(JLAPP_SIDE_DELETE, 0), &o);                      /* let go: presses set steps again */
-    CHECK(acts(&a, pad(1, 7, 100), &o) == 1 && o.kind == JLAPP_ACT_STEP && o.step == 1 && o.op != JDL_STEP_CLEAR);
+    CHECK(acts(&a, pad(1, 7, 100), &o) == 0);                      /* (the melodic step press acts when it is let go: a held step is the chord gesture) */
+    CHECK(acts(&a, pad(1, 7, 0), &o) == 1 && o.kind == JLAPP_ACT_STEP && o.step == 1 && o.op != JDL_STEP_CLEAR);
     acts(&a, top(CUSTOM, 127), &o);                                /* the drum step mode: the same */
     acts(&a, side(JLAPP_SIDE_DELETE, 127), &o);
     CHECK(acts(&a, pad(0, 6, 100), &o) == 1 && o.kind == JLAPP_ACT_STEP && o.step == 8 && o.op == JDL_STEP_CLEAR);   /* (the second row of steps: step 9 .. 16, x = 0 is step 9: has a trig at 8) */
@@ -1354,7 +1355,10 @@ static void test_a_step_press_in_the_app(void)
     CHECK(acts(&a, pad(1, 7, 100), &o) == 0);                      /* nothing read: nothing to toggle */
     read_pages(&a, 4, 1);
     CHECK(jlapp_step_wanted(&a, pages) == 2 && pages[0] == 0 && pages[1] == 1);
-    CHECK(acts(&a, pad(1, 7, 100), &o) == 1 && o.kind == JLAPP_ACT_STEP && o.step == 1 && o.op == JDL_STEP_TRIG && o.track == 0);
+    memset(&o, 0, sizeof o);
+    acts(&a, pad(1, 7, 100), &o);                                  /* the melodic step is held: nothing written until it is let go */
+    CHECK(o.kind == JLAPP_ACT_NONE);
+    CHECK(acts(&a, pad(1, 7, 0), &o) == 1 && o.kind == JLAPP_ACT_STEP && o.step == 1 && o.op == JDL_STEP_TRIG && o.track == 0);
     CHECK(colour(&a, 1, 7) == JLST_COLOR_ON && colour(&a, 0, 7) == JLST_COLOR_ON && colour(&a, 2, 7) == JLST_COLOR_OFF);
     acts(&a, top(CUSTOM, 127), &o);                                /* Custom again: the drum step mode */
     CHECK(colour(&a, 0, 3) == JLST_COLOR_TRACK_CURRENT);           /* the quadrant is the tracks: track 1 top left of it */

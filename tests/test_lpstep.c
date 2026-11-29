@@ -35,6 +35,8 @@ static void rig_init(struct rig *r, enum jlst_kind kind)
     r->c.recent = r->recent;
     r->c.recent_n = 8;
     r->c.deleting = 0;
+    r->c.chord_add = 1;
+    r->c.mute_held = 0;
     r->c.loop_ok = 0;                  /* (the loop gestures are on only in the tests of them: loop_rig) */
     r->c.loop_per_track = 0;
     r->c.loop_whole = 0;
@@ -103,15 +105,22 @@ static uint8_t colour(struct rig *r, uint8_t x, uint8_t y)
     return f.led[y * 8u + x].color;
 }
 
+/* a melodic step pad pressed and let go (the chord gesture's plain press: it acts at the release); the acts of the release */
+static size_t tap(struct rig *r, uint8_t x, uint8_t y, struct jlapp_act *o)
+{
+    size_t n = press(r, x, y, 100, o, 2);
+    return n + press(r, x, y, 0, o, 2);
+}
+
 static void test_a_step_does_nothing_until_its_page_is_read(void)
 {
     struct rig r;
     struct jlapp_act o[2];
     rig_init(&r, JLST_MELODIC);
-    CHECK(press(&r, 0, 7, 100, o, 2) == 0);                       /* nothing read yet: nothing to toggle */
+    CHECK(tap(&r, 0, 7, o) == 0);                                 /* nothing read yet: nothing to toggle */
     CHECK(colour(&r, 0, 7) == 0);                                 /* and the pad is dark */
     feed(&r, 0, 4, 1);
-    CHECK(press(&r, 0, 7, 100, o, 2) == 1);
+    CHECK(tap(&r, 0, 7, o) == 1);
 }
 
 /* owner 2026-11-24: with the Delete button held a step pad press clears that step (any trig, whatever its note), and never sets one; both step modes */
@@ -131,7 +140,7 @@ static void test_a_step_press_with_delete_held_clears_the_step(void)
         CHECK(press(&r, 0, 7, 0, o, 2) == 0);                     /* a release is nothing */
         CHECK(press(&r, 0, 7, 100, o, 2) == 0);                   /* cleared already: nothing more */
         r.c.deleting = 0;
-        CHECK(press(&r, 1, 7, 100, o, 2) == 1 && o[0].op != JDL_STEP_CLEAR);   /* Delete let go: a press sets again */
+        CHECK((kind == JLST_MELODIC ? tap(&r, 1, 7, o) : press(&r, 1, 7, 100, o, 2)) == 1 && o[0].op != JDL_STEP_CLEAR);   /* Delete let go: a press sets again */
     }
 }
 
@@ -174,13 +183,13 @@ static void test_a_melodic_step_with_a_key_picked(void)
     feed(&r, 0, 4, 1);
     CHECK(press(&r, 0, 0, 100, o, 2) == 0 && r.s.note == 48);     /* the bottom left key: C (octave 3), picked, silent */
     CHECK(press(&r, 0, 0, 0, o, 2) == 0);
-    CHECK(press(&r, 1, 7, 100, o, 2) == 1 && o[0].op == JDL_STEP_NOTE && o[0].note == 48 && o[0].step == 1);   /* an empty step gets the trig with the note */
-    CHECK(press(&r, 1, 7, 100, o, 2) == 1 && o[0].op == JDL_STEP_CLEAR);   /* the same note again: off */
-    CHECK(press(&r, 0, 7, 100, o, 2) == 1 && o[0].op == JDL_STEP_NOTE && o[0].note == 48 && o[0].step == 0);   /* a step with another note (40): the picked note replaces it */
-    CHECK(press(&r, 0, 7, 100, o, 2) == 1 && o[0].op == JDL_STEP_CLEAR);   /* now it is 48: off */
+    CHECK(tap(&r, 1, 7, o) == 1 && o[0].op == JDL_STEP_NOTE && o[0].note == 48 && o[0].step == 1);   /* an empty step gets the trig with the note (at the release) */
+    CHECK(tap(&r, 1, 7, o) == 1 && o[0].op == JDL_STEP_CLEAR);   /* the same note again: off */
+    CHECK(tap(&r, 0, 7, o) == 1 && o[0].op == JDL_STEP_NOTE && o[0].note == 48 && o[0].step == 0);   /* a step with another note (40): the picked note replaces it */
+    CHECK(tap(&r, 0, 7, o) == 1 && o[0].op == JDL_STEP_CLEAR);   /* now it is 48: off */
     press(&r, 1, 0, 100, o, 2);                                   /* the next key, D (50) */
     CHECK(r.s.note == 50);
-    CHECK(press(&r, 2, 7, 100, o, 2) == 1 && o[0].op == JDL_STEP_NOTE && o[0].note == 50);
+    CHECK(tap(&r, 2, 7, o) == 1 && o[0].op == JDL_STEP_NOTE && o[0].note == 50);
 }
 
 static void test_the_keys_play_only_while_the_transport_is_stopped(void)
@@ -1332,7 +1341,7 @@ static void test_lanes_a_melodic_step_on_a_lane_toggles_the_trig_whatever_key_wa
     CHECK(press(&r, 1, 7, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_STEP && o[0].op == JDL_STEP_TRIG && o[0].track == JLN_LANE0 + 2u);   /* a trig, not a note of the picked key */
     r.n.track = 0;
     feed(&r, 0, 4, 1);
-    CHECK(press(&r, 2, 7, 100, o, 2) == 1 && o[0].op == JDL_STEP_NOTE && o[0].note == 64);   /* a part: the key's note as ever */
+    CHECK(tap(&r, 2, 7, o) == 1 && o[0].op == JDL_STEP_NOTE && o[0].note == 64);   /* a part: the key's note as ever */
 }
 
 /* the 4x4's map as the app's Note mode takes it (jlst_lanes_track): parts on row 3, lanes 0..9 from the bottom left, spare and outside pads none */
@@ -1528,6 +1537,192 @@ static void test_section_an_unaligned_window_reads_and_edits_three_pages(void)
     CHECK(jlst_wanted(&r.s, want) == 2 && want[0] == 0 && want[1] == 1);
 }
 
+/* ---- the chord gesture (the User 2026-11-29): hold a step, its notes show on the keys, a key toggles its note ---- */
+
+static struct jlapp_act chord_acts[JLAPP_ACTS_MAX];
+static size_t key_down(struct rig *r, uint8_t x, uint8_t y) { memset(chord_acts, 0, sizeof chord_acts); return press(r, x, y, 100, chord_acts, JLAPP_ACTS_MAX); }
+static size_t key_up(struct rig *r, uint8_t x, uint8_t y) { return press(r, x, y, 0, chord_acts, JLAPP_ACTS_MAX); }
+
+/* step `i` of page 0 holds the notes given (a unit that lists them: the FM-1), n of them (0: an empty step) */
+static void chord_rig(struct rig *r, unsigned i, unsigned n, const uint8_t *notes, int listed)
+{
+    struct jdl_page pg = page_of(0, 0, 4, 0);
+    pg.step[i].trig = n != 0;
+    pg.step[i].notes = (uint8_t)n;
+    pg.step[i].listed = (uint8_t)listed;
+    for (unsigned k = 0; k < n && k < JDL_CHORD_NOTES; k++)
+        pg.step[i].chord[k] = notes[k];
+    if (n)
+        pg.step[i].note = notes[0];
+    r->c.now_ms += 1000;
+    SYNC(r);
+    jlst_on_page(&r->s, 0, &pg, r->c.now_ms);
+}
+#define PINK JLST_COLOR_CHORD
+
+static void test_chord_a_held_step_lights_its_notes_on_the_keys(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    const uint8_t ch[3] = {48, 52, 55};
+    rig_init(&r, JLST_MELODIC);
+    r.c.can_play = 0;
+    feed(&r, 0, 4, 0);
+    chord_rig(&r, 2, 3, ch, 1);
+    CHECK(colour(&r, 0, 0) != PINK && colour(&r, 2, 0) != PINK && colour(&r, 0, 1) != PINK);   /* nothing held: the keyboard as ever */
+    CHECK(press(&r, 2, 7, 100, o, 2) == 0 && r.s.hold_on);                                      /* the step held: nothing is written */
+    CHECK(colour(&r, 0, 0) == PINK && colour(&r, 2, 0) == PINK && colour(&r, 0, 1) == PINK);    /* 48 52 55 */
+    CHECK(colour(&r, 1, 0) != PINK && colour(&r, 3, 0) != PINK && colour(&r, 1, 1) != PINK);    /* 50 53 57: not in it */
+    CHECK(colour(&r, 2, 7) == JLST_COLOR_HEAD);                                                  /* the step held shows white */
+    CHECK(press(&r, 2, 7, 0, o, 2) == 1 && o[0].op == JDL_STEP_CLEAR && o[0].step == 2);        /* let go with no key: the plain press (a step with a trig: off) */
+    CHECK(colour(&r, 0, 0) != PINK && colour(&r, 2, 0) != PINK && !r.s.hold_on);                /* the lights are back */
+}
+
+static void test_chord_a_key_toggles_its_note_one_undo_flag_a_hold(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    const uint8_t ch[3] = {48, 52, 55};
+    rig_init(&r, JLST_MELODIC);
+    r.c.can_play = 0;
+    r.s.note = 60;                                                /* a picked key */
+    feed(&r, 0, 4, 0);
+    chord_rig(&r, 2, 3, ch, 1);
+    press(&r, 2, 7, 100, o, 2);
+    CHECK(key_down(&r, 0, 0) == 1 && chord_acts[0].op == JDL_STEP_REMOVE && chord_acts[0].note == 48 && chord_acts[0].step == 2 && chord_acts[0].len == 1);   /* a lit key: out; the first act of the hold */
+    CHECK(colour(&r, 0, 0) != PINK && colour(&r, 2, 0) == PINK);                                 /* the lights follow */
+    key_up(&r, 0, 0);
+    CHECK(key_down(&r, 1, 0) == 1 && chord_acts[0].op == JDL_STEP_ADD && chord_acts[0].note == 50 && chord_acts[0].len == 0 && colour(&r, 1, 0) == PINK);   /* an unlit key: in */
+    key_up(&r, 1, 0);
+    CHECK(key_down(&r, 1, 0) == 1 && chord_acts[0].op == JDL_STEP_REMOVE && colour(&r, 1, 0) != PINK);   /* the same key again: out again (it toggles) */
+    key_up(&r, 1, 0);
+    CHECK(r.s.note == 60);                                        /* never the picked key */
+    CHECK(press(&r, 2, 7, 0, o, 2) == 0 && !r.s.hold_on);         /* keys were pressed: the release writes nothing */
+    CHECK(colour(&r, 2, 7) == JLST_COLOR_ON);
+}
+
+static void test_chord_removing_the_last_note_clears_the_trig(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    const uint8_t ch[1] = {53};
+    rig_init(&r, JLST_MELODIC);
+    r.c.can_play = 0;
+    feed(&r, 0, 4, 0);
+    chord_rig(&r, 5, 1, ch, 1);
+    press(&r, 5, 7, 100, o, 2);
+    CHECK(colour(&r, 3, 0) == PINK);
+    CHECK(key_down(&r, 3, 0) == 1 && chord_acts[0].op == JDL_STEP_REMOVE && chord_acts[0].note == 53);
+    CHECK(colour(&r, 3, 0) != PINK);
+    press(&r, 5, 7, 0, o, 2);
+    CHECK(colour(&r, 5, 7) == JLST_COLOR_OFF);                    /* no trig any more */
+    press(&r, 5, 7, 100, o, 2);                                   /* an empty step held: no key lit; a key adds the first note and places the trig */
+    CHECK(colour(&r, 3, 0) != PINK);
+    CHECK(key_down(&r, 0, 1) == 1 && chord_acts[0].op == JDL_STEP_ADD && chord_acts[0].note == 55 && colour(&r, 0, 1) == PINK);
+    press(&r, 5, 7, 0, o, 2);
+    CHECK(colour(&r, 5, 7) == JLST_COLOR_ON);
+}
+
+static void test_chord_notes_outside_the_keyboard_are_not_shown(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    const uint8_t ch[2] = {100, 52};
+    unsigned pink = 0;
+    rig_init(&r, JLST_MELODIC);
+    r.c.can_play = 0;
+    feed(&r, 0, 4, 0);
+    chord_rig(&r, 1, 2, ch, 1);
+    press(&r, 1, 7, 100, o, 2);
+    for (uint8_t y = 0; y < 4; y++)
+        for (uint8_t x = 0; x < 4; x++)
+            pink += colour(&r, x, y) == PINK;
+    CHECK(pink == 1 && colour(&r, 2, 0) == PINK);                 /* 52 shows, 100 is not on the 16 keys */
+}
+
+static void test_chord_the_capacity_says_chord_full_and_the_key_still_sounds(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    const uint8_t ch[4] = {48, 50, 52, 53};
+    rig_init(&r, JLST_MELODIC);
+    feed(&r, 0, 4, 0);
+    chord_rig(&r, 0, 4, ch, 1);
+    press(&r, 0, 7, 100, o, 2);
+    CHECK(key_down(&r, 0, 1) == 1 && chord_acts[0].kind == JLAPP_ACT_NOTE_ON && r.s.say == JLST_SAY_CHORD_FULL);   /* a fifth: not written, it sounds */
+    CHECK(key_down(&r, 1, 0) == 2 && chord_acts[0].op == JDL_STEP_REMOVE && chord_acts[1].kind == JLAPP_ACT_NOTE_ON);   /* a lit key: out, and it sounds (the step's write first) */
+}
+
+static void test_chord_a_key_sounds_while_held_and_while_the_transport_runs_it_only_writes(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    rig_init(&r, JLST_MELODIC);
+    feed(&r, 0, 4, 0);
+    press(&r, 4, 7, 100, o, 2);
+    CHECK(key_down(&r, 0, 0) == 2 && chord_acts[0].kind == JLAPP_ACT_STEP && chord_acts[0].op == JDL_STEP_ADD && chord_acts[1].kind == JLAPP_ACT_NOTE_ON && chord_acts[1].note == 48);
+    CHECK(key_up(&r, 0, 0) == 1 && chord_acts[0].kind == JLAPP_ACT_NOTE_OFF);
+    r.c.transport_playing = 1;
+    CHECK(key_down(&r, 1, 0) == 1 && chord_acts[0].op == JDL_STEP_ADD);   /* no sound while it plays: the step still takes it */
+}
+
+static void test_chord_another_step_pressed_makes_the_first_a_plain_press(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    rig_init(&r, JLST_MELODIC);
+    r.c.can_play = 0;
+    feed(&r, 0, 4, 1);                                            /* trigs on 0, 4, 8, 12 */
+    CHECK(press(&r, 0, 7, 100, o, 2) == 0);
+    CHECK(press(&r, 1, 7, 100, o, 2) == 1 && o[0].step == 0 && o[0].op == JDL_STEP_CLEAR);   /* step 1 pressed while step 0 is held with no key: step 0's plain press goes now */
+    CHECK(r.s.hold_on && r.s.hold_step == 1);
+    CHECK(press(&r, 0, 7, 0, o, 2) == 0 && r.s.hold_on);          /* the late release of step 0 is not the held one's */
+    CHECK(press(&r, 1, 7, 0, o, 2) == 1 && o[0].step == 1);
+    jlst_release(&r.s, o, 2);
+    CHECK(!r.s.hold_on);
+}
+
+static void test_chord_only_the_melodic_mode_and_not_with_delete_or_on_a_lane(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    rig_init(&r, JLST_DRUM);
+    feed(&r, 0, 4, 0);
+    CHECK(press(&r, 0, 7, 100, o, 2) == 1 && !r.s.hold_on);       /* the drum mode: a step press is a toggle at the press */
+    rig_init(&r, JLST_MELODIC);
+    feed(&r, 0, 4, 1);
+    r.c.deleting = 1;
+    CHECK(press(&r, 0, 7, 100, o, 2) == 1 && !r.s.hold_on);       /* Delete held: at once */
+    r.c.deleting = 0;
+    r.c.lanes = 1;
+    r.n.track = JLN_DRUM_TRACK;
+    feed(&r, 0, 4, 1);
+    CHECK(press(&r, 4, 7, 100, o, 2) == 1 && !r.s.hold_on);       /* the drum track in the lanes layout: lanes, not keys */
+}
+
+static void test_chord_a_unit_that_cannot_add_sets_or_clears_the_one_note(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    const uint8_t one[1] = {48}, two[2] = {48, 52};
+    rig_init(&r, JLST_MELODIC);
+    r.c.can_play = 0;
+    r.c.chord_add = 0;
+    feed(&r, 0, 4, 0);
+    chord_rig(&r, 1, 1, one, 0);                                  /* the Digitone's page: the main note only */
+    press(&r, 1, 7, 100, o, 2);
+    CHECK(colour(&r, 0, 0) == PINK);                              /* the main note shows */
+    CHECK(key_down(&r, 2, 0) == 1 && chord_acts[0].op == JDL_STEP_NOTE && chord_acts[0].note == 52 && chord_acts[0].len == 255);   /* an unlit key: the step's one note becomes it */
+    CHECK(colour(&r, 2, 0) == PINK && colour(&r, 0, 0) != PINK);
+    key_up(&r, 2, 0);
+    CHECK(key_down(&r, 2, 0) == 1 && chord_acts[0].op == JDL_STEP_CLEAR && colour(&r, 2, 0) != PINK);   /* the lit one: the trig goes */
+    press(&r, 1, 7, 0, o, 2);
+    chord_rig(&r, 3, 2, two, 0);                                  /* a chord on the Digitone: only its main note is known; the page says 2 notes */
+    press(&r, 3, 7, 100, o, 2);
+    CHECK(key_down(&r, 0, 0) == 0 && r.s.say == JLST_SAY_NO_CHORD_EDIT);   /* left alone */
+    CHECK(key_down(&r, 1, 0) == 0);
+}
+
 int main(void)
 {
     test_lanes_track_map_is_the_one_note_mode_uses();
@@ -1600,6 +1795,15 @@ int main(void)
     test_the_step_that_played_is_lit_for_a_moment();
     test_release_ends_what_is_held();
     test_pads_off_the_grid_and_no_page_pad_hold();
+    test_chord_a_held_step_lights_its_notes_on_the_keys();
+    test_chord_a_key_toggles_its_note_one_undo_flag_a_hold();
+    test_chord_removing_the_last_note_clears_the_trig();
+    test_chord_notes_outside_the_keyboard_are_not_shown();
+    test_chord_the_capacity_says_chord_full_and_the_key_still_sounds();
+    test_chord_a_key_sounds_while_held_and_while_the_transport_runs_it_only_writes();
+    test_chord_another_step_pressed_makes_the_first_a_plain_press();
+    test_chord_only_the_melodic_mode_and_not_with_delete_or_on_a_lane();
+    test_chord_a_unit_that_cannot_add_sets_or_clears_the_one_note();
     printf("test_lpstep: %d checks, %d failed\n", checks, fails);
     return fails;
 }

@@ -109,7 +109,7 @@ if grep -l '#include <\(string\|stdio\|stdarg\|stdlib\)\.h>' "$HERE"/core/jank_l
 U="$OUT/lpunit"
 rm -rf "$U" && mkdir -p "$U"
 cp "$HERE"/core/jank_lp{unit,str,act,app_int}.h "$HERE"/core/jank_dn2live.h "$HERE"/core/jank_lp{x,note,app,step,mix,clips}.[ch] "$HERE"/tests/lpunit/jank_lpscales.[ch] "$U"/
-FM1="-DJLN_TRACKS=15 -DJLCL_TRACKS=4 -DJLAPP_CLIPS=1 -DJLAPP_RECORD=1 -DJLAPP_ERASE=1 -DJLAPP_UNDO=1 -DJLX_ONLY_X=1 -DJLAPP_FIXED_VEL=0 -DJLAPP_GRID=1 -DJLAPP_STEP_MUTE=1 -DJLAPP_RECHOLD_UNIT=1 -include $HERE/tests/lpunit/fm1_text.h"
+FM1="-DJLN_TRACKS=15 -DJLCL_TRACKS=4 -DJLAPP_CLIPS=1 -DJLAPP_RECORD=1 -DJLAPP_ERASE=1 -DJLAPP_UNDO=1 -DJLX_ONLY_X=1 -DJLAPP_FIXED_VEL=0 -DJLAPP_GRID=1 -DJLAPP_STEP_MUTE=1 -DJLAPP_RECHOLD_UNIT=1 -DJLAPP_CHORD_MAX=4u -include $HERE/tests/lpunit/fm1_text.h"
 SYSINC="$("$CC" -print-resource-dir 2>/dev/null)/include"   # clang's own headers (gcc: -print-file-name=include)
 [ -d "$SYSINC" ] || SYSINC="$("$CC" -print-file-name=include)"
 "$CC" -std=c11 -fsyntax-only -ffreestanding -nostdinc -isystem "$SYSINC" -Wall -Wextra -Werror $FM1 -I"$U" "$HERE/tests/lpunit_unity.c"

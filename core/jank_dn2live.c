@@ -30,6 +30,7 @@ void jdl_init(struct jdl *d)
     d->record_ok = 1;
     d->pages_ok = 1;
     d->loop_ok = 1;
+    d->chord_ok = 1;
     d->length_ok = 1;
     d->patterns_ok = 1;
     d->pattern_ok = 1;
@@ -110,7 +111,8 @@ size_t jdl_steps_read(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t pag
 size_t jdl_step_edit(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step, enum jdl_step_op op, uint8_t note, uint8_t vel, uint8_t len, uint8_t *out, size_t cap)
 {
     uint8_t args[6];
-    if (d->state != JDL_LIVE || track > 15u || step > 127u || (unsigned)op > (unsigned)JDL_STEP_NOTE || note > 127u || (vel != 255u && (vel < 1u || vel > 127u)) ||
+    size_t n;
+    if (d->state != JDL_LIVE || track > 15u || step > 127u || (unsigned)op > (unsigned)JDL_STEP_REMOVE || (op >= JDL_STEP_ADD && !d->chord_ok) || note > 127u || (vel != 255u && (vel < 1u || vel > 127u)) ||
         (len != 255u && len > 127u))
         return 0;
     args[0] = track;
@@ -119,7 +121,10 @@ size_t jdl_step_edit(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step
     args[3] = note;
     args[4] = vel;
     args[5] = len;
-    return send(d, now_ms, JDL_CMD_STEP, args, sizeof args, out, cap);
+    n = send(d, now_ms, JDL_CMD_STEP, args, sizeof args, out, cap);
+    if (n && op >= JDL_STEP_ADD)
+        d->chord_seq = d->seq;
+    return n;
 }
 
 size_t jdl_scale_read(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
@@ -767,6 +772,8 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
     if (r.cmd == JDL_CMD_STEPS || r.cmd == JDL_CMD_STEP) {   /* a refused read or write (2), a full queue (5): that request only, live control is fine */
         if (r.status == ST_NOT_UNDERSTOOD) {
             d->step_refused++;
+            if (r.cmd == JDL_CMD_STEP && r.seq == d->chord_seq)
+                d->chord_ok = 0;       /* op 3 refused: a build without the chord add; the pads fall back to one note a step */
             return JDL_IN_REPLY;
         }
         if (r.status == ST_BUSY) {
