@@ -25,7 +25,7 @@
  *
  * The chord gesture (JLAPP_CHORD_STEP, the User 2026-11-29: "hold a step on the top 4 rows, and press some keys on the bottom left quadrant to record a chord for the pressed step ... it replaces
  * whatever is on that step"): a step pad pressed in the melodic mode acts as above AT ONCE (a press with no key is unchanged), and while it is held the keys pressed AFTER it build the chord: the
- * FIRST key replaces what the step held (STEP op 2, or JDL_STEP_REPLACE when the step held a chord: its notes go), each further key ADDS its note (JDL_STEP_ADD); a key pressed twice in one hold
+ * FIRST key replaces what the step held (JDL_STEP_REPLACE: its notes go, a fresh step with this one), each further key ADDS its note (JDL_STEP_ADD); a key pressed twice in one hold
  * is added once (it never toggles off); the step let go ends the gesture. The keys sound as they always do (while the transport is stopped), but a key pressed in a hold does NOT become the picked
  * key (jlst.note stays: the picked-key rule is unchanged). A chord is JLAPP_CHORD_MAX notes at most (CHORD FULL, the key still sounds); a unit that cannot add (jlst_ctx.chord_add 0: the Digitone's
  * build without op 3) keeps the first key's single note and ignores the rest (ONE NOTE ONLY). One undo level for the whole hold is the unit's: the acts of one hold are one gesture (lp_unit.c).

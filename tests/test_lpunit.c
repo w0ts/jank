@@ -938,7 +938,7 @@ static void test_the_chord_gesture_in_the_melodic_step_mode(void)
     jlapp_set_live(&a, JDL_LIVE, 0, 1);                        /* (no PLAY: the keys do not sound, only the step is written) */
     t_msg(&a);
     CHECK(t_pad(&a, 1, 7, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP && o[0].step == 1);   /* an empty step: the press as it was */
-    CHECK(t_pad(&a, 0, 0, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP && o[0].op == JDL_STEP_NOTE && o[0].step == 1 && a.step.note == -1);   /* the first key: the note, not a picked key */
+    CHECK(t_pad(&a, 0, 0, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP && o[0].op == JDL_STEP_REPLACE && o[0].step == 1 && a.step.note == -1);   /* the first key: the note, not a picked key */
     t_pad(&a, 0, 0, 0, o);
     for (unsigned i = 1; i < JLAPP_CHORD_MAX; i++)             /* the others add, up to the unit's capacity */
         CHECK(t_pad(&a, (uint8_t)(i % 4u), (uint8_t)(i / 4u), 127, o) == 1 && o[0].op == JDL_STEP_ADD && o[0].step == 1);
@@ -950,7 +950,7 @@ static void test_the_chord_gesture_in_the_melodic_step_mode(void)
     /* a unit that cannot add (the Digitone without STEP op 3): the first key is one note, the rest say so */
     jlapp_set_chord_add(&a, 0);
     CHECK(t_pad(&a, 2, 7, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP);
-    CHECK(t_pad(&a, 0, 0, 127, o) == 1 && o[0].op == JDL_STEP_NOTE && o[0].step == 2);
+    CHECK(t_pad(&a, 0, 0, 127, o) == 1 && o[0].op == JDL_STEP_REPLACE && o[0].step == 2);
     t_pad(&a, 0, 0, 0, o);
     CHECK(t_pad(&a, 1, 0, 127, o) == 0 && !strcmp(t_msg(&a), "ONE NOTE ONLY"));
     t_pad(&a, 1, 0, 0, o);

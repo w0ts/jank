@@ -69,8 +69,8 @@ struct jdl_note {
  * Status 2 (bad arguments, or not understood) and 5 (16 writes already waiting) refuse that one request and change nothing else. */
 #define JDL_PAGE_STEPS 16u
 /* JDL_STEP_ADD (3, PROPOSED for the Digitone, not in its STEP yet: a build without it answers status 2 and jdl.chord_ok goes 0): add `note` to the step's chord (the trig placed if there is none; a note
- * already in it is left; a full chord, 8 entries, is refused). JDL_STEP_REPLACE (4) is never sent: it is the core's "the step's whole chord goes, then this note", which the Digitone's adapter
- * makes of op 0 (stock's trig removal frees the chord's entries) followed by op 2; the FM-1 does it in one write */
+ * already in it is left; a full chord, 8 entries, is refused). JDL_STEP_REPLACE (4) is never sent: it is the core's "the step's whole chord goes, then this note" (the first key of a chord gesture), which the Digitone's adapter
+ * makes of op 0 (stock's trig removal frees the chord's entries) followed by op 2 (two queued writes); the FM-1 does it in one write */
 enum jdl_step_op { JDL_STEP_CLEAR = 0, JDL_STEP_TRIG = 1, JDL_STEP_NOTE = 2, JDL_STEP_ADD = 3, JDL_STEP_REPLACE = 4 };
 struct jdl_step {
     uint8_t trig, note, vel, len, notes;

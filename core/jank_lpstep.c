@@ -124,7 +124,7 @@ static size_t chord_key(struct jlst *s, const struct jlst_ctx *c, uint8_t note, 
             return 0;                  /* the same key again: it never toggles off */
     st = &s->pg[abs_page % JLST_SLOTS].step[s->hold_step % 16u];
     if (!s->hold_n) {
-        op = st->notes > 1u ? JDL_STEP_REPLACE : JDL_STEP_NOTE;   /* what the step held goes (a single note is replaced by STEP op 2 as it is) */
+        op = JDL_STEP_REPLACE;         /* what the step held goes, whatever it held (a fresh step with this note), in the undo level the press opened */
         st->notes = 1;
         st->note = note;
     } else if (!c->chord_add) {
