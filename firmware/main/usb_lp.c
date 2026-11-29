@@ -324,6 +324,7 @@ static void sync_live(void)
     jlapp_set_patterns(&s_app, s_jdl.patterns_ok, s_jdl.pattern_ok);
     jlapp_set_stage8(&s_app, s_jdl.transport_ok, s_jdl.chain_ok);
     jlapp_set_loop_unit(&s_app, s_jdl.pages_ok, 0);   /* (the Digitone's loop is one for the whole pattern) */
+    jlapp_set_loop_whole(&s_app, 1);                  /* (its page-set routine plays a range wrongly unless the steps divide the length) */
     jlapp_set_peers(&s_app, s_peers);
     s_dn2_leads = (uint8_t)jlapp_dn2_leads(&s_app);
     g_hostdiag.tr_ok = s_jdl.transport_ok;

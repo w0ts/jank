@@ -37,6 +37,7 @@ static void rig_init(struct rig *r, enum jlst_kind kind)
     r->c.deleting = 0;
     r->c.loop_ok = 0;                  /* (the loop gestures are on only in the tests of them: loop_rig) */
     r->c.loop_per_track = 0;
+    r->c.loop_whole = 0;
     memset(r->recent, 0, sizeof r->recent);
 }
 
@@ -913,8 +914,94 @@ static void test_jlapp_loop_mask_of_other_acts(void)
     CHECK(jlapp_loop_mask(&a) == 0);                              /* lo past hi: none */
 }
 
+/* ---- a unit that needs whole repeats (the Digitone's page-set routine plays 48 of 64 steps wrongly): jlst_loop_valid, the refusal and its red flash ---- */
+
+static void test_loop_valid_ranges_by_pattern_length(void)
+{
+    /* 16 steps: one page, the whole pattern */
+    CHECK(jlst_loop_valid(16, 0, 0) == 1);
+    /* 32 steps: a page alone (16 divides 32), both pages (the whole) */
+    CHECK(jlst_loop_valid(32, 0, 0) == 1 && jlst_loop_valid(32, 1, 1) == 1 && jlst_loop_valid(32, 0, 1) == 1);
+    /* 48 steps: single pages ok, two pages = 32 does not divide 48, all three = the whole */
+    CHECK(jlst_loop_valid(48, 0, 0) == 1 && jlst_loop_valid(48, 2, 2) == 1);
+    CHECK(jlst_loop_valid(48, 0, 1) == 0 && jlst_loop_valid(48, 1, 2) == 0 && jlst_loop_valid(48, 0, 2) == 1);
+    /* 64 steps: 1 page ok, 2 pages ok, 3 pages = 48 refused (the measured quirk), 4 = the whole */
+    CHECK(jlst_loop_valid(64, 0, 0) == 1 && jlst_loop_valid(64, 3, 3) == 1);
+    CHECK(jlst_loop_valid(64, 0, 1) == 1 && jlst_loop_valid(64, 1, 2) == 1 && jlst_loop_valid(64, 2, 3) == 1);
+    CHECK(jlst_loop_valid(64, 0, 2) == 0 && jlst_loop_valid(64, 1, 3) == 0 && jlst_loop_valid(64, 0, 3) == 1);
+    /* 128 steps (8 pages): 1, 2, 4 pages ok; 3, 5, 6, 7 refused; 8 the whole */
+    CHECK(jlst_loop_valid(128, 3, 3) == 1 && jlst_loop_valid(128, 2, 3) == 1 && jlst_loop_valid(128, 4, 7) == 1 && jlst_loop_valid(128, 1, 4) == 1);
+    CHECK(jlst_loop_valid(128, 0, 2) == 0 && jlst_loop_valid(128, 0, 4) == 0 && jlst_loop_valid(128, 1, 6) == 0 && jlst_loop_valid(128, 0, 6) == 0 && jlst_loop_valid(128, 0, 7) == 1);
+    /* a last page cut short: 40 steps = pages of 16, 16, 8: the cut page alone (8) divides 40; pages 2..3 = 24 does not; pages 1..2 = 32 does not; 1 page of 16 does not divide 40 */
+    CHECK(jlst_loop_valid(40, 2, 2) == 1 && jlst_loop_valid(40, 1, 2) == 0 && jlst_loop_valid(40, 0, 1) == 0 && jlst_loop_valid(40, 0, 0) == 0 && jlst_loop_valid(40, 0, 2) == 1);
+    /* 24 steps (16, 8): the cut page alone is 8, 3 repeats; the first page alone is 16, no */
+    CHECK(jlst_loop_valid(24, 1, 1) == 1 && jlst_loop_valid(24, 0, 0) == 0);
+    /* 20 steps (16, 4): page 2 alone is 4: 5 repeats */
+    CHECK(jlst_loop_valid(20, 1, 1) == 1 && jlst_loop_valid(20, 0, 0) == 0);
+    /* a length not known, or a page that does not exist */
+    CHECK(jlst_loop_valid(0, 0, 0) == 0 && jlst_loop_valid(32, 2, 2) == 0);
+}
+
+static void test_loop_whole_flag_off_allows_everything(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    loop_rig(&r, JLST_DRUM);
+    CHECK(r.c.loop_whole == 0);
+    CHECK(lp(&r, 0, 100, o) == 0 && lp(&r, 2, 100, o) == 1 && o[0].note == 0 && o[0].vel == 2 && r.s.loop_mask == 0x07);   /* 48 of 64 steps: the unit's own loop copes */
+    CHECK(lcol(&r, 0) != JLST_COLOR_TRACK_PLAYING && lcol(&r, 2) != JLST_COLOR_TRACK_PLAYING);
+}
+
+static void test_loop_whole_flag_on_refuses_a_range_that_does_not_divide(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    loop_rig(&r, JLST_DRUM);
+    r.c.loop_whole = 1;
+    /* pages 1-3 of 64 steps: refused, nothing asked, no loop, the two pads red for a moment, then back */
+    CHECK(lp(&r, 0, 100, o) == 0 && lp(&r, 2, 100, o) == 0);
+    CHECK(r.s.loop_mask == 0 && r.s.first_page == 0);
+    CHECK(lcol(&r, 0) == JLST_COLOR_TRACK_PLAYING && lcol(&r, 2) == JLST_COLOR_TRACK_PLAYING && lcol(&r, 1) != JLST_COLOR_TRACK_PLAYING);
+    r.c.now_ms += JLST_REFUSE_MS;
+    CHECK(lcol(&r, 0) != JLST_COLOR_TRACK_PLAYING && lcol(&r, 2) != JLST_COLOR_TRACK_PLAYING);
+    CHECK(lp(&r, 2, 0, o) == 0 && lp(&r, 0, 0, o) == 0 && r.s.loop_down == 0);
+    /* pages 2-4 refused too; pages 3-4 and 1-2 go (32 of 64); the view goes to the first */
+    r.c.now_ms += 1000;
+    CHECK(lp(&r, 1, 100, o) == 0 && lp(&r, 3, 100, o) == 0 && r.s.loop_mask == 0);
+    CHECK(lp(&r, 3, 0, o) == 0 && lp(&r, 1, 0, o) == 0);
+    r.c.now_ms += 1000;
+    CHECK(lp(&r, 2, 100, o) == 0 && lp(&r, 3, 100, o) == 1 && o[0].note == 2 && o[0].vel == 3 && r.s.loop_mask == 0x0C && r.s.first_page == 2);
+    CHECK(lp(&r, 3, 0, o) == 0 && lp(&r, 2, 0, o) == 0);
+    /* the whole pattern always goes (it clears the loop); a page alone by a double press goes */
+    r.c.now_ms += 1000;
+    CHECK(lp(&r, 0, 100, o) == 0 && lp(&r, 3, 100, o) == 1 && o[0].vel == JLST_LOOP_NONE && r.s.loop_mask == 0);
+    CHECK(lp(&r, 3, 0, o) == 0 && lp(&r, 0, 0, o) == 0);
+    r.c.now_ms += 1000;
+    CHECK(lp(&r, 1, 100, o) == 0 && lp(&r, 1, 0, o) == 0 && lp(&r, 1, 100, o) == 1 && o[0].note == 1 && o[0].vel == 1 && r.s.loop_mask == 0x02);
+    /* a single press (the view) is unchanged: inside the loop only */
+    CHECK(lp(&r, 1, 0, o) == 0);
+    r.c.now_ms += 1000;
+    CHECK(lp(&r, 3, 100, o) == 0 && r.s.first_page == 1);
+}
+
+static void test_loop_whole_flag_on_a_three_page_pattern(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    rig_init(&r, JLST_DRUM);
+    r.c.loop_ok = 1;
+    r.c.loop_whole = 1;
+    feed(&r, 0, 3, 0);                                            /* 48 steps */
+    CHECK(lp(&r, 0, 100, o) == 0 && lp(&r, 1, 100, o) == 0 && r.s.loop_mask == 0);   /* pages 1-2 = 32 of 48: refused */
+    CHECK(lcol(&r, 0) == JLST_COLOR_TRACK_PLAYING && lcol(&r, 1) == JLST_COLOR_TRACK_PLAYING);
+}
+
 int main(void)
 {
+    test_loop_valid_ranges_by_pattern_length();
+    test_loop_whole_flag_off_allows_everything();
+    test_loop_whole_flag_on_refuses_a_range_that_does_not_divide();
+    test_loop_whole_flag_on_a_three_page_pattern();
     test_loop_hold_one_pad_and_press_a_second();
     test_loop_the_release_order_and_the_order_of_the_pair();
     test_loop_the_whole_pattern_is_no_loop();
