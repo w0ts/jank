@@ -254,7 +254,17 @@ static void run_act(const struct jlapp_act *act)
         n = jdl_track(&s_jdl, t, act->track, sx, sizeof sx);
         g_hostdiag.live_selects += n != 0;
         break;
-    case JLAPP_ACT_STEP:               /* a trig set or cleared, a note set (the Digitone's STEP) */
+    case JLAPP_ACT_STEP:               /* a trig set or cleared, a note set, a note added to the chord (the Digitone's STEP) */
+        if (act->op == JDL_STEP_REPLACE) {   /* a chord step's first key of a hold: its whole chord goes (op 0: stock's trig removal frees the entries), then the note (op 2). Two writes, queued in order */
+            n = jdl_step_edit(&s_jdl, t, act->track, act->step, JDL_STEP_CLEAR, 0, 255u, 255u, sx, sizeof sx);
+            if (n) {
+                dn2_send_sysex(sx, n);
+                g_hostdiag.live_edits++;
+            }
+            n = jdl_step_edit(&s_jdl, t, act->track, act->step, JDL_STEP_NOTE, act->note, act->vel, act->len, sx, sizeof sx);
+            g_hostdiag.live_edits += n != 0;
+            break;
+        }
         n = jdl_step_edit(&s_jdl, t, act->track, act->step, (enum jdl_step_op)act->op, act->note, act->vel, act->len, sx, sizeof sx);
         g_hostdiag.live_edits += n != 0;
         break;
@@ -330,6 +340,7 @@ static void sync_live(void)
     jlapp_set_step_busy(&s_app, s_jdl.step_busy);      /* Record held: the clear's STEP writes the Digitone refused (queue full) go again */
     jlapp_set_patterns(&s_app, s_jdl.patterns_ok, s_jdl.pattern_ok);
     jlapp_set_stage8(&s_app, s_jdl.transport_ok, s_jdl.chain_ok);
+    jlapp_set_chord_add(&s_app, s_jdl.chord_ok);   /* (STEP op 3, add a note to the chord: a Digitone build without it refuses once, then a hold takes its first key as one note) */
     jlapp_set_loop_unit(&s_app, s_jdl.loop_ok, 0, JDL_STEPS_MAX, s_jdl.length_ok);   /* (the Digitone's loop is one for the whole pattern; its patterns reach 128 steps, LENGTH lengthens them) */
     jlapp_set_loop_whole(&s_app, 1);                  /* (its page-set routine plays a range wrongly unless the steps divide the length) */
     jlapp_set_peers(&s_app, s_peers);
