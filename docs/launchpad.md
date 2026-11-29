@@ -99,21 +99,31 @@ lower left, the sequence on top, the loop selector lower right):
   shows, WHITE for 150 ms. The pages come from the Digitone
   (STEPS, 46, every 400 ms for the two shown); a press is shown at once and the next read does not undo it for 300 ms; a page the Digitone has not answered is dark and
   does nothing.
-- **Lower right 4x4: the loop selector** (the User, 2026-11-29; Launchpad 95's LoopSelectorComponent), one pad = one page of 16 steps in reading order (pad i = (3 - y) * 4 + (x - 4)); only the
-  pattern's pages have a pad (the Digitone: up to 4), the rest are dark. A plain press moves the view (the two pages shown) to that page, but only inside the loop. A pad held and a second
-  pressed loop the pages between them (the view goes to the first of them); the same pad pressed twice within 250 ms loops that page alone; the range of the whole pattern clears the loop.
-  Colours: the pages in the view GREEN (21), a page inside the loop GREEN_THIRD (23), outside it dark, the page with the playhead PURPLE (48, Launchpad 95's own). No loop (mask 0): every
-  page shows as inside. The act is `JLAPP_ACT_LOOP` (first page, last page or JLST_LOOP_NONE, op 1 when the loop is the track's own, 0 for the whole pattern: the Digitone's, always);
-  the Digitone carries it out with PAGES (cmd 67: request `u8 mask`, reply `u8 mask`, bit i = page i + 1, 0 = all pages) and sends the mask back as a trailing byte of STEPS (byte 104) and
-  of LIVE STATUS (protocol 9, 117 bytes: the last byte, 116); an old Digitone sends none and reads as 0. A unit that cannot loop (`jlapp_set_loop_unit`) keeps plain page pads.
-  **Whole repeats (the Digitone's quirk, measured in the emulator, the User 2026-11-29):** the stock's page-set routine plays a set wrongly when the steps of the selected pages do not divide the
-  pattern's length (64 steps, pages 1-3 = 48 steps: raw steps 48..63 replay list[0..15]; single pages, pairs and the whole length are clean). The DN2 adapter therefore declares
-  `jlapp_set_loop_whole(a, 1)` (default 0: the FM-1's loop is its own and contiguous, every range goes). With it, a range is allowed only when `jlst_loop_valid(len, lo, hi)` says so: the step
-  count (pages x 16, the last page cut to the pattern's length) divides the length, i.e. a whole number of repeats (the whole pattern always goes: it clears the loop). A refused range
-  asks nothing of the Digitone, changes no loop and no view, and the **two pads pressed flash RED** (colour 5, the track-playing red) for `JLST_REFUSE_MS` (400 ms); a double press that
-  would loop one page the pattern cannot repeat flashes that one pad. Examples: 64 steps: 1, 2 or 4 pages go, 3 pages refused; 48 steps: single pages go, two refused; 40 steps (16, 16, 8):
-  only the cut page alone (8) or all three. A length not yet read refuses. A single press (the view) is unchanged. Host tests: `tests/test_lpstep.c` (`test_loop_valid_ranges_by_pattern_length`
-  and the three after it).
+- **Lower right 4x4: the loop selector, v2 (blocks of 8 steps)** (the User, 2026-11-29; Launchpad 95's LoopSelectorComponent). Pad i = (3 - y) * 4 + (x - 4) in reading order is the BLOCK of
+  steps 8i .. 8i+7: 16 pads = up to 128 steps; a default 16-step pattern is two pads. The view (the top 4 rows, 32 steps) keeps its pages of 16: a plain press on a block pad moves it to
+  the page that holds the block, only inside the loop when there is one. A pad held and a second pressed loop from the lower block to the higher one (steps 8 min .. 8 max + 7, the last
+  block cut to the clip); the same pad pressed twice within 250 ms loops that one block (8 steps); a range that covers the whole clip clears the loop.
+  **Past the clip:** a unit that can lengthen its clip (`jlapp_set_loop_unit(a, loop_ok, per_track, max_len, extend)`) shows the blocks past the clip, up to `max_len` steps, DIM
+  (`JLST_COLOR_BLOCK_NEW` = 1, DARK_GREY: the palette's step-without-trig grey, lit but not green) and lets them be pressed. A range whose end block lies past the clip EXTENDS the clip to
+  that block's end (`(end block + 1) * 8` steps; the new steps are empty) and loops the range; a double tap on one block past the clip extends to its end and loops that block. Pads past
+  `max_len` stay dark and ignore presses (FM-1: 64 steps = 8 blocks, its `LEN` maximum and its `NSTEP` arrays; Digitone: 128).
+  Colours: the blocks in the view GREEN (21), a block inside the loop GREEN_THIRD (23), outside it (within the clip) dark, the block with the playhead PURPLE (48, Launchpad 95's own),
+  past the clip DARK_GREY (1). No loop: every block of the clip shows as inside. The loop is in STEPS everywhere (`jlst.loop_start`, `loop_len`; 0 = none).
+  **The act:** `JLAPP_ACT_LOOP`: `note` = first step (0..127), `vel` = length in steps (1..128, 0 = no loop), `len` = the clip's new length in steps when the range reaches past it (0 = no
+  extension: the unit lengthens FIRST, then sets the loop; a single act, so the two cannot be told apart in the queue), `op` = 1 when the loop (and the length) is the track's own, 0 for the
+  whole pattern (the Digitone: always).
+  **The Digitone (PROVISIONAL: dn2-wishes builds it to these bytes):** LOOP (cmd 68): request `u8 start_step, u8 len_steps` (0..127, 1..128; len 0 clears), reply an echo; LENGTH (cmd 69):
+  request `u8 track, u8 steps` (track 255 = the pattern's length, every track; 0..15 one track in per-track mode; steps 1..128), reply an echo; status 2 bad argument or no such command (once,
+  then none is sent: `jdl.loop_ok` / `length_ok`; the pads then only move the view, and without LENGTH there are no pads past the clip), 4 live control off, 5 busy. The adapter
+  (`usb_lp.c`) sends LENGTH (255) first when `len` is set, then LOOP. STEPS grows to 107 bytes (byte 104 the page mask as in v1, 105 the loop's start step, 106 its length in steps, 0 =
+  none) and LIVE STATUS is protocol 10, 119 bytes (116 the mask, 117 start, 118 length). A build with the older 104 / 105 byte STEPS or 116 / 117 byte status has no loop in steps and reads
+  as none. PAGES (cmd 67) stays in the core (`jdl_pages`) but the selector no longer uses it. The Digitone's STEPS now answers pages 0..7 (128 steps): `JLST_PAGES` is 8.
+  **Whole repeats (the Digitone's quirk, measured in the emulator, the User 2026-11-29):** the stock's page-set routine plays a set wrongly when the steps of the loop do not divide the
+  pattern's length (64 steps, 48 of them: raw steps 48..63 replay list[0..15]). The DN2 adapter therefore declares `jlapp_set_loop_whole(a, 1)` (default 0: the FM-1's loop is its own and
+  contiguous, every range goes). With it a loop is allowed only when `jlst_loop_valid(len, start, n)` says so: `n` steps (cut to the clip) divide `len`, the length AFTER an extension (the whole
+  clip always goes: it clears the loop). A refused range asks nothing of the unit (no extension either), changes no loop and no view, and the **two pads pressed flash RED** (colour 5)
+  for `JLST_REFUSE_MS` (400 ms). Examples: 64 steps: loops of 8, 16, 32 go, 24 or 48 refused; 48 steps: 16, 24 go, 32 refused. A length not yet read refuses. Host tests:
+  `tests/test_lpstep.c` (`test_loop_*`), `tests/test_dn2live.c` (LOOP, LENGTH, STEPS 107, status 119).
 - **Lower left 4x4, drum:** the 16 tracks in reading order (track 1 top left of the quadrant), coloured as Launchpad 95's drum rack (owner 2026-11-24): **YELLOW** (13) tracks,
   the track the steps show GREEN (21, its step sequencer's selected note), a pad that is down RED (5, its playing note). A press selects the track the steps show and edit. **Melodic:** a 4x4 keyboard
   of **16 different notes** (owner 2026-11-24: Note mode's layout repeats pitches between rows, this one never does): the scale's steps one after the other from the root at
