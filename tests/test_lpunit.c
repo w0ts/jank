@@ -18,6 +18,7 @@ static int fails, checks;
 
 #define TOP_UP 0u
 #define TOP_DOWN 1u
+#define TOP_LEFT 2u
 #define TOP_RIGHT 3u
 #define TOP_NOTE 5u
 
@@ -368,7 +369,11 @@ static void test_the_lanes_layout(void)
     t_button(&a, JLX_TOP, 6, 127);                                                        /* Custom twice: drum step */
     t_button(&a, JLX_TOP, 6, 127);
     CHECK(a.mode == JLAPP_MODE_STEP && a.step_kind == JLST_DRUM);
-    CHECK(t_colour(&a, 0, 3) == 37u && t_colour(&a, 1, 3) == 39u && t_colour(&a, 3, 3) == 0 && t_colour(&a, 0, 0) == 13u && t_colour(&a, 1, 2) == 13u && t_colour(&a, 2, 2) == 0);
+    /* the drum step mode's quadrant: the 10 lanes YELLOW (the kick bottom left), the top row and the two spare pads dark: no part pads (the User 2026-11-29: useless and confusing) */
+    CHECK(t_colour(&a, 0, 3) == 0 && t_colour(&a, 1, 3) == 0 && t_colour(&a, 2, 3) == 0 && t_colour(&a, 3, 3) == 0 && t_colour(&a, 0, 0) == 13u && t_colour(&a, 1, 2) == 13u && t_colour(&a, 2, 2) == 0 && t_colour(&a, 3, 2) == 0);
+    CHECK(t_pad(&a, 0, 3, 100, o) == 0 && t_pad(&a, 2, 3, 100, o) == 0 && a.n.track == 0);   /* (a dark pad does nothing) */
+    t_pad(&a, 0, 3, 0, o);
+    t_pad(&a, 2, 3, 0, o);
     CHECK(t_pad(&a, 1, 1, 100, o) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + 5u && o[1].kind == JLAPP_ACT_TRACK_ON);   /* lane 6: x 1, y 1 */
     CHECK(t_colour(&a, 1, 1) == 5u);                                                      /* down: RED */
     t_pad(&a, 1, 1, 0, o);
@@ -377,15 +382,146 @@ static void test_the_lanes_layout(void)
     t_button(&a, JLX_TOP, TOP_NOTE, 0);                                                   /* Note mode: the 4 tracks, the lane is the drum track */
     CHECK(a.mode == JLAPP_MODE_NOTE && a.n.track == JLN_DRUM_TRACK);
     a.track_pads = JLAPP_TRACKS_SELECT;
-    /* Note mode on the drum track: the lower-left 4x4 is the drum step mode's (parts 39 on the top row, the lanes YELLOW under it), over the track pads */
-    CHECK(t_colour(&a, 0, 3) == 39u && t_colour(&a, 2, 3) == 39u && t_colour(&a, 3, 3) == 0 && t_colour(&a, 0, 0) == 13u && t_colour(&a, 3, 1) == 13u && t_colour(&a, 1, 2) == 13u && t_colour(&a, 2, 2) == 0);
+    /* Note mode on the drum track: the lower-left 4x4 is the drum step mode's (the lanes YELLOW, the rest dark), over the track pads; nothing else is lit (test_note_mode_on_the_drum_track_lights_only_the_lanes) */
+    CHECK(t_colour(&a, 0, 3) == 0 && t_colour(&a, 2, 3) == 0 && t_colour(&a, 3, 3) == 0 && t_colour(&a, 0, 0) == 13u && t_colour(&a, 3, 1) == 13u && t_colour(&a, 1, 2) == 13u && t_colour(&a, 2, 2) == 0);
     CHECK(t_pad(&a, 1, 1, 100, o) == 1 && o[0].kind == JLAPP_ACT_TRACK_ON && o[0].track == JLN_LANE0 + 5u && a.n.track == JLN_DRUM_TRACK);   /* lane 6 plays, no select */
     CHECK(t_colour(&a, 1, 1) == 5u);
     CHECK(t_pad(&a, 1, 1, 0, o) == 1 && o[0].kind == JLAPP_ACT_TRACK_OFF && t_colour(&a, 1, 1) == 13u);
-    CHECK(t_pad(&a, 2, 3, 100, o) == 1 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 2 && a.n.track == 2);                              /* P3 */
+    CHECK(t_pad(&a, 2, 3, 100, o) == 0 && a.n.track == JLN_DRUM_TRACK);                                                                      /* (the part pads are gone) */
     t_pad(&a, 2, 3, 0, o);
+    t_button(&a, JLX_TOP, TOP_LEFT, 127);                                                                                      /* the arrows choose the part */
+    t_button(&a, JLX_TOP, TOP_LEFT, 0);
+    CHECK(a.n.track == 2);
     CHECK(t_colour(&a, 0, 1) == 39u && t_colour(&a, 2, 1) == 37u && t_colour(&a, 3, 1) == 15u && t_colour(&a, 4, 1) == 0 && t_colour(&a, 7, 0) == 0);   /* a part: the 4 track pads, no lanes */
     CHECK(t_pad(&a, 4, 1, 100, o) == 0 && a.n.track == 2);
+}
+
+/* a frame's bottom two rows, as one number per pad */
+static void t_rows(const struct jlapp *a, uint8_t out[16])
+{
+    for (uint8_t y = 0; y < 2u; y++)
+        for (uint8_t x = 0; x < 8u; x++)
+            out[y * 8u + x] = t_colour(a, x, y);
+}
+
+/* The glitch the User saw on the FM-1 (2026-11-29: "on synth tracks the bottom 2 rows are strange and then fix themselves"): after a track change the Note mode's keyboard was painted over by
+ * the track pads (4 lit, 12 dark) for JLAPP_SELECT_MS, then came back. With the parts and lanes layout the first frame after the change is already the keyboard */
+static void test_note_mode_track_change_keeps_the_keyboard(void)
+{
+    struct jlapp a = t_fresh();
+    uint8_t before[16], after[16];
+    if (JLN_TRACKS < JLN_LANE0 + JLN_LANES)
+        return;
+    jlapp_set_lane_layout(&a, 1);
+    t_button(&a, JLX_TOP, TOP_NOTE, 127);
+    t_button(&a, JLX_TOP, TOP_NOTE, 0);
+    CHECK(a.mode == JLAPP_MODE_NOTE && a.n.track == 0);
+    t_rows(&a, before);
+    CHECK(before[0] != 0 && before[8] != 0);                                              /* (the keyboard's bottom rows are lit) */
+    t_button(&a, JLX_TOP, TOP_RIGHT, 127);                                                /* the arrow: part 2, in this very frame */
+    t_button(&a, JLX_TOP, TOP_RIGHT, 0);
+    CHECK(a.n.track == 1);
+    t_rows(&a, after);
+    CHECK(!memcmp(before, after, sizeof before));
+    a.follow = 1;
+    jlapp_tick(&a, 1000u + JLAPP_FOLLOW_HOLD_MS + 1u);
+    jlapp_on_active_track(&a, 2);                                                         /* the FM-1's panel changes the part (follow): the same */
+    CHECK(a.n.track == 2);
+    t_rows(&a, after);
+    CHECK(!memcmp(before, after, sizeof before));
+    jlapp_tick(&a, 1000u + JLAPP_SELECT_MS + 1500u);
+    t_rows(&a, after);
+    CHECK(!memcmp(before, after, sizeof before));                                         /* (and nothing changes when the second is over) */
+    /* the Digitone's layout keeps its overlay (the layout flag off) */
+    {
+        struct jlapp d = t_fresh();
+        uint8_t d0[16], d1[16];
+        t_button(&d, JLX_TOP, TOP_NOTE, 127);
+        t_button(&d, JLX_TOP, TOP_NOTE, 0);
+        t_rows(&d, d0);
+        t_button(&d, JLX_TOP, TOP_RIGHT, 127);
+        t_button(&d, JLX_TOP, TOP_RIGHT, 0);
+        t_rows(&d, d1);
+        CHECK(memcmp(d0, d1, sizeof d0) != 0);
+    }
+}
+
+/* Note mode on the drum track (the User 2026-11-29: "only the yellow pads, all the rest dark"): the 10 lanes and nothing else on the 64 pads; a press anywhere else does nothing; the arrows
+ * and the scene buttons are as they were */
+static void test_note_mode_on_the_drum_track_lights_only_the_lanes(void)
+{
+    struct jlapp a = t_fresh();
+    struct jlapp_act o[2];
+    struct jlx_frame f;
+    unsigned lit = 0, k;
+    if (JLN_TRACKS < JLN_LANE0 + JLN_LANES)
+        return;
+    jlapp_set_lane_layout(&a, 1);
+    t_button(&a, JLX_TOP, TOP_NOTE, 127);
+    t_button(&a, JLX_TOP, TOP_NOTE, 0);
+    for (k = 0; k < 3u; k++) {
+        t_button(&a, JLX_TOP, TOP_RIGHT, 127);
+        t_button(&a, JLX_TOP, TOP_RIGHT, 0);
+    }
+    CHECK(a.mode == JLAPP_MODE_NOTE && a.n.track == JLN_DRUM_TRACK);
+    for (k = 0; k < 2u; k++) {                                                            /* (the first frame after the change, and a second later) */
+        jlapp_tick(&a, 1000u + k * 1500u);
+        jlapp_frame(&a, &f);
+        lit = 0;
+        for (uint8_t y = 0; y < 8u; y++)
+            for (uint8_t x = 0; x < 8u; x++) {
+                uint8_t c = f.led[JLX_PAD0 + y * 8u + x].color;
+                lit += c != 0;
+                if (x < 4u && y < 3u && y * 4u + x < JLN_LANES)
+                    CHECK(c == JLST_COLOR_TRACK_IDLE);                                    /* a lane: yellow */
+                else
+                    CHECK(c == 0);                                                        /* everything else: dark */
+            }
+        CHECK(lit == JLN_LANES);
+    }
+    for (uint8_t y = 0; y < 8u; y++)                                                      /* a press on any other pad: no act, no selection, no light */
+        for (uint8_t x = 0; x < 8u; x++) {
+            if (x < 4u && y < 3u && y * 4u + x < JLN_LANES)
+                continue;
+            CHECK(t_pad(&a, x, y, 100, o) == 0 && a.n.track == JLN_DRUM_TRACK);
+            CHECK(t_pad(&a, x, y, 0, o) == 0);
+        }
+    CHECK(t_pad(&a, 1, 1, 100, o) == 1 && o[0].kind == JLAPP_ACT_TRACK_ON && o[0].track == JLN_LANE0 + 5u);   /* a lane plays */
+    CHECK(t_colour(&a, 1, 1) == JLST_COLOR_TRACK_PLAYING);
+    CHECK(t_pad(&a, 1, 1, 0, o) == 1 && o[0].kind == JLAPP_ACT_TRACK_OFF);
+    jlapp_frame(&a, &f);                                                                  /* the arrows and the scene buttons are as they were: not pads */
+    CHECK(f.led[JLX_TOP0 + 2].color != 0 && f.led[JLX_TOP0 + 3].color != 0 && f.led[JLX_SIDE0 + JLAPP_SIDE_START_STOP].color != 0);
+    t_button(&a, JLX_TOP, TOP_LEFT, 127);                                                 /* and a part is one arrow away */
+    t_button(&a, JLX_TOP, TOP_LEFT, 0);
+    CHECK(a.n.track == JLN_DRUM_TRACK - 1u);
+}
+
+/* the drum step mode's and the melodic step mode's (on the drum track) quadrant: the 10 lanes and no part pads */
+static void test_step_quadrant_has_no_part_pads(void)
+{
+    struct jlapp a = t_fresh();
+    struct jlapp_act o[2];
+    if (JLN_TRACKS < JLN_LANE0 + JLN_LANES)
+        return;
+    jlapp_set_lane_layout(&a, 1);
+    t_button(&a, JLX_TOP, 6, 127);                                                        /* Custom: melodic step */
+    t_button(&a, JLX_TOP, 6, 127);                                                        /* drum step */
+    CHECK(a.step_kind == JLST_DRUM && JLN_PARTS == 3u);
+    for (uint8_t x = 0; x < 4u; x++) {
+        CHECK(t_colour(&a, x, 3) == 0);
+        CHECK(t_pad(&a, x, 3, 100, o) == 0 && a.n.track == 0);
+        t_pad(&a, x, 3, 0, o);
+    }
+    CHECK(t_pad(&a, 3, 0, 100, o) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + 3u);   /* a lane: the drum track is current */
+    t_pad(&a, 3, 0, 0, o);
+    t_button(&a, JLX_TOP, 6, 127);                                                        /* melodic step on the drum track: the lanes, no parts, no keys */
+    CHECK(a.step_kind == JLST_MELODIC);
+    for (uint8_t x = 0; x < 4u; x++)
+        CHECK(t_colour(&a, x, 3) == 0);
+    CHECK(t_colour(&a, 0, 0) == JLST_COLOR_TRACK_IDLE || t_colour(&a, 0, 0) == JLST_COLOR_TRACK_CURRENT);
+    t_button(&a, JLX_TOP, TOP_LEFT, 127);                                                 /* a part: the arrows */
+    t_button(&a, JLX_TOP, TOP_LEFT, 0);
+    CHECK(a.n.track == JLN_DRUM_TRACK - 1u);
 }
 
 /* the messages' own formatter (no stdio): %s, %u, upper case, 7-bit, cut at 20 */
@@ -434,6 +570,9 @@ int main(void)
     test_record_and_delete_absent();
     test_record_present();
     test_the_lanes_layout();
+    test_note_mode_track_change_keeps_the_keyboard();
+    test_note_mode_on_the_drum_track_lights_only_the_lanes();
+    test_step_quadrant_has_no_part_pads();
     test_the_formatter();
     test_x_only_and_no_fixed_velocity();
     printf("test_lpunit (%u tracks, %u clip columns): %d checks, %d failed\n", (unsigned)JLN_TRACKS, (unsigned)JLCL_TRACKS, checks, fails);

@@ -715,7 +715,7 @@ static void test_loop_hold_one_pad_and_press_a_second_is_a_range_of_steps(void)
     CHECK(lp(&r, 3, 100, o) == 1 && o[0].kind == JLAPP_ACT_LOOP && o[0].note == 8 && o[0].vel == 24 && o[0].len == 0 && o[0].track == 3 && o[0].op == 0);   /* blocks 1..3 = steps 8..31 */
     CHECK(r.s.loop_start == 8 && r.s.loop_len == 24 && r.s.first_page == 0);   /* the view: the page of the first step */
     CHECK(lp(&r, 3, 0, o) == 0 && lp(&r, 1, 0, o) == 0 && r.s.loop_down == 0);
-    CHECK(lcol(&r, 1) == JLST_COLOR_PAGE_ON && lcol(&r, 3) == JLST_COLOR_PAGE_ON && lcol(&r, 4) == 0);   /* the view green, outside the loop and the view dark */
+    CHECK(lcol(&r, 1) == JLST_COLOR_PAGE_ON && lcol(&r, 3) == JLST_COLOR_PAGE_ON && lcol(&r, 4) == 0 && lcol(&r, 0) == 0);   /* the loop in the view green, the rest dark (block 0 is in the view but outside the loop) */
     CHECK(range(&r, 6, 4, o) == 1 && o[0].note == 32 && o[0].vel == 24 && r.s.first_page == 2);   /* the order of the pair does not matter */
     /* a second pad pressed while the first is let go: the range is with the one still held */
     r.c.now_ms += 1000;
@@ -725,7 +725,7 @@ static void test_loop_hold_one_pad_and_press_a_second_is_a_range_of_steps(void)
     CHECK(lp(&r, 7, 100, o) == 1 && o[0].note == 40 && o[0].vel == 24);   /* (5 held first of the pair left: 5..7) */
 }
 
-static void test_loop_the_same_pad_twice_within_250_ms_is_one_block(void)
+static void test_loop_the_same_pad_twice_within_the_tap_time_is_one_block(void)
 {
     struct rig r;
     struct jlapp_act o[2];
@@ -838,6 +838,147 @@ static void test_loop_pads_past_the_units_longest_pattern_are_dark_and_ignored(v
     CHECK(lcol(&r, 4) == 0 && lp(&r, 4, 100, o) == 0);
 }
 
+/* ---- the User's gestures on the FM-1 (2026-11-29): the lit pads are what plays; a double tap is a hand's, not Launchpad 95's 0.25 s ---- */
+
+/* a clip of `pages` pages on a unit like the FM-1: a loop for each track, lengthened up to 64 steps */
+static void fm1_rig(struct rig *r, unsigned pages)
+{
+    ext_rig(r, pages, 64);
+    r->c.loop_per_track = 1;
+}
+
+/* the loop pads' colours of blocks 0..7 as a string: '.' dark, 'G' view green, 't' third, 'n' dim new block, 'P' playhead, 'R' refused */
+static const char *lmap(struct rig *r)
+{
+    static char m[9];
+    for (unsigned i = 0; i < 8; i++) {
+        uint8_t c = lcol(r, i);
+        m[i] = c == 0 ? '.' : c == JLST_COLOR_PAGE_ON ? 'G' : c == JLST_COLOR_PAGE_LOOP ? 't' : c == JLST_COLOR_BLOCK_NEW ? 'n' : c == JLST_COLOR_PAGE_PLAY ? 'P' : 'R';
+    }
+    m[8] = 0;
+    return m;
+}
+
+static void test_loop_a_double_tap_a_hand_makes_is_seen(void)
+{
+    static const unsigned gaps[] = {60, 150, 250, 300, 399};
+    for (unsigned g = 0; g < sizeof gaps / sizeof gaps[0]; g++)
+        for (unsigned pages = 1; pages <= 4; pages += pages == 1 ? 2 : 1) {   /* 16, 48 and 64 steps */
+            struct rig r;
+            struct jlapp_act o[2];
+            fm1_rig(&r, pages);
+            CHECK(lp(&r, 0, 100, o) == 0);
+            r.c.now_ms += 70;                                     /* the press lasts 70 ms */
+            CHECK(lp(&r, 0, 0, o) == 0);
+            r.c.now_ms += gaps[g] - 70u;                          /* press to press */
+            CHECK(lp(&r, 0, 100, o) == 1 && o[0].kind == JLAPP_ACT_LOOP && o[0].note == 0 && o[0].vel == 8 && o[0].len == 0 && o[0].op == 1);   /* steps 1-8 */
+            CHECK(lp(&r, 0, 0, o) == 0 && r.s.loop_start == 0 && r.s.loop_len == 8 && r.s.loop_down == 0);
+        }
+    {   /* too slow: 400 ms and more is two single presses */
+        struct rig r;
+        struct jlapp_act o[2];
+        fm1_rig(&r, 3);
+        lp(&r, 0, 100, o);
+        lp(&r, 0, 0, o);
+        r.c.now_ms += JLST_TAP_MS;
+        CHECK(lp(&r, 0, 100, o) == 0 && r.s.loop_len == 0);
+    }
+}
+
+static void test_loop_the_lit_pads_are_what_plays(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    fm1_rig(&r, 3);                                               /* 48 steps: blocks 0..5, 6 and 7 can be made */
+    CHECK(!strcmp(lmap(&r), "GGGGttnn"));                         /* no loop: every block of the clip lit, the view bright */
+    lp(&r, 0, 100, o);
+    r.c.now_ms += 100;
+    lp(&r, 0, 0, o);
+    r.c.now_ms += 100;
+    CHECK(lp(&r, 0, 100, o) == 1);                                /* double tap pad 1: steps 1-8 */
+    CHECK(!strcmp(lmap(&r), "G.....nn"));                         /* only that block: the others of the view are dark, not green */
+    lp(&r, 0, 0, o);
+    r.c.now_ms += 1000;
+    CHECK(range(&r, 0, 1, o) == 1 && o[0].note == 0 && o[0].vel == 16);      /* pad 1 + pad 2: steps 1-16, two rows */
+    CHECK(!strcmp(lmap(&r), "GG....nn"));
+    r.c.now_ms += 1000;
+    CHECK(range(&r, 0, 2, o) == 1 && o[0].note == 0 && o[0].vel == 24);      /* pad 1 + pad 3: steps 1-24 */
+    CHECK(!strcmp(lmap(&r), "GGG...nn"));
+    r.c.now_ms += 1000;
+    CHECK(range(&r, 1, 2, o) == 1 && o[0].note == 8 && o[0].vel == 16);      /* pad 2 + pad 3: steps 9-24 */
+    CHECK(!strcmp(lmap(&r), ".GG...nn"));
+    r.c.now_ms += 1000;
+    CHECK(range(&r, 0, 5, o) == 1 && o[0].vel == 0 && r.s.loop_len == 0);    /* the whole clip: no loop */
+    CHECK(!strcmp(lmap(&r), "GGGGttnn"));
+    r.c.now_ms += 1000;
+    range(&r, 4, 5, o);                                           /* steps 33-48: the view goes there; blocks 0..3 are out of the loop and the view */
+    CHECK(!strcmp(lmap(&r), "....GGnn"));
+}
+
+static void test_loop_pad_one_and_two_either_order_and_either_release(void)
+{
+    for (unsigned order = 0; order < 4; order++)
+        for (unsigned pages = 1; pages <= 4; pages += pages == 1 ? 2 : 1) {
+            struct rig r;
+            struct jlapp_act o[2];
+            size_t n;
+            unsigned first = order & 1u, second = 1u - first;
+            fm1_rig(&r, pages);
+            lp(&r, first, 100, o);
+            r.c.now_ms += 40;
+            n = lp(&r, second, 100, o);
+            r.c.now_ms += 40;
+            if (pages == 1) {                                     /* a 16-step clip: two rows are all of it: no loop */
+                CHECK(n == 1 && o[0].note == 0 && o[0].vel == 0 && r.s.loop_len == 0);
+            } else {
+                CHECK(n == 1 && o[0].kind == JLAPP_ACT_LOOP && o[0].note == 0 && o[0].vel == 16 && r.s.loop_start == 0 && r.s.loop_len == 16);
+            }
+            lp(&r, order & 2u ? first : second, 0, o);            /* either release first */
+            r.c.now_ms += 40;
+            lp(&r, order & 2u ? second : first, 0, o);
+            CHECK(r.s.loop_down == 0 && (pages == 1 || r.s.loop_len == 16));
+        }
+}
+
+static void test_loop_pad_two_alone_then_a_double_tap_on_it(void)
+{
+    for (unsigned pages = 1; pages <= 4; pages += pages == 1 ? 2 : 1) {
+        struct rig r;
+        struct jlapp_act o[2];
+        fm1_rig(&r, pages);
+        CHECK(lp(&r, 1, 100, o) == 0 && lp(&r, 1, 0, o) == 0 && r.s.loop_len == 0);   /* alone: only the view */
+        r.c.now_ms += 2000;
+        lp(&r, 1, 100, o);
+        r.c.now_ms += 80;
+        lp(&r, 1, 0, o);
+        r.c.now_ms += 150;
+        CHECK(lp(&r, 1, 100, o) == 1 && o[0].note == 8 && o[0].vel == 8 && r.s.loop_start == 8 && r.s.loop_len == 8);   /* steps 9-16 */
+        CHECK(lp(&r, 1, 0, o) == 0 && r.s.first_page == 0);
+        CHECK(lcol(&r, 1) == JLST_COLOR_PAGE_ON && lcol(&r, 0) == 0);                 /* only pad 2 is lit among the clip's */
+    }
+}
+
+static void test_loop_extension_past_the_end_on_a_16_step_clip(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    fm1_rig(&r, 1);                                               /* 16 steps: blocks 0 and 1; 2..7 can be made (dim) */
+    CHECK(!strcmp(lmap(&r), "GGnnnnnn"));
+    CHECK(range(&r, 2, 3, o) == 1 && o[0].note == 16 && o[0].vel == 16 && o[0].len == 32);   /* pad 3 + pad 4: steps 17-32: the clip becomes 32 */
+    CHECK(r.s.loop_start == 16 && r.s.loop_len == 16 && r.s.first_page == 1);
+    CHECK(!strcmp(lmap(&r), "..GGnnnn"));
+    r.c.now_ms += 1000;
+    lp(&r, 5, 100, o);
+    r.c.now_ms += 100;
+    lp(&r, 5, 0, o);
+    r.c.now_ms += 100;
+    CHECK(lp(&r, 5, 100, o) == 1 && o[0].note == 40 && o[0].vel == 8 && o[0].len == 48);   /* a double tap on pad 6: steps 41-48, the clip becomes 48 */
+    CHECK(r.s.loop_start == 40 && r.s.loop_len == 8);
+    lp(&r, 5, 0, o);
+    r.c.now_ms += 1000;
+    CHECK(range(&r, 0, 7, o) == 1 && o[0].vel == 0 && o[0].len == 64 && r.s.loop_len == 0);   /* pad 1 + pad 8: all 64 steps, no loop */
+}
+
 static void test_loop_valid_ranges_in_steps(void)
 {
     CHECK(jlst_loop_valid(16, 0, 16) == 1 && jlst_loop_valid(16, 0, 8) == 1 && jlst_loop_valid(16, 8, 8) == 1);
@@ -909,9 +1050,9 @@ static void test_loop_the_colours(void)
     loop_rig(&r, JLST_DRUM);
     CHECK(JLST_COLOR_PAGE_ON == 21u && JLST_COLOR_PAGE_LOOP == 23u && JLST_COLOR_PAGE_PLAY == 48u);   /* GREEN, GREEN_THIRD, Launchpad 95's PURPLE */
     CHECK(range(&r, 4, 6, o) == 1);                               /* steps 32..55; the view: pages 3, 4 = blocks 4..7 */
-    CHECK(lcol(&r, 0) == 0 && lcol(&r, 3) == 0 && lcol(&r, 4) == JLST_COLOR_PAGE_ON && lcol(&r, 6) == JLST_COLOR_PAGE_ON && lcol(&r, 7) == JLST_COLOR_PAGE_ON);
+    CHECK(lcol(&r, 0) == 0 && lcol(&r, 3) == 0 && lcol(&r, 4) == JLST_COLOR_PAGE_ON && lcol(&r, 6) == JLST_COLOR_PAGE_ON && lcol(&r, 7) == 0);   /* (block 7 is in the view but outside the loop: dark) */
     jlst_set_loop(&r.s, 16, 40, r.c.now_ms + 1000u);              /* the unit says steps 16..55: blocks 2..6; the view is 3, 4: in it */
-    CHECK(lcol(&r, 1) == 0 && lcol(&r, 2) == JLST_COLOR_PAGE_LOOP && lcol(&r, 3) == JLST_COLOR_PAGE_LOOP && lcol(&r, 7) == JLST_COLOR_PAGE_ON);
+    CHECK(lcol(&r, 1) == 0 && lcol(&r, 2) == JLST_COLOR_PAGE_LOOP && lcol(&r, 3) == JLST_COLOR_PAGE_LOOP && lcol(&r, 6) == JLST_COLOR_PAGE_ON && lcol(&r, 7) == 0);
     r.c.now_ms += 2000;
     jlst_set_clock(&r.s, 1, 0);                                   /* the playhead: the loop's first step is step 16 (block 2) */
     CHECK(lcol(&r, 2) == JLST_COLOR_PAGE_PLAY && lcol(&r, 3) == JLST_COLOR_PAGE_LOOP && lcol(&r, 1) == 0);
@@ -1063,18 +1204,18 @@ static void test_lanes_flag_off_the_drum_quadrant_is_the_16_tracks(void)
     CHECK(colour(&r, 0, 3) == JLST_COLOR_TRACK_IDLE && colour(&r, 3, 0) == JLST_COLOR_TRACK_CURRENT);
 }
 
-static void test_lanes_the_quadrant_is_parts_on_the_top_row_and_lanes_below_kick_bottom_left(void)
+static void test_lanes_the_quadrant_is_the_lanes_alone_kick_bottom_left(void)
 {
     struct rig r;
     struct jlapp_act o[2];
     lane_rig(&r, JLST_DRUM);
     r.n.track = 0;
-    for (uint8_t p = 0; p < JLN_PARTS; p++) {                      /* the top row of the quadrant (pad row 3): P1 P2 P3, the 4th pad spare */
-        r.n.track = 1;
-        CHECK(press(&r, p, 3, 100, o, 2) == (p == 1 ? 0u : 1u));   /* (a part: only a select, none when it is current) */
-        CHECK(r.n.track == p);
+    for (uint8_t p = 0; p < 4u; p++) {                             /* the top row of the quadrant (pad row 3): dark, no part pads (the User 2026-11-29: "useless and confusing") */
+        r.n.track = 2;
+        CHECK(press(&r, p, 3, 100, o, 2) == 0 && colour(&r, p, 3) == 0 && r.n.track == 2);
+        CHECK(press(&r, p, 3, 0, o, 2) == 0 && r.s.track_held == 0);
+        CHECK(jlst_lanes_track(p, 3) == JLST_PAD_NONE);
     }
-    CHECK(press(&r, 3, 3, 100, o, 2) == 0 && colour(&r, 3, 3) == 0 && r.n.track == 2);                      /* the spare pad: nothing, dark */
     for (uint8_t l = 0; l < JLN_LANES; l++) {                      /* lane l at x = l % 4, y = l / 4: row 1 (y 0) lanes 1-4, row 2 lanes 5-8, row 3 lanes 9-10 */
         uint8_t x = l % 4u, y = (uint8_t)(l / 4u);
         CHECK(press(&r, x, y, 100, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + l && o[1].kind == JLAPP_ACT_TRACK_ON && o[1].track == JLN_LANE0 + l);
@@ -1086,36 +1227,35 @@ static void test_lanes_the_quadrant_is_parts_on_the_top_row_and_lanes_below_kick
     CHECK(colour(&r, 2, 2) == 0 && colour(&r, 3, 2) == 0);
 }
 
-static void test_lanes_a_part_pad_only_selects_and_an_already_current_one_does_nothing(void)
+static void test_lanes_a_lane_pad_selects_the_drum_track_a_part_is_one_arrow_away(void)
 {
     struct rig r;
     struct jlapp_act o[2];
     lane_rig(&r, JLST_DRUM);
-    r.n.track = 7;
-    CHECK(press(&r, 1, 3, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 1 && r.n.track == 1);   /* stopped, can_play: a lane would audition, a part does not */
-    CHECK(press(&r, 1, 3, 0, o, 2) == 0 && r.s.track_held == 0);
-    CHECK(press(&r, 1, 3, 100, o, 2) == 0);                       /* the part is current already */
-    CHECK(press(&r, 2, 3, 100, o, 1) == 1 && r.n.track == 2);     /* one act of room is enough for a part */
+    r.n.track = 1;                                                /* a part is current: the lane pads are lit YELLOW, none is current */
+    CHECK(colour(&r, 0, 0) == JLST_COLOR_TRACK_IDLE && colour(&r, 3, 1) == JLST_COLOR_TRACK_IDLE);
+    CHECK(press(&r, 2, 1, 100, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + 6u && r.n.track == JLN_LANE0 + 6u);
+    CHECK(press(&r, 2, 1, 0, o, 2) == 1);
 }
 
 static void test_lanes_the_colours(void)
 {
     struct rig r;
     lane_rig(&r, JLST_DRUM);
-    r.n.track = 1;                                                /* P2 chosen */
-    CHECK(colour(&r, 0, 3) == JLST_COLOR_PART_DIM && colour(&r, 1, 3) == JLST_COLOR_PART && colour(&r, 2, 3) == JLST_COLOR_PART_DIM && colour(&r, 3, 3) == 0);
-    CHECK(JLST_COLOR_PART == 37u && JLST_COLOR_PART_DIM == 39u);  /* LIGHT_BLUE and its third */
+    r.n.track = 1;                                                /* P2 chosen: the quadrant is the lanes alone, the top row dark */
+    CHECK(colour(&r, 0, 3) == 0 && colour(&r, 1, 3) == 0 && colour(&r, 2, 3) == 0 && colour(&r, 3, 3) == 0);
+    CHECK(JLST_COLOR_PART == 37u && JLST_COLOR_PART_DIM == 39u);  /* LIGHT_BLUE and its third (the track pads of Note mode's overlay) */
     for (uint8_t l = 0; l < JLN_LANES; l++)
         CHECK(colour(&r, l % 4u, (uint8_t)(l / 4u)) == JLST_COLOR_TRACK_IDLE);   /* the lanes yellow */
     r.n.track = JLN_LANE0 + 5u;                                   /* lane 6 chosen: x 1, y 1 */
-    CHECK(colour(&r, 1, 1) == JLST_COLOR_TRACK_CURRENT && colour(&r, 0, 1) == JLST_COLOR_TRACK_IDLE && colour(&r, 1, 3) == JLST_COLOR_PART_DIM);
+    CHECK(colour(&r, 1, 1) == JLST_COLOR_TRACK_CURRENT && colour(&r, 0, 1) == JLST_COLOR_TRACK_IDLE && colour(&r, 1, 3) == 0);
     played(&r, 0, JLN_LANE0 + 2u, 60, r.c.now_ms);                /* lane 3 sounds */
     CHECK(colour(&r, 2, 0) == JLST_COLOR_TRACK_PLAYING);
     r.s.track_held = (uint16_t)(1u << (JLN_LANE0 + 9u));          /* lane 10's pad is down */
     CHECK(colour(&r, 1, 2) == JLST_COLOR_TRACK_PLAYING);
-    played(&r, 1, 0, 60, r.c.now_ms);                             /* a part that sounds keeps its selection colours */
+    played(&r, 1, 0, 60, r.c.now_ms);                             /* a part that sounds: no pad of its own, nothing lights */
     r.n.track = 0;
-    CHECK(colour(&r, 0, 3) == JLST_COLOR_PART);
+    CHECK(colour(&r, 0, 3) == 0 && colour(&r, 1, 3) == 0);
 }
 
 static void test_lanes_the_pads_play_while_the_transport_runs_only_when_recording(void)
@@ -1128,7 +1268,7 @@ static void test_lanes_the_pads_play_while_the_transport_runs_only_when_recordin
     r.c.recording = 1;
     CHECK(press(&r, 2, 0, 100, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[1].kind == JLAPP_ACT_TRACK_ON && o[1].track == JLN_LANE0 + 2u);   /* recording: it plays, the unit records the hit */
     CHECK(press(&r, 2, 0, 0, o, 2) == 1 && o[0].kind == JLAPP_ACT_TRACK_OFF);
-    CHECK(press(&r, 0, 3, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 0);   /* a part still only selects */
+    CHECK(press(&r, 0, 3, 100, o, 2) == 0);                       /* (no part pad) */
     r.c.can_play = 0;
     CHECK(press(&r, 3, 0, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT);   /* no PLAY: select only */
     rig_init(&r, JLST_DRUM);                                      /* the flag off: recording changes nothing: the Digitone's drum pads only select while it runs */
@@ -1146,11 +1286,11 @@ static void test_lanes_the_melodic_mode_shows_the_lanes_on_the_drum_track_and_th
     CHECK(colour(&r, 0, 3) != JLST_COLOR_PART && colour(&r, 0, 3) != JLST_COLOR_PART_DIM);
     CHECK(press(&r, 0, 0, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_NOTE_ON);
     r.n.track = JLN_DRUM_TRACK;                                   /* the drum track: the same lane pads as the drum step mode, kick bottom left */
-    CHECK(colour(&r, 0, 3) == JLST_COLOR_PART_DIM && colour(&r, 2, 3) == JLST_COLOR_PART_DIM && colour(&r, 3, 3) == 0);
+    CHECK(colour(&r, 0, 3) == 0 && colour(&r, 2, 3) == 0 && colour(&r, 3, 3) == 0);
     CHECK(colour(&r, 0, 0) == JLST_COLOR_TRACK_IDLE && colour(&r, 1, 2) == JLST_COLOR_TRACK_IDLE && colour(&r, 2, 2) == 0);
     CHECK(press(&r, 0, 0, 0, o, 2) == 1 && o[0].kind == JLAPP_ACT_NOTE_OFF);   /* the key pressed on the part ends, whatever the quadrant is now */
     CHECK(press(&r, 1, 1, 100, o, 2) == 2 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == JLN_LANE0 + 5u && o[1].kind == JLAPP_ACT_TRACK_ON);
-    CHECK(press(&r, 1, 3, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 1 && r.n.track == 1);   /* P2: the track is a part again */
+    r.n.track = 1;                                                /* (the arrows: the track is a part again) */
     CHECK(press(&r, 1, 1, 0, o, 2) == 1 && o[0].kind == JLAPP_ACT_TRACK_OFF && o[0].track == JLN_LANE0 + 5u);   /* the lane pad that was down when the part was picked: its end */
     CHECK(r.s.track_held == 0);
 }
@@ -1174,7 +1314,7 @@ static void test_lanes_track_map_is_the_one_note_mode_uses(void)
 {
     for (uint8_t x = 0; x < 4; x++) {
         CHECK(jlst_lanes_track(x, 0) == JLN_LANE0 + x && jlst_lanes_track(x, 1) == JLN_LANE0 + 4u + x);
-        CHECK(jlst_lanes_track(x, 3) == (x < JLN_PARTS ? x : JLST_PAD_NONE));
+        CHECK(jlst_lanes_track(x, 3) == JLST_PAD_NONE);   /* (no part pads) */
     }
     CHECK(jlst_lanes_track(0, 2) == JLN_LANE0 + 8u && jlst_lanes_track(1, 2) == JLN_LANE0 + 9u && jlst_lanes_track(2, 2) == JLST_PAD_NONE && jlst_lanes_track(3, 2) == JLST_PAD_NONE);
     CHECK(jlst_lanes_track(4, 0) == JLST_PAD_NONE && jlst_lanes_track(0, 4) == JLST_PAD_NONE);
@@ -1184,8 +1324,8 @@ int main(void)
 {
     test_lanes_track_map_is_the_one_note_mode_uses();
     test_lanes_flag_off_the_drum_quadrant_is_the_16_tracks();
-    test_lanes_the_quadrant_is_parts_on_the_top_row_and_lanes_below_kick_bottom_left();
-    test_lanes_a_part_pad_only_selects_and_an_already_current_one_does_nothing();
+    test_lanes_the_quadrant_is_the_lanes_alone_kick_bottom_left();
+    test_lanes_a_lane_pad_selects_the_drum_track_a_part_is_one_arrow_away();
     test_lanes_the_colours();
     test_lanes_the_pads_play_while_the_transport_runs_only_when_recording();
     test_lanes_the_melodic_mode_shows_the_lanes_on_the_drum_track_and_the_keyboard_on_a_part();
@@ -1193,11 +1333,16 @@ int main(void)
     test_loop_the_pads_are_blocks_of_8_steps();
     test_loop_a_default_16_step_pattern_is_two_pads();
     test_loop_hold_one_pad_and_press_a_second_is_a_range_of_steps();
-    test_loop_the_same_pad_twice_within_250_ms_is_one_block();
+    test_loop_the_same_pad_twice_within_the_tap_time_is_one_block();
     test_loop_the_whole_clip_is_no_loop();
     test_loop_a_range_past_the_clip_extends_it();
     test_loop_a_double_tap_beyond_the_clip_extends_and_loops_that_block();
     test_loop_pads_past_the_units_longest_pattern_are_dark_and_ignored();
+    test_loop_a_double_tap_a_hand_makes_is_seen();
+    test_loop_the_lit_pads_are_what_plays();
+    test_loop_pad_one_and_two_either_order_and_either_release();
+    test_loop_pad_two_alone_then_a_double_tap_on_it();
+    test_loop_extension_past_the_end_on_a_16_step_clip();
     test_loop_valid_ranges_in_steps();
     test_loop_whole_flag_off_allows_everything();
     test_loop_whole_flag_on_refuses_a_range_that_does_not_divide();
