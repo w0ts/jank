@@ -112,7 +112,7 @@ size_t jdl_step_edit(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step
 {
     uint8_t args[6];
     size_t n;
-    if (d->state != JDL_LIVE || track > 15u || step > 127u || (unsigned)op > (unsigned)JDL_STEP_ADD || (op == JDL_STEP_ADD && !d->chord_ok) || note > 127u || (vel != 255u && (vel < 1u || vel > 127u)) ||
+    if (d->state != JDL_LIVE || track > 15u || step > 127u || (unsigned)op > (unsigned)JDL_STEP_REMOVE || (op >= JDL_STEP_ADD && !d->chord_ok) || note > 127u || (vel != 255u && (vel < 1u || vel > 127u)) ||
         (len != 255u && len > 127u))
         return 0;
     args[0] = track;
@@ -122,7 +122,7 @@ size_t jdl_step_edit(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step
     args[4] = vel;
     args[5] = len;
     n = send(d, now_ms, JDL_CMD_STEP, args, sizeof args, out, cap);
-    if (n && op == JDL_STEP_ADD)
+    if (n && op >= JDL_STEP_ADD)
         d->chord_seq = d->seq;
     return n;
 }

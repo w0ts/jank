@@ -255,17 +255,7 @@ static void run_act(const struct jlapp_act *act)
         g_hostdiag.live_selects += n != 0;
         break;
     case JLAPP_ACT_STEP:               /* a trig set or cleared, a note set, a note added to the chord (the Digitone's STEP) */
-        if (act->op == JDL_STEP_REPLACE) {   /* a chord step's first key of a hold: its whole chord goes (op 0: stock's trig removal frees the entries), then the note (op 2). Two writes, queued in order */
-            n = jdl_step_edit(&s_jdl, t, act->track, act->step, JDL_STEP_CLEAR, 0, 255u, 255u, sx, sizeof sx);
-            if (n) {
-                dn2_send_sysex(sx, n);
-                g_hostdiag.live_edits++;
-            }
-            n = jdl_step_edit(&s_jdl, t, act->track, act->step, JDL_STEP_NOTE, act->note, act->vel, act->len, sx, sizeof sx);
-            g_hostdiag.live_edits += n != 0;
-            break;
-        }
-        n = jdl_step_edit(&s_jdl, t, act->track, act->step, (enum jdl_step_op)act->op, act->note, act->vel, act->len, sx, sizeof sx);
+        n = jdl_step_edit(&s_jdl, t, act->track, act->step, (enum jdl_step_op)act->op, act->note, act->vel, act->op >= JDL_STEP_ADD ? 255u : act->len, sx, sizeof sx);   /* (a chord op's len is the core's undo flag, not the wire's) */
         g_hostdiag.live_edits += n != 0;
         break;
     case JLAPP_ACT_SCALE:              /* the Launchpad's scale or key: the Digitone follows (SCALE SET, stage 6; an older build refuses once and the scale stays the Launchpad's) */

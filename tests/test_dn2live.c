@@ -457,7 +457,6 @@ static void test_editing_a_step(void)
     CHECK(n > 0 && request_body(out, n, body) == 9 && body[3] == 15 && body[4] == 127 && body[5] == 0);
     CHECK(jdl_step_edit(&d, 13, 16, 0, JDL_STEP_TRIG, 0, 255, 255, out, sizeof out) == 0);       /* what the Digitone would refuse is not sent */
     CHECK(jdl_step_edit(&d, 13, 0, 128, JDL_STEP_TRIG, 0, 255, 255, out, sizeof out) == 0);
-    CHECK(jdl_step_edit(&d, 13, 0, 0, JDL_STEP_REPLACE, 0, 255, 255, out, sizeof out) == 0);     /* the core's REPLACE is never on the wire: the adapter makes op 0 + op 2 of it */
     CHECK(jdl_step_edit(&d, 13, 0, 0, (enum jdl_step_op)5, 0, 255, 255, out, sizeof out) == 0);
     CHECK(jdl_step_edit(&d, 13, 0, 0, JDL_STEP_NOTE, 128, 255, 255, out, sizeof out) == 0);
     CHECK(jdl_step_edit(&d, 13, 0, 0, JDL_STEP_NOTE, 60, 0, 255, out, sizeof out) == 0);         /* velocity 0 is refused by design */
@@ -479,9 +478,9 @@ static void test_adding_a_chord_note_and_a_build_that_cannot(void)
     n = jdl_step_edit(&d, 11, 2, 17, JDL_STEP_NOTE, 60, 255, 255, out, sizeof out);            /* an op 2 refused (a bad track, say) is not the chord's */
     reply_to(&d, d.seq, JDL_CMD_STEP, 2, NULL, 0);
     CHECK(d.chord_ok && d.step_refused == 1);
-    n = jdl_step_edit(&d, 12, 2, 17, JDL_STEP_ADD, 67, 255, 255, out, sizeof out);
-    CHECK(n > 0);
-    reply_to(&d, d.seq, JDL_CMD_STEP, 2, NULL, 0);                                             /* the op 3 refused: a build without it */
+    n = jdl_step_edit(&d, 12, 2, 17, JDL_STEP_REMOVE, 67, 255, 255, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) == 9 && body[5] == 4 && d.chord_seq == d.seq);
+    reply_to(&d, d.seq, JDL_CMD_STEP, 2, NULL, 0);                                             /* the op 4 refused: a build without the chord ops */
     CHECK(!d.chord_ok && jdl_is_live(&d) && d.step_refused == 2);
     CHECK(jdl_step_edit(&d, 13, 2, 17, JDL_STEP_ADD, 67, 255, 255, out, sizeof out) == 0);     /* none goes again; the other ops still do */
     CHECK(jdl_step_edit(&d, 13, 2, 17, JDL_STEP_NOTE, 67, 255, 255, out, sizeof out) > 0);
