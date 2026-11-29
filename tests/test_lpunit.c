@@ -951,10 +951,10 @@ static void test_mute_in_the_step_modes(void)
     } else {
         CHECK(JLST_COLOR_MUTED == 7u && JLST_COLOR_MUTED_CURRENT == 6u);
         CHECK(t_colour(&a, 0, 7) == JLST_COLOR_ON);
-        CHECK(t_pad(&a, 0, 7, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP_MUTE && o[0].track == 0 && o[0].step == 0 && o[0].op == 1 && !strcmp(t_msg(&a), "MUTE STEP 1"));
+        CHECK(t_pad(&a, 0, 7, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP_MUTE && o[0].track == 0 && o[0].step == 0 && o[0].op == 1 && !t_msg(&a)[0]);
         CHECK(t_colour(&a, 0, 7) == JLST_COLOR_MUTED && a.step.pg[0].step[0].trig == 1);   /* the note stays, it shows dim red */
         t_pad(&a, 0, 7, 0, o);
-        CHECK(t_pad(&a, 0, 7, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP_MUTE && o[0].op == 0 && !strcmp(t_msg(&a), "UNMUTE STEP 1") && t_colour(&a, 0, 7) == JLST_COLOR_ON);
+        CHECK(t_pad(&a, 0, 7, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP_MUTE && o[0].op == 0 && !t_msg(&a)[0] && t_colour(&a, 0, 7) == JLST_COLOR_ON);
         t_pad(&a, 0, 7, 0, o);
         CHECK(t_pad(&a, 1, 7, 127, o) == 0);                   /* an empty step: nothing to mute, and Mute never sets a trig */
         t_pad(&a, 1, 7, 0, o);
@@ -999,7 +999,8 @@ static void test_mute_in_the_step_modes(void)
     t_scene(&a, JLAPP_SIDE_MUTE, 127, o);
     if (!JLAPP_STEP_MUTE)
         return;
-    CHECK(t_pad(&a, 0, 7, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP_MUTE && o[0].track == JLN_LANE0 + 5u && o[0].step == 0 && o[0].op == 1 && !strcmp(t_msg(&a), "MUTE STEP 1"));   /* a lane's hit */
+    t_msg(&a);   /* (the lane press before said its own message: the step press says none) */
+    CHECK(t_pad(&a, 0, 7, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP_MUTE && o[0].track == JLN_LANE0 + 5u && o[0].step == 0 && o[0].op == 1 && !t_msg(&a)[0]);   /* a lane's hit */
     CHECK(t_colour(&a, 0, 7) == JLST_COLOR_MUTED);
     t_pad(&a, 0, 7, 0, o);
     t_scene(&a, JLAPP_SIDE_MUTE, 0, o);
