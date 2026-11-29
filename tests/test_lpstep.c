@@ -1169,8 +1169,20 @@ static void test_lanes_a_melodic_step_on_a_lane_toggles_the_trig_whatever_key_wa
     CHECK(press(&r, 2, 7, 100, o, 2) == 1 && o[0].op == JDL_STEP_NOTE && o[0].note == 64);   /* a part: the key's note as ever */
 }
 
+/* the 4x4's map as the app's Note mode takes it (jlst_lanes_track): parts on row 3, lanes 0..9 from the bottom left, spare and outside pads none */
+static void test_lanes_track_map_is_the_one_note_mode_uses(void)
+{
+    for (uint8_t x = 0; x < 4; x++) {
+        CHECK(jlst_lanes_track(x, 0) == JLN_LANE0 + x && jlst_lanes_track(x, 1) == JLN_LANE0 + 4u + x);
+        CHECK(jlst_lanes_track(x, 3) == (x < JLN_PARTS ? x : JLST_PAD_NONE));
+    }
+    CHECK(jlst_lanes_track(0, 2) == JLN_LANE0 + 8u && jlst_lanes_track(1, 2) == JLN_LANE0 + 9u && jlst_lanes_track(2, 2) == JLST_PAD_NONE && jlst_lanes_track(3, 2) == JLST_PAD_NONE);
+    CHECK(jlst_lanes_track(4, 0) == JLST_PAD_NONE && jlst_lanes_track(0, 4) == JLST_PAD_NONE);
+}
+
 int main(void)
 {
+    test_lanes_track_map_is_the_one_note_mode_uses();
     test_lanes_flag_off_the_drum_quadrant_is_the_16_tracks();
     test_lanes_the_quadrant_is_parts_on_the_top_row_and_lanes_below_kick_bottom_left();
     test_lanes_a_part_pad_only_selects_and_an_already_current_one_does_nothing();

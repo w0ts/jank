@@ -389,6 +389,15 @@ lane is not shown). With the flag on:
   while Record is lit**, so the hit is recorded); a part pad only selects the part (`SELECT`, no sound). The messages: TRACK n for a part, LANE n for a lane.
 - **Melodic step mode**: the same quadrant takes the place of the keyboard while the current track is the drum track or a lane (the keyboard is back on a part). A step press on a lane toggles the trig,
   whatever key was picked on a part. A key (or lane pad) that went down before the quadrant changed still ends at its release.
+- **Note mode on the drum track** (the User, 2026-11-29: "just show the drum mode notes in the note mode in the lower left quadrant, same position as in step seq"): while the current track is the drum
+  track (or a lane, which Note mode counts as it) the **lower-left 4x4 (pad rows 4..1, columns 1..4) is the drum step mode's quadrant, in the same place and layout**: the top row P1 P2 P3 LIGHT_BLUE
+  (39: the drum track is the chosen one; the 4th pad spare, dark), the lanes under it YELLOW (13), the kick bottom left, lanes 1-4 / 5-8 / 9-10 on rows 1-3, two pads spare; a lane that is down or sounds RED (5).
+  A **lane pad plays that lane** (`TRACK_ON` on press, `TRACK_OFF` on release; the lane's own note, as the drum step mode's pad) and **never selects it** (Note mode stays on the drum track); it plays
+  whether or not the transport runs, as Note mode's own pads do, so **with Record lit the hit is recorded** by the unit. A **part pad selects that part** (`SELECT`, no sound) and Note mode is then the
+  usual one. A spare pad does nothing. **Every other pad is as before**: the keys of the drum track (the lanes' GM-style notes) stay on the pads outside the 4x4, and the track pads' row (the bottom rows) is
+  covered only where the 4x4 is (its 4 pads sit under the quadrant, so the parts are chosen on the quadrant's top row or with the arrows). The keys and the track pads under the 4x4 do not sound.
+  On a part (tracks 1-3) Note mode is unchanged, and so it is with the flag off. A lane pad held when Note mode is left still ends at its release. `jlst_lanes_track` (`jank_lpstep.h`) is the one map of
+  the 4x4 the step mode and Note mode share.
 - **Note mode and the track switches are limited to 4 tracks** (`JLAPP_NOTE_TRACKS`): left / right step through the 3 parts and the drum track and no further; the track pads (TRIGGER, SELECT, the
   select overlay and the scale page's track rows) show **4 pads**: the 3 parts **LIGHT_BLUE** (37 chosen, 39 not), the drum track **YELLOW** (13 chosen, 15 YELLOW_THIRD not); one that sounds RED. A lane
   chosen in the drum step mode counts as the drum track there, and a tap on Note puts it back to the drum track (Note mode has 4 tracks). In Note mode the drum track's notes are still the lanes' GM-style notes.

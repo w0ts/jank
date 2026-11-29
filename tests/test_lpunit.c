@@ -377,8 +377,15 @@ static void test_the_lanes_layout(void)
     t_button(&a, JLX_TOP, TOP_NOTE, 0);                                                   /* Note mode: the 4 tracks, the lane is the drum track */
     CHECK(a.mode == JLAPP_MODE_NOTE && a.n.track == JLN_DRUM_TRACK);
     a.track_pads = JLAPP_TRACKS_SELECT;
-    CHECK(t_colour(&a, 0, 1) == 39u && t_colour(&a, 2, 1) == 39u && t_colour(&a, 3, 1) == 13u && t_colour(&a, 4, 1) == 0 && t_colour(&a, 7, 0) == 0);
-    CHECK(t_pad(&a, 4, 1, 100, o) == 0 && a.n.track == JLN_DRUM_TRACK);
+    /* Note mode on the drum track: the lower-left 4x4 is the drum step mode's (parts 39 on the top row, the lanes YELLOW under it), over the track pads */
+    CHECK(t_colour(&a, 0, 3) == 39u && t_colour(&a, 2, 3) == 39u && t_colour(&a, 3, 3) == 0 && t_colour(&a, 0, 0) == 13u && t_colour(&a, 3, 1) == 13u && t_colour(&a, 1, 2) == 13u && t_colour(&a, 2, 2) == 0);
+    CHECK(t_pad(&a, 1, 1, 100, o) == 1 && o[0].kind == JLAPP_ACT_TRACK_ON && o[0].track == JLN_LANE0 + 5u && a.n.track == JLN_DRUM_TRACK);   /* lane 6 plays, no select */
+    CHECK(t_colour(&a, 1, 1) == 5u);
+    CHECK(t_pad(&a, 1, 1, 0, o) == 1 && o[0].kind == JLAPP_ACT_TRACK_OFF && t_colour(&a, 1, 1) == 13u);
+    CHECK(t_pad(&a, 2, 3, 100, o) == 1 && o[0].kind == JLAPP_ACT_SELECT && o[0].track == 2 && a.n.track == 2);                              /* P3 */
+    t_pad(&a, 2, 3, 0, o);
+    CHECK(t_colour(&a, 0, 1) == 39u && t_colour(&a, 2, 1) == 37u && t_colour(&a, 3, 1) == 15u && t_colour(&a, 4, 1) == 0 && t_colour(&a, 7, 0) == 0);   /* a part: the 4 track pads, no lanes */
+    CHECK(t_pad(&a, 4, 1, 100, o) == 0 && a.n.track == 2);
 }
 
 /* the messages' own formatter (no stdio): %s, %u, upper case, 7-bit, cut at 20 */
