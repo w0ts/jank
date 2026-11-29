@@ -7,20 +7,25 @@
 #define LEN_OWN 255u
 #define QUAD 4u                        /* the quadrants are 4 x 4 */
 #define STEP_ROWS_FROM 4u              /* pad rows 4..7 are the steps */
-#define LOOP_PAD_X 4u                  /* the right quadrant is the loop selector: pad i = (3 - y) * 4 + (x - 4), one pad = one page */
+#define LOOP_PAD_X 4u                  /* the right quadrant is the loop selector: pad i = (3 - y) * 4 + (x - 4), one pad = one block of JLST_BLOCK steps */
 
 void jlst_init(struct jlst *s, enum jlst_kind kind)
 {
     memset(s, 0, sizeof *s);
     s->kind = (uint8_t)kind;
+    s->paged = 1;                      /* until a unit that carries out a loop says so (jlst_ctx.loop_ok) */
     s->note = -1;
-    s->tap_pad = JLST_LOOP_NONE;
+    s->tap_pad = JLST_PAD_NONE;
     for (unsigned i = 0; i < JLST_KEYS; i++)
         s->key_note[i] = -1;
 }
 
-/* page p holds a page of `track` */
-static int is_of(const struct jlst *s, unsigned p, uint8_t track) { return s->have[p] && s->pg[p].track == track; }
+/* the read pages sit in JLST_SLOTS slots by page number (page % 3: a window of 32 steps from a step that is not a multiple of 16 spans three pages); a slot holds `page` of `track` */
+static int is_of(const struct jlst *s, unsigned page, uint8_t track)
+{
+    unsigned p = page % JLST_SLOTS;
+    return s->have[p] && s->pg[p].page == page && s->pg[p].track == track;
+}
 
 /* (jank_lpact.h) the one copy, here: every file that makes acts links this one */
 size_t jlapp_act(struct jlapp_act *o, uint8_t kind, uint8_t track, uint8_t note)
@@ -30,13 +35,6 @@ size_t jlapp_act(struct jlapp_act *o, uint8_t kind, uint8_t track, uint8_t note)
     o->track = track;
     o->note = note;
     return 1;
-}
-
-uint16_t jlapp_loop_mask(const struct jlapp_act *a)
-{
-    if (a->kind != JLAPP_ACT_LOOP || a->vel == JLST_LOOP_NONE || a->note > a->vel || a->vel >= 16u)
-        return 0;
-    return (uint16_t)(((1u << (a->vel + 1u)) - 1u) & ~((1u << a->note) - 1u));
 }
 
 size_t jlapp_tracks_off(uint16_t *held, struct jlapp_act *out, size_t max)
@@ -60,19 +58,26 @@ int jlapp_played(const struct jlapp_recent *r, unsigned n, uint32_t now_ms, uint
 
 /* ---- the steps ---- */
 
+static int on_drum(const struct jlst_ctx *c);
+static unsigned lst_view(const struct jlst *s);
+static int lst_shown(const struct jlst *s, unsigned step);
+static uint8_t lst_kind(const struct jlst *s, const struct jlst_ctx *c);
+
 static size_t step_press(struct jlst *s, const struct jlst_ctx *c, unsigned k, struct jlapp_act *out, size_t max)
 {
-    unsigned p = k / 16u, idx = k % 16u, abs_page = s->first_page + p;
+    unsigned step = lst_view(s) + k, abs_page = step / 16u, idx = step % 16u;
     uint8_t track = c->n->track, op, note = 0;
     struct jdl_step *st;
-    if (max < 1 || !is_of(s, p, track) || abs_page >= s->pages_known)
+    if (!lst_shown(s, step))
+        return 0;                      /* a dark pad (outside the section): nothing there */
+    if (max < 1 || !is_of(s, abs_page, track) || abs_page >= s->pages_known)
         return 0;                      /* the Digitone has not told this page of this track yet (the pads may still show the last track's): nothing to toggle */
-    st = &s->pg[p].step[idx];
+    st = &s->pg[abs_page % JLST_SLOTS].step[idx];
     if (c->deleting) {
         if (!st->trig)
             return 0;                  /* nothing there to clear: and a Delete press never sets a trig */
         op = JDL_STEP_CLEAR;
-    } else if (s->kind == JLST_MELODIC && s->note >= 0) {
+    } else if (lst_kind(s, c) == JLST_MELODIC && s->note >= 0 && !on_drum(c)) {
         if (st->trig && st->note == s->note) {
             op = JDL_STEP_CLEAR;
         } else {
@@ -84,7 +89,7 @@ static size_t step_press(struct jlst *s, const struct jlst_ctx *c, unsigned k, s
     }
     jlapp_act(out, JLAPP_ACT_STEP, track, note);
     out->vel = VEL_OWN;
-    out->step = (uint8_t)(abs_page * 16u + idx);
+    out->step = (uint8_t)step;
     out->op = op;
     out->len = LEN_OWN;
     st->trig = op != JDL_STEP_CLEAR;   /* shown at once; the next read confirms it */
@@ -95,18 +100,80 @@ static size_t step_press(struct jlst *s, const struct jlst_ctx *c, unsigned k, s
     return 1;
 }
 
+/* Mute held + a step pad (JLAPP_STEP_MUTE units): the step's notes stay and it does not play, or plays again. A step with nothing in it has nothing to mute; the drum track as a whole (no lane
+ * chosen) has no hit to name. Shown at once; the next read confirms it */
+static size_t step_mute_press(struct jlst *s, const struct jlst_ctx *c, unsigned k, struct jlapp_act *out, size_t max)
+{
+    unsigned step = lst_view(s) + k, abs_page = step / 16u;
+    uint8_t track = c->n->track;
+    struct jdl_step *st;
+    if (!JLAPP_STEP_MUTE || !lst_shown(s, step) || max < 1 || !is_of(s, abs_page, track) || abs_page >= s->pages_known)
+        return 0;
+    if (on_drum(c) && track < JLN_LANE0)
+        return 0;
+    st = &s->pg[abs_page % JLST_SLOTS].step[step % 16u];
+    if (!st->trig)
+        return 0;
+    st->muted = (uint8_t)!st->muted;
+    s->edit_on = 1;
+    s->edit_ms = c->now_ms;
+    jlapp_act(out, JLAPP_ACT_STEP_MUTE, track, 0);
+    out->step = (uint8_t)step;
+    out->op = st->muted;
+    return 1;
+}
+
 /* ---- the left quadrant: tracks (drums) or a keyboard (melodic) ---- */
 
-static int auditions(const struct jlst_ctx *c) { return c->can_play && !c->transport_playing; }
+/* the parts and lanes layout (jank_lpunit.h) is on and the current track is the drum track or one of its lanes */
+static int on_drum(const struct jlst_ctx *c) { return c->lanes && c->n->track >= JLN_DRUM_TRACK; }
+
+/* the pads of the left quadrant are the tracks: always in drum mode, and with the lanes layout in melodic mode too while the current track is a drum one */
+static int quad_lanes(const struct jlst *s, const struct jlst_ctx *c) { return lst_kind(s, c) == JLST_DRUM; }
+
+/* the step mode in force: with the parts and lanes layout (the FM-1) it follows the CURRENT track, whatever changed it (the User 2026-11-29: no tapping Custom): the drum track and its
+ * lanes are DRUM, a part MELODIC, from the very next frame; else the mode Custom chose (s->kind) */
+static uint8_t lst_kind(const struct jlst *s, const struct jlst_ctx *c)
+{
+    if (c->lanes)
+        return on_drum(c) ? JLST_DRUM : JLST_MELODIC;
+    return s->kind;
+}
+
+/* the track of the quadrant pad (x, y), JLST_PAD_NONE for a pad that stands for none. Reading order, track 1 top left of the quadrant; with the lanes layout (the User 2026-11-29: "only the
+ * yellow pads, all the rest dark") the quadrant is the drum track's lanes alone: the lowest lane (the kick) at the bottom left, reading left to right and then upward, the top row and the
+ * pads past the last lane dark and doing nothing (a part is chosen with the arrows) */
+uint8_t jlst_lanes_track(uint8_t x, uint8_t y)
+{
+    unsigned i;
+    if (x >= QUAD || y >= QUAD - 1u)
+        return JLST_PAD_NONE;
+    i = y * QUAD + x;
+    return i < JLN_LANES ? (uint8_t)(JLN_LANE0 + i) : JLST_PAD_NONE;
+}
+
+static uint8_t quad_track(const struct jlst_ctx *c, uint8_t x, uint8_t y)
+{
+    if (!c->lanes) {
+        uint8_t t = (uint8_t)((QUAD - 1u - y) * QUAD + x);
+        return JLN_NO_TRACK(t) ? JLST_PAD_NONE : t;
+    }
+    return jlst_lanes_track(x, y);
+}
+
+/* the pads of the quadrant play (a track's own note) while the transport is stopped, and, with the lanes layout, while the unit records (the hits are to be recorded) */
+static int auditions(const struct jlst_ctx *c) { return c->can_play && (!c->transport_playing || (c->lanes && c->recording)); }
 
 static size_t drum_pad(struct jlst *s, const struct jlst_ctx *c, uint8_t x, uint8_t y, uint8_t value, struct jlapp_act *out, size_t max)
 {
-    uint8_t t = (uint8_t)((QUAD - 1u - y) * QUAD + x);     /* reading order: track 1 top left of the quadrant; past the unit's last: nothing */
-    uint16_t bitv = (uint16_t)(1u << t);
+    uint8_t t = quad_track(c, x, y);
+    uint16_t bitv;
     size_t n = 0, need;
-    int play = auditions(c);
-    if (JLN_NO_TRACK(t))
+    int play;
+    if (t == JLST_PAD_NONE)
         return 0;
+    bitv = (uint16_t)(1u << t);
+    play = auditions(c);
     if (!value) {
         if (!(s->track_held & bitv) || max < 1)
             return 0;
@@ -157,89 +224,170 @@ static size_t key_pad(struct jlst *s, const struct jlst_ctx *c, uint8_t x, uint8
     return 1;
 }
 
-/* ---- the right quadrant: the loop selector (Launchpad 95's LoopSelectorComponent) ---- */
+/* ---- the right quadrant: the loop selector (Launchpad 95's LoopSelectorComponent), a pad = a block of JLST_BLOCK steps ---- */
 
-/* the pads that exist: the pattern's pages (JLST_PAGES before the first read) */
-static unsigned loop_pages(const struct jlst *s) { return s->pages_known ? s->pages_known : JLST_PAGES; }
+static unsigned pattern_len(const struct jlst *s);
 
+/* the blocks of the clip, and the pads that can be pressed: the clip's, then (a unit that lengthens its clip) up to its longest pattern */
+static unsigned clip_blocks(const struct jlst *s) { return (pattern_len(s) + JLST_BLOCK - 1u) / JLST_BLOCK; }
+
+static unsigned reach_blocks(const struct jlst *s, const struct jlst_ctx *c)
+{
+    unsigned n = clip_blocks(s), m = c->loop_ok && c->loop_extend ? ((unsigned)c->loop_max + JLST_BLOCK - 1u) / JLST_BLOCK : 0u;
+    if (m > JLST_BLOCKS)
+        m = JLST_BLOCKS;
+    return m > n ? m : n;
+}
+
+/* the loop as steps in a pattern of `len`: its first step, *n steps (the whole pattern when there is no loop, or it starts past the end; a loop past the end is cut) */
+static unsigned loop_range(const struct jlst *s, unsigned len, unsigned *n)
+{
+    unsigned lo = s->loop_start, ln = s->loop_len;
+    if (!ln || lo >= len) {
+        *n = len;
+        return 0;
+    }
+    *n = ln < len - lo ? ln : len - lo;
+    return lo;
+}
+
+/* 1: a real loop, not the whole pattern */
+static int loop_is_set(const struct jlst *s, unsigned len)
+{
+    unsigned n, lo = loop_range(s, len, &n);
+    return lo != 0u || n != len;
+}
+
+/* paged view (a unit that carries out no loop: the Digitone's old firmware): the pads show pages first_page and first_page + 1 and a loop pad moves it, as before the section view */
 static void view_to(struct jlst *s, unsigned page)
 {
     if (page == s->first_page)
         return;
     s->first_page = (uint8_t)page;
-    s->have[0] = s->have[1] = 0;
+    for (unsigned i = 0; i < JLST_SLOTS; i++)
+        s->have[i] = 0;
     s->edit_on = 0;
 }
 
-/* the view may only be where the loop is: else the loop's first page at or after it, else its first */
-static void view_into_loop(struct jlst *s)
+/* a page holds a loop step: it may be shown (no loop: every page may) */
+static int page_in_loop(const struct jlst *s, unsigned page)
 {
-    unsigned p, first = 16u;
-    if (!s->loop_mask || (s->loop_mask >> s->first_page & 1u))
-        return;
-    for (p = 0; p < 16u; p++)
-        if ((s->loop_mask >> p & 1u) && (first == 16u || p >= s->first_page)) {
-            first = p;
-            if (p >= s->first_page)
-                break;
-        }
-    if (first < 16u)
-        view_to(s, first);
+    unsigned n, len = pattern_len(s), lo = loop_range(s, len, &n);
+    return !loop_is_set(s, len) || (page >= lo / 16u && page <= (lo + n - 1u) / 16u);
 }
 
-void jlst_set_loop(struct jlst *s, uint16_t mask, uint32_t now_ms)
+/* the paged view may only be where the loop is: else the loop's first page */
+static void view_into_loop(struct jlst *s)
+{
+    unsigned n, len = pattern_len(s), lo = loop_range(s, len, &n);
+    if (!loop_is_set(s, len) || page_in_loop(s, s->first_page) || lo / 16u >= s->pages_known)
+        return;
+    view_to(s, lo / 16u);
+}
+
+/* The steps the top rows can show (the User 2026-11-29): the ACTIVE SECTION, the loop or, with none, the whole clip. The first step of the view (the top left pad) is the section's first
+ * step, aligned down to a block of 8; the 4 rows show JLST_VIEW_STEPS steps from there, cut to the section. A press on a loop pad never moves it; the loop does. Paged: the pages as before. */
+static void lst_section(const struct jlst *s, unsigned *from, unsigned *to)
+{
+    unsigned n, len = pattern_len(s), lo = loop_range(s, len, &n);
+    if (s->paged) {
+        *from = 0;
+        *to = len;
+        return;
+    }
+    *from = lo;
+    *to = lo + n;
+}
+
+static unsigned lst_view(const struct jlst *s)
+{
+    unsigned from, to;
+    if (s->paged)
+        return (unsigned)s->first_page * 16u;
+    lst_section(s, &from, &to);
+    return from & ~(JLST_BLOCK - 1u);
+}
+
+/* the step is on a lit pad of the view: in the window and in the section */
+static int lst_shown(const struct jlst *s, unsigned step)
+{
+    unsigned from, to, v = lst_view(s);
+    lst_section(s, &from, &to);
+    return step >= v && step < v + JLST_VIEW_STEPS && step >= from && step < to;
+}
+
+void jlst_set_loop(struct jlst *s, uint8_t start, uint8_t len, uint32_t now_ms)
 {
     if (s->loop_local && (uint32_t)(now_ms - s->loop_ms) < JLST_LOOP_HOLD_MS)
         return;
     s->loop_local = 0;
-    if (s->pages_known)
-        mask &= (uint16_t)((1u << s->pages_known) - 1u);
-    if (mask != s->loop_mask) {
-        s->loop_mask = mask;
+    unsigned v0 = lst_view(s);
+    if (!len)
+        start = 0;
+    if (start != s->loop_start || len != s->loop_len) {
+        s->loop_start = start;
+        s->loop_len = len;
         s->offset_src = 0;             /* the playhead's phase was learned for the old loop */
     }
-    view_into_loop(s);
+    if (s->paged)
+        view_into_loop(s);
+    if (lst_view(s) != v0)
+        s->edit_on = 0;                /* the steps on the pads are other ones now */
 }
 
-static unsigned pattern_len(const struct jlst *s);
-
-int jlst_loop_valid(unsigned len, unsigned lo, unsigned hi)
+int jlst_loop_valid(unsigned len, unsigned start, unsigned n)
 {
-    unsigned first = lo * 16u, end = (hi + 1u) * 16u, n;
-    if (!len || lo > hi || first >= len)
+    if (!len || !n || start >= len)
         return 0;
-    if (lo == 0 && end >= len)
+    if (start == 0 && n >= len)
         return 1;                      /* the whole pattern: no loop */
-    n = (end < len ? end : len) - first;
+    if (n > len - start)
+        n = len - start;
     return len % n == 0;
 }
 
-/* pages lo..hi become the loop (all of the pattern's: no loop): asks the unit, shows it at once, and the view goes to its first page */
+/* blocks lo..hi become the loop: the steps 8 lo .. 8 hi + 7 (all of the clip: no loop). A range that ends past the clip lengthens it to that block's end first. Asks the unit,
+ * shows it at once; the view (lst_view) follows the loop. 0 acts (and a RED flash) for a range the unit would play wrongly */
 static size_t loop_set(struct jlst *s, const struct jlst_ctx *c, unsigned lo, unsigned hi, struct jlapp_act *out, size_t max)
 {
-    unsigned whole = (1u << loop_pages(s)) - 1u, m = ((1u << (hi + 1u)) - 1u) & ~((1u << lo) - 1u);
+    unsigned len = pattern_len(s), start = lo * JLST_BLOCK, end = (hi + 1u) * JLST_BLOCK, ext = 0, n, whole, v0 = lst_view(s);
     if (max < 1)
         return 0;
-    if (m == whole)
-        m = 0;
-    if (m && c->loop_whole && !jlst_loop_valid(pattern_len(s), lo, hi)) {   /* a range the unit would play wrongly: nothing is asked, the two pads flash RED */
+    if (hi >= clip_blocks(s)) {        /* past the clip: it becomes as long as the range */
+        ext = end;
+        len = end;
+    }
+    if (end > len)
+        end = len;                     /* (a last block cut to the clip) */
+    n = end - start;
+    whole = start == 0 && n >= len;
+    if (!whole && c->loop_whole && !jlst_loop_valid(len, start, n)) {   /* a range the unit would play wrongly: nothing is asked, the two pads flash RED */
         s->refuse_on = 1;
         s->refuse_ms = c->now_ms;
         s->refuse_a = (uint8_t)lo;
         s->refuse_b = (uint8_t)hi;
-        s->tap_pad = JLST_LOOP_NONE;
+        s->tap_pad = JLST_PAD_NONE;
         return 0;
     }
-    jlapp_act(out, JLAPP_ACT_LOOP, c->n->track, (uint8_t)(m ? lo : 0u));
-    out->vel = m ? (uint8_t)hi : JLST_LOOP_NONE;
+    jlapp_act(out, JLAPP_ACT_LOOP, c->n->track, (uint8_t)(whole ? 0u : start));
+    out->vel = whole ? 0u : (uint8_t)n;
+    out->len = (uint8_t)ext;
     out->op = c->loop_per_track != 0;
-    if ((uint16_t)m != s->loop_mask)
+    if (ext) {                         /* shown at once: the pads past the old end exist, the next read agrees */
+        s->ext_len = (uint8_t)ext;
+        s->ext_ms = c->now_ms;
+        if (s->pages_known < (ext + 15u) / 16u)
+            s->pages_known = (uint8_t)((ext + 15u) / 16u);
+    }
+    if ((whole ? 0u : start) != s->loop_start || (whole ? 0u : n) != s->loop_len)
         s->offset_src = 0;
-    s->loop_mask = (uint16_t)m;
+    s->loop_start = (uint8_t)(whole ? 0u : start);
+    s->loop_len = (uint8_t)(whole ? 0u : n);
     s->loop_local = 1;
     s->loop_ms = c->now_ms;
-    s->tap_pad = JLST_LOOP_NONE;
-    view_to(s, m ? lo : 0u);
+    s->tap_pad = JLST_PAD_NONE;
+    if (lst_view(s) != v0)
+        s->edit_on = 0;                /* the view follows the loop (lst_view): other steps are on the pads now */
     return 1;
 }
 
@@ -251,9 +399,9 @@ static size_t loop_pad(struct jlst *s, const struct jlst_ctx *c, unsigned i, uin
         s->loop_down &= (uint16_t)~bit;
         return 0;
     }
-    if (i >= loop_pages(s) || (s->loop_down & bit))
+    if (i >= reach_blocks(s, c) || (s->loop_down & bit))
         return 0;                      /* a pad that does not exist, or one that is already down */
-    if (c->loop_ok && s->loop_down) {  /* a pad held and a second pressed: the pages between them. The partner: the one held first, else the lowest still held */
+    if (c->loop_ok && s->loop_down) {  /* a pad held and a second pressed: the blocks between them. The partner: the one held first, else the lowest still held */
         partner = s->loop_anchor;
         if (!(s->loop_down >> partner & 1u))
             for (partner = 0; !(s->loop_down >> partner & 1u); partner++)
@@ -261,7 +409,7 @@ static size_t loop_pad(struct jlst *s, const struct jlst_ctx *c, unsigned i, uin
         s->loop_down |= bit;
         return loop_set(s, c, partner < i ? partner : i, partner < i ? i : partner, out, max);
     }
-    if (c->loop_ok && s->tap_pad == i && (uint32_t)(c->now_ms - s->tap_ms) < JLST_TAP_MS) {   /* the same pad twice: that page alone */
+    if (c->loop_ok && s->tap_pad == i && (uint32_t)(c->now_ms - s->tap_ms) < JLST_TAP_MS) {   /* the same pad twice: that block alone */
         s->loop_down |= bit;
         s->loop_anchor = (uint8_t)i;
         return loop_set(s, c, i, i, out, max);
@@ -272,125 +420,112 @@ static size_t loop_pad(struct jlst *s, const struct jlst_ctx *c, unsigned i, uin
         s->tap_pad = (uint8_t)i;
         s->tap_ms = c->now_ms;
     }
-    if (!s->loop_mask || (s->loop_mask & bit))
-        view_to(s, i);                 /* a single press: the view only, and only inside the loop */
+    if (s->paged && i < clip_blocks(s) && page_in_loop(s, i / 2u))
+        view_to(s, i / 2u);            /* a single press, paged view only: to the page that holds the block. With a loop unit a single press changes nothing (the loop is the view) */
     return 0;
+}
+
+uint8_t jlst_pad_track(const struct jlst *s, const struct jlst_ctx *c, uint8_t x, uint8_t y)
+{
+    return x < QUAD && y < QUAD && quad_lanes(s, c) ? quad_track(c, x, y) : JLST_PAD_NONE;
 }
 
 size_t jlst_pad(struct jlst *s, const struct jlst_ctx *c, uint8_t x, uint8_t y, uint8_t value, struct jlapp_act *out, size_t max)
 {
     if (x > 7u || y > 7u)
         return 0;
-    if (y >= STEP_ROWS_FROM)
-        return value ? step_press(s, c, (7u - y) * 8u + x, out, max) : 0;
-    if (x < QUAD)
-        return s->kind == JLST_DRUM ? drum_pad(s, c, x, y, value, out, max) : key_pad(s, c, x, y, value, out, max);
+    s->paged = !c->loop_ok;            /* a unit that carries out no loop: page pads (the view is the page the pads name) */
+    if (y >= STEP_ROWS_FROM) {
+        if (!value)
+            return 0;
+        return c->mute_held ? step_mute_press(s, c, (7u - y) * 8u + x, out, max) : step_press(s, c, (7u - y) * 8u + x, out, max);
+    }
+    if (x < QUAD) {
+        int tracks = quad_lanes(s, c);
+        if (!value && tracks && s->key_note[y * QUAD + x] >= 0)
+            tracks = 0;                /* a key that went down before the quadrant became the lanes: its end */
+        else if (!value && !tracks && s->track_held)
+            tracks = 1;                /* ... and a lane pad that went down before it became the keys */
+        return tracks ? drum_pad(s, c, x, y, value, out, max) : key_pad(s, c, x, y, value, out, max);
+    }
     return loop_pad(s, c, (unsigned)((QUAD - 1u - y) * QUAD + (x - LOOP_PAD_X)), value, out, max);
 }
 
 /* ---- the Digitone's answers ---- */
 
-size_t jlst_wanted(const struct jlst *s, uint8_t pages[2])
+size_t jlst_wanted(const struct jlst *s, uint8_t pages[JLST_WANT_MAX])
 {
     size_t n = 0;
+    unsigned from, to, v, last;
     if (!s->pages_known) {
         pages[0] = 0;
         return 1;
     }
-    if (s->first_page < s->pages_known)
-        pages[n++] = s->first_page;
-    if (s->first_page + 1u < s->pages_known)
-        pages[n++] = (uint8_t)(s->first_page + 1u);
+    v = lst_view(s);
+    lst_section(s, &from, &to);
+    last = v + JLST_VIEW_STEPS - 1u;   /* the pages the lit pads need: the window cut to the section */
+    if (to && last > to - 1u)
+        last = to - 1u;
+    for (unsigned p = v / 16u; p <= last / 16u && p < s->pages_known && n < JLST_WANT_MAX; p++)
+        pages[n++] = (uint8_t)p;
+    if (!n) {                          /* (nothing lit): the first page there is, so the length is read */
+        pages[0] = (uint8_t)(v / 16u < s->pages_known ? v / 16u : s->pages_known - 1u);
+        n = 1;
+    }
     return n;
 }
 
 void jlst_on_page(struct jlst *s, uint8_t track, const struct jdl_page *pg, uint32_t now_ms)
 {
+    unsigned v, slot;
     if (pg->track != track || pg->page >= JLST_PAGES || pg->pages == 0 || pg->pages > JLST_PAGES)
         return;
+    if (s->ext_len && (pg->length >= s->ext_len || (uint32_t)(now_ms - s->ext_ms) >= JLST_LOOP_HOLD_MS))
+        s->ext_len = 0;                /* the unit has the longer clip (or the extension did not happen): what it says goes */
     s->pages_known = pg->pages;
-    if (s->first_page >= pg->pages) {  /* a shorter pattern: the last page */
-        s->first_page = (uint8_t)(pg->pages - 1u);
-        s->have[0] = s->have[1] = 0;
+    s->length = pg->length;            /* (0: the pages' worth) */
+    if (s->ext_len && s->pages_known < (s->ext_len + 15u) / 16u)
+        s->pages_known = (uint8_t)((s->ext_len + 15u) / 16u);
+    if (s->paged && s->first_page >= s->pages_known) {  /* a shorter pattern: the last page */
+        s->first_page = (uint8_t)(s->pages_known - 1u);
+        for (unsigned i = 0; i < JLST_SLOTS; i++)
+            s->have[i] = 0;
     }
-    jlst_set_loop(s, pg->loop_mask, now_ms);   /* (an old Digitone sends none: 0) */
-    for (unsigned i = 0; i < 2u; i++) {
-        if (pg->page != s->first_page + i)
-            continue;
-        if (is_of(s, i, track) && s->edit_on && (uint32_t)(now_ms - s->edit_ms) < JLST_EDIT_HOLD_MS)
-            continue;                  /* what a press just changed (on this very track): the next read will agree */
-        s->pg[i] = *pg;
-        s->have[i] = 1;
-        s->pages_ms = now_ms;
-        s->edit_on = 0;                /* a page that was read replaces whatever a press showed */
-    }
+    jlst_set_loop(s, pg->loop_start, pg->loop_len, now_ms);   /* (an old Digitone sends none: 0) */
+    v = lst_view(s);
+    if (pg->page < v / 16u || pg->page > (v + JLST_VIEW_STEPS - 1u) / 16u)
+        return;                        /* a page outside the window */
+    slot = pg->page % JLST_SLOTS;
+    if (is_of(s, pg->page, track) && s->edit_on && (uint32_t)(now_ms - s->edit_ms) < JLST_EDIT_HOLD_MS)
+        return;                        /* what a press just changed (on this very track): the next read will agree */
+    s->pg[slot] = *pg;
+    s->have[slot] = 1;
+    s->pages_ms = now_ms;
+    s->edit_on = 0;                    /* a page that was read replaces whatever a press showed */
 }
 
 int jlst_urgent(const struct jlst *s, uint8_t track)
 {
-    uint8_t pages[2];
+    uint8_t pages[JLST_WANT_MAX];
     size_t n = jlst_wanted(s, pages);
-    for (size_t i = 0; i < n; i++) {
-        unsigned idx = (unsigned)pages[i] - s->first_page;   /* before the first read page 0 is wanted whatever the window says: no slot then */
-        if (idx > 1u || !is_of(s, idx, track))
+    for (size_t i = 0; i < n; i++)
+        if (!is_of(s, pages[i], track))
             return 1;
-    }
     return 0;
 }
 
-/* the pattern's length in steps, from what the Digitone said for the track (0: not known) */
+/* the pattern's length in steps, from what the Digitone said for the track (0: not known); a clip extension just asked for counts until a read agrees */
 static unsigned pattern_len(const struct jlst *s)
 {
-    for (unsigned i = 0; i < 2u; i++)
-        if (s->have[i] && s->pg[i].length)
-            return s->pg[i].length;
-    return s->pages_known * 16u;
+    unsigned len = s->length ? s->length : s->pages_known * 16u;
+    return len && s->ext_len > len ? s->ext_len : len;
 }
 
-/* the steps the sequencer cycles through: the whole pattern, or the pages of the loop (a page past the length cut short). mask: the loop's pages that exist, 0 for none */
-static uint16_t loop_mask_of(const struct jlst *s, unsigned len) { return (uint16_t)(s->loop_mask & ((1u << ((len + 15u) / 16u)) - 1u)); }
-
-static unsigned loop_page_len(unsigned len, unsigned p) { return len - p * 16u < 16u ? len - p * 16u : 16u; }
-
-static unsigned loop_count(uint16_t mask, unsigned len)
+/* where `step` is in the loop (the steps the sequencer cycles through: the whole pattern, or the loop cut to the length), -1 when it is not in it */
+static int loop_index(const struct jlst *s, unsigned len, unsigned step)
 {
-    unsigned n = 0;
-    if (!mask)
-        return len;
-    for (unsigned p = 0; p * 16u < len; p++)
-        if (mask >> p & 1u)
-            n += loop_page_len(len, p);
-    return n;
-}
-
-/* the k-th step of the loop (k < loop_count) */
-static unsigned loop_nth(uint16_t mask, unsigned len, unsigned k)
-{
-    if (!mask)
-        return k;
-    for (unsigned p = 0; p * 16u < len; p++)
-        if (mask >> p & 1u) {
-            unsigned c = loop_page_len(len, p);
-            if (k < c)
-                return p * 16u + k;
-            k -= c;
-        }
-    return 0;
-}
-
-/* where `step` is in the loop, -1 when it is not in it */
-static int loop_index(uint16_t mask, unsigned len, unsigned step)
-{
-    unsigned k = 0;
-    if (!mask)
-        return (int)step;
-    for (unsigned p = 0; p * 16u < len; p++)
-        if (mask >> p & 1u) {
-            if (step / 16u == p)
-                return (int)(k + step % 16u);
-            k += loop_page_len(len, p);
-        }
-    return -1;
+    unsigned n, lo = loop_range(s, len, &n);
+    return step >= lo && step < lo + n ? (int)(step - lo) : -1;
 }
 
 /* the clock the playhead goes by, in sixteenths, and which one it is (0: none): the Digitone's own while its ticks come, else Jank's session beat */
@@ -412,14 +547,14 @@ void jlst_on_push(struct jlst *s, uint8_t track, uint8_t step, uint32_t now_ms)
     unsigned len = pattern_len(s);
     uint32_t base = 0;
     unsigned src = base16(s, now_ms, &base);
-    uint16_t lm = loop_mask_of(s, len);
-    int at = loop_index(lm, len, step);
+    int at = loop_index(s, len, step);
     s->head_on = 1;
     s->head_track = track;
     s->head_step = step;
     s->head_ms = now_ms;
     if (src && len && step < len && at >= 0) {   /* a pushed note's step is exact: the clock's phase is learned from it (its place in the loop) */
-        unsigned n = loop_count(lm, len);
+        unsigned n;
+        loop_range(s, len, &n);
         s->offset = (uint8_t)(((unsigned)at + n - base % n) % n);
         s->offset_src = (uint8_t)src;
     }
@@ -456,7 +591,7 @@ size_t jlst_release(struct jlst *s, struct jlapp_act *out, size_t max)
 {
     size_t n = 0;
     s->loop_down = 0;
-    s->tap_pad = JLST_LOOP_NONE;
+    s->tap_pad = JLST_PAD_NONE;
     for (unsigned i = 0; i < JLST_KEYS && n < max; i++)
         if (s->key_note[i] >= 0) {
             n += jlapp_act(&out[n], JLAPP_ACT_NOTE_OFF, s->key_track[i], (uint8_t)s->key_note[i]);
@@ -472,35 +607,34 @@ static int playhead(const struct jlst *s, uint32_t now_ms)
 {
     uint32_t base = 0;
     unsigned src = base16(s, now_ms, &base), len = pattern_len(s), n;
-    uint16_t lm;
+    unsigned lo;
     if (!src || !len)
         return -1;
-    lm = loop_mask_of(s, len);
-    n = loop_count(lm, len);
-    return (int)loop_nth(lm, len, (base + (s->offset_src == src ? s->offset : 0u)) % n);
+    lo = loop_range(s, len, &n);
+    return (int)(lo + (base + (s->offset_src == src ? s->offset : 0u)) % n);
 }
 
 static uint8_t step_colour(const struct jlst *s, const struct jlst_ctx *c, unsigned k)
 {
-    unsigned p = k / 16u, idx = k % 16u, abs_page = s->first_page + p, abs_step = abs_page * 16u + idx;
+    unsigned abs_step = lst_view(s) + k, abs_page = abs_step / 16u, slot = abs_page % JLST_SLOTS;
     const struct jdl_step *st;
-    if (!s->have[p] || abs_page >= s->pages_known)
+    if (!lst_shown(s, abs_step))
+        return 0;                      /* outside the section (or past the pattern's length) */
+    if (!s->have[slot] || s->pg[slot].page != abs_page || abs_page >= s->pages_known)
         return 0;
-    if (s->pg[p].track != c->n->track && (uint32_t)(c->now_ms - s->pages_ms) >= JLST_STALE_MS)
+    if (s->pg[slot].track != c->n->track && (uint32_t)(c->now_ms - s->pages_ms) >= JLST_STALE_MS)
         return 0;                      /* the last track's steps have waited long enough for the new track's pages (no live control?): dark, not wrong */
-    if (s->pg[p].length && abs_step >= s->pg[p].length)
-        return 0;                      /* past the pattern's length */
-    st = &s->pg[p].step[idx];
+    st = &s->pg[slot].step[abs_step % 16u];
     {
         int ph = playhead(s, c->now_ms);
         if (ph >= 0) {                 /* the playhead: where the clock says the sequencer is, on every step, whether it plays a note or not */
             if (abs_step == (unsigned)ph)
-                return st->trig ? JLST_COLOR_PLAYHEAD_NOTE : JLST_COLOR_PLAYHEAD;
+                return st->trig && !st->muted ? JLST_COLOR_PLAYHEAD_NOTE : JLST_COLOR_PLAYHEAD;   /* (a muted step plays nothing) */
         } else if (s->head_on && s->head_track == c->n->track && s->head_step == abs_step && (uint32_t)(c->now_ms - s->head_ms) < JLST_HEAD_MS) {
             return JLST_COLOR_HEAD;    /* no clock to go by: only the step that just played a note */
         }
     }
-    return st->trig ? JLST_COLOR_ON : JLST_COLOR_OFF;
+    return st->trig ? (st->muted ? JLST_COLOR_MUTED : JLST_COLOR_ON) : JLST_COLOR_OFF;
 }
 
 /* a note of this track (and this pitch, unless note < 0) that the Digitone played in the last JLST_HEAD_MS */
@@ -509,10 +643,12 @@ static int played_lately(const struct jlst_ctx *c, uint8_t track, int note) { re
 static uint8_t quadrant_colour(const struct jlst *s, const struct jlst_ctx *c, uint8_t x, uint8_t y)
 {
     unsigned i = y * QUAD + x;
-    if (s->kind == JLST_DRUM) {
-        uint8_t t = (uint8_t)((QUAD - 1u - y) * QUAD + x);
-        if (JLN_NO_TRACK(t))
+    if (quad_lanes(s, c)) {
+        uint8_t t = quad_track(c, x, y);
+        if (t == JLST_PAD_NONE)
             return 0;
+        if (t < 32u && ((c->mute >> t) & 1u))   /* a muted track / lane: RED_THIRD, the current one RED_HALF */
+            return t == c->n->track ? JLST_COLOR_MUTED_CURRENT : JLST_COLOR_MUTED;
         if ((s->track_held & (1u << t)) || played_lately(c, t, -1))   /* a pad that is down, or a track that plays: RED, as Launchpad 95's playing note */
             return JLST_COLOR_TRACK_PLAYING;
         return t == c->n->track ? JLST_COLOR_TRACK_CURRENT : JLST_COLOR_TRACK_IDLE;
@@ -527,20 +663,33 @@ static uint8_t quadrant_colour(const struct jlst *s, const struct jlst_ctx *c, u
     }
 }
 
-/* a loop pad: the page with the playhead PURPLE, a page in the view GREEN, a page inside the loop GREEN_THIRD (every page when there is no loop), outside it dark */
+/* a loop pad (the User 2026-11-29: "it should only display in white the active section"): WHITE for a block of the active section (the loop's blocks, or every block of the clip when there is
+ * no loop), every other pad DARK: outside the loop, and beyond the clip (those stay pressable: they extend the clip when a range ends there). No green, grey or playhead colour. A refused
+ * range flashes RED. Paged view (a unit that carries out no loop): the old page pads, the pages in the view GREEN, the others of the clip GREEN_THIRD, the page with the playhead PURPLE */
 static uint8_t loop_colour(const struct jlst *s, const struct jlst_ctx *c, unsigned i)
 {
-    int ph;
-    if (i >= loop_pages(s))
+    unsigned n, len, lo, first = i * JLST_BLOCK;
+    if (i >= reach_blocks(s, c))
         return 0;
     if (s->refuse_on && (i == s->refuse_a || i == s->refuse_b) && (uint32_t)(c->now_ms - s->refuse_ms) < JLST_REFUSE_MS)
         return JLST_COLOR_TRACK_PLAYING;   /* a refused range: its two pads flash RED */
-    ph = playhead(s, c->now_ms);
-    if (ph >= 0 && (unsigned)ph / 16u == i)
-        return JLST_COLOR_PAGE_PLAY;
-    if (i == s->first_page || i == s->first_page + 1u)
-        return JLST_COLOR_PAGE_ON;
-    return !s->loop_mask || (s->loop_mask >> i & 1u) ? JLST_COLOR_PAGE_LOOP : 0;
+    if (i >= clip_blocks(s))
+        return 0;
+    if (!s->paged) {
+        len = pattern_len(s);
+        lo = loop_range(s, len, &n);
+        return first < lo + n && first + JLST_BLOCK > lo ? JLST_COLOR_SECTION : 0;
+    }
+    len = pattern_len(s);
+    lo = loop_range(s, len, &n);
+    if (loop_is_set(s, len) && !(first < lo + n && first + JLST_BLOCK > lo))
+        return 0;                      /* outside the loop: it does not play */
+    {
+        int ph = playhead(s, c->now_ms);
+        if (ph >= 0 && (unsigned)ph / JLST_BLOCK == i)
+            return JLST_COLOR_PAGE_PLAY;
+    }
+    return i / 2u == s->first_page || i / 2u == s->first_page + 1u ? JLST_COLOR_PAGE_ON : JLST_COLOR_PAGE_LOOP;
 }
 
 void jlst_frame(const struct jlst *s, const struct jlst_ctx *c, struct jlx_frame *f)

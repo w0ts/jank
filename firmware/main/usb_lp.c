@@ -273,9 +273,15 @@ static void run_act(const struct jlapp_act *act)
     case JLAPP_ACT_RECORD:             /* the Record button: the Digitone's own live record (RECORD, 58) */
         n = jdl_record(&s_jdl, t, act->vel ? 1u : 0u, sx, sizeof sx);
         break;
-    case JLAPP_ACT_LOOP:               /* the step modes' loop selector: the Digitone loops those pages (PAGES, 67, provisional; one set for the whole pattern, whatever the track) */
-        n = jdl_pages(&s_jdl, t, (uint8_t)jlapp_loop_mask(act), sx, sizeof sx);
+    case JLAPP_ACT_LOOP: {             /* the step modes' loop selector (v2, in steps): first the clip's new length when the range reaches past it (LENGTH, 69, provisional; the pattern's, every track:
+                                        * the Digitone has no loop of its own for each track), then the loop (LOOP, 68, provisional; one for the whole pattern, whatever the track) */
+        if (act->len) {
+            n = jdl_length(&s_jdl, t, act->op ? act->track : JDL_LENGTH_ALL, act->len, sx, sizeof sx);
+            dn2_send_sysex(sx, n);
+        }
+        n = jdl_loop(&s_jdl, t, act->note, act->vel, sx, sizeof sx);
         break;
+    }
     case JLAPP_ACT_PATTERN:            /* a Session page pad: the Digitone cues that pattern (PATTERN, 60, provisional; a build without it refuses once and no more go) */
         n = jdl_pattern(&s_jdl, t, act->note, act->vel, sx, sizeof sx);
         g_hostdiag.live_pat_cues += n != 0;
@@ -321,9 +327,10 @@ static void sync_live(void)
     g_hostdiag.live_msg_ok = s_jdl.msg_ok;
     jlapp_set_mixer_writes(&s_app, s_jdl.mix_set_ok);
     jlapp_set_record(&s_app, s_jdl.record_ok, s_jdl.st.rec_valid, s_jdl.st.rec_bits, s_jdl.record_busy);
+    jlapp_set_step_busy(&s_app, s_jdl.step_busy);      /* Record held: the clear's STEP writes the Digitone refused (queue full) go again */
     jlapp_set_patterns(&s_app, s_jdl.patterns_ok, s_jdl.pattern_ok);
     jlapp_set_stage8(&s_app, s_jdl.transport_ok, s_jdl.chain_ok);
-    jlapp_set_loop_unit(&s_app, s_jdl.pages_ok, 0);   /* (the Digitone's loop is one for the whole pattern) */
+    jlapp_set_loop_unit(&s_app, s_jdl.loop_ok, 0, JDL_STEPS_MAX, s_jdl.length_ok);   /* (the Digitone's loop is one for the whole pattern; its patterns reach 128 steps, LENGTH lengthens them) */
     jlapp_set_loop_whole(&s_app, 1);                  /* (its page-set routine plays a range wrongly unless the steps divide the length) */
     jlapp_set_peers(&s_app, s_peers);
     s_dn2_leads = (uint8_t)jlapp_dn2_leads(&s_app);
@@ -384,10 +391,10 @@ static void dn2_sysex(void)
             jlapp_on_page(&s_app, &page);
         }
         {
-            uint8_t loop;
-            if (jdl_take_pages(&s_jdl, &loop)) {   /* PAGES' answer: the loop now in force */
+            uint8_t start, len;
+            if (jdl_take_loop(&s_jdl, &start, &len)) {   /* LOOP's answer: the loop now in force */
                 jlapp_tick(&s_app, now_ms());
-                jlapp_on_loop(&s_app, loop);
+                jlapp_on_loop(&s_app, start, len);
             }
         }
         if (jdl_take_mixer(&s_jdl, &mixer)) {      /* the mixer screen: the faders follow the Digitone's values */
@@ -562,7 +569,7 @@ static void live_pump(void)
     /* a step mode: the pages on the top rows, of the current track. Every STEP_READ_MS; at once (STEP_URGENT_MS) when the track or the page was just switched and its pages are
      * missing, a few times only: a Digitone that never answers STEPS must not be asked 12 times a second */
     if (live && t - s_page_ms >= (jlapp_step_urgent(&s_app) && s_urgent_tries < STEP_URGENT_TRIES ? STEP_URGENT_MS : STEP_READ_MS)) {
-        uint8_t pages[2];
+        uint8_t pages[JLST_WANT_MAX];
         size_t k = jlapp_step_wanted(&s_app, pages);
         if (jlapp_step_urgent(&s_app))
             s_urgent_tries++;
@@ -579,7 +586,7 @@ static void live_pump(void)
         g_hostdiag.live_reads += n != 0;
         dn2_send_sysex(sx, n);
     }
-    if (jlapp_mixer_wanted(&s_app) && t - s_mixer_ms >= JLMX_READ_MS) {   /* the mixer screen is on: the Digitone's values, 106 bytes, every 300 ms */
+    if ((jlapp_mixer_wanted(&s_app) || jlapp_masks_wanted(&s_app)) && t - s_mixer_ms >= JLMX_READ_MS) {   /* the mixer screen is on (or Note / a step mode: Mute and Solo need the masks): the Digitone's values, 106 bytes, every 300 ms */
         n = jdl_mixer_read(&s_jdl, t, sx, sizeof sx);
         s_mixer_ms = t;
         g_hostdiag.live_mixer_reads += n != 0;

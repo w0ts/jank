@@ -454,8 +454,30 @@ static void test_a_held_pad_does_nothing_when_the_screen_changes(void)
     CHECK(!jlmx_release(&s, 0, 5, 160, &w));                       /* (released once) */
 }
 
+/* the Mute and Solo buttons' toggle (jlmx_toggle) and a unit's own masks (jlmx_set_masks): the whole mask, only once the masks are known, under the same hold as a MIXER answer */
+static void test_a_unit_that_says_its_masks_and_a_toggle_by_track(void)
+{
+    struct jlmx s;
+    struct jlmx_write w;
+    jlmx_init(&s);
+    CHECK(!jlmx_toggle(&s, 2, 0, 100, &w) && !jlmx_muted(&s, 2) && !jlmx_soloed(&s, 2));   /* masks unknown: a whole mask would clobber the others */
+    jlmx_set_masks(&s, 0x5u, 0x2u, 100);
+    CHECK(!s.have && s.masks && jlmx_muted(&s, 0) && !jlmx_muted(&s, 1) && jlmx_muted(&s, 2) && jlmx_soloed(&s, 1));   /* (no fader reading came: the faders stay unknown) */
+    CHECK(jlmx_toggle(&s, 1, 0, 100, &w) && w.kind == JLMX_WRITE_MASK && w.which == 0 && w.mask == 0x7u && jlmx_muted(&s, 1));
+    jlmx_set_masks(&s, 0x7u, 0x2u, 101);                           /* the unit's word, as it applied the write: taken at once (no hold: it applies at once; a panel mute then shows too) */
+    CHECK(jlmx_muted(&s, 1));
+    jlmx_set_masks(&s, 0x5u, 0x2u, 102);                           /* (another hand unmuted it: the unit says so) */
+    CHECK(!jlmx_muted(&s, 1));
+    CHECK(jlmx_toggle(&s, 3, 1, 1000, &w) && w.which == 1 && w.mask == 0xAu && jlmx_soloed(&s, 3) && jlmx_soloed(&s, 1));
+    CHECK(jlmx_toggle(&s, 3, 1, 1000, &w) && w.mask == 0x2u && !jlmx_soloed(&s, 3));
+    CHECK(!jlmx_toggle(&s, 16, 0, 1000, &w));                      /* past the 16 tracks of a mask */
+    jlmx_on_mixer(&s, &(struct jdl_mixer){.mute = 0x8u}, 5000);    /* a MIXER answer sets them too */
+    CHECK(s.have && jlmx_muted(&s, 3) && !jlmx_muted(&s, 0));
+}
+
 int main(void)
 {
+    test_a_unit_that_says_its_masks_and_a_toggle_by_track();
     test_it_starts_on_the_overview_and_shows_nothing_until_the_digitone_answers();
     test_the_overview_has_a_row_per_thing();
     test_the_overviews_value_rows_open_their_sub_mode();
