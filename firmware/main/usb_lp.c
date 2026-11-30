@@ -337,6 +337,12 @@ static void sync_live(void)
     g_hostdiag.dn2_dropped = s_jdl.st.dropped;
     g_hostdiag.dn2_pushmsgs = s_jdl.st.msgs;
     g_hostdiag.live_msg_ok = s_jdl.msg_ok;
+    memcpy(g_hostdiag.rate_cls, s_jdl.stat.cls, sizeof g_hostdiag.rate_cls);   /* the request rate (hostdiag_rate) */
+    memcpy(g_hostdiag.rate_st, s_jdl.stat.st, sizeof g_hostdiag.rate_st);
+    g_hostdiag.rate_tmo = s_jdl.stat.timeouts;
+    g_hostdiag.rate_last = s_jdl.stat.last;
+    g_hostdiag.rate_peak = s_jdl.stat.peak;
+    g_hostdiag.rate_10x10 = jdl_stat_mean10x10(&s_jdl.stat);
     jlapp_set_mixer_writes(&s_app, s_jdl.mix_set_ok);
     jlapp_set_record(&s_app, s_jdl.record_ok, s_jdl.st.rec_valid, s_jdl.st.rec_bits, s_jdl.record_busy);
     jlapp_set_step_busy(&s_app, s_jdl.step_busy);      /* Record held: the clear's STEP writes the Digitone refused (queue full) go again */

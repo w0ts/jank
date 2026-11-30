@@ -268,7 +268,30 @@ struct jdl_live8 {
     uint32_t requests;
 };
 
+/* The request-rate record (jdl_stat_*): every request counted where it is made (send() in jank_dn2live.c), by class; every answer by status; a request with no answer
+ * within JDL_STAT_TIMEOUT_MS; and requests per second (the last full second, the peak, the last 10 seconds). Read by the diag (hostdiag_rate). */
+#define JDL_STAT_CLASSES 8u            /* LIVE 44, STEPS 46, MIXER 45, SCALE 50, PATTERNS 51, PATTERN 60, writes (48 55 56 57 58 61 67 68 69), other */
+#define JDL_STAT_PENDING 16u           /* requests waiting for their answer, to tell a timeout */
+#define JDL_STAT_TIMEOUT_MS 2000u
+struct jdl_stat {
+    uint32_t cls[JDL_STAT_CLASSES];    /* requests sent, by class */
+    uint32_t st[5];                    /* answers with status 0, 2, 4, 5, other */
+    uint32_t timeouts;                 /* requests that got no answer within JDL_STAT_TIMEOUT_MS */
+    uint16_t win[10];                  /* requests in each of the last 10 full seconds (a ring), */
+    uint16_t cur, last, peak;          /* in the second now running, in the last full second, the most in one second since the start */
+    uint8_t win_at, started;
+    uint32_t sec_ms;                   /* when the running second began */
+    uint16_t pend_seq[JDL_STAT_PENDING];
+    uint32_t pend_ms[JDL_STAT_PENDING];
+    uint16_t pend_used;                /* bit k: slot k waits for an answer */
+    uint8_t pend_next;
+};
+void jdl_stat_sent(struct jdl_stat *s, uint32_t now_ms, uint16_t seq, uint8_t cmd);   /* a request was made (both send() functions call it) */
+uint32_t jdl_stat_total(const struct jdl_stat *s);                 /* requests sent in all */
+uint16_t jdl_stat_mean10x10(const struct jdl_stat *s);            /* requests a second over the last 10 full seconds, times 10 */
+
 struct jdl {
+    struct jdl_stat stat;              /* the request-rate record */
     struct jdl_status st;              /* the Digitone's last LIVE STATUS */
     uint8_t p8_valid;                  /* protocol >= 8: p8 holds the last status's stage-9 part */
     uint8_t p8_fresh;                  /* ... and it was not taken yet (jdl_take_live8) */

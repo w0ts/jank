@@ -341,8 +341,30 @@ static void test_valid_blob(void)
     CHECK(!jhd_valid(&back, sizeof back));                       /* nor one of another version */
 }
 
+static void test_rate_line(void)
+{
+    struct jhd d;
+    char out[2048], *l;
+    jhd_init(&d);
+    CHECK(jhd_format(&d, out, sizeof out) > 0 && strstr(out, "hostdiag_rate=req:0,live:0,steps:0,mix:0,scale:0,pats:0,pat:0,wr:0,oth:0,st0:0,st2:0,st4:0,st5:0,sto:0,none:0,sec:0,peak:0,avg10x10:0\n"));
+    for (unsigned i = 0; i < 8; i++)
+        d.rate_cls[i] = 10u + i;
+    for (unsigned i = 0; i < 5; i++)
+        d.rate_st[i] = 100u + i;
+    d.rate_tmo = 7;
+    d.rate_last = 31;
+    d.rate_peak = 64;
+    d.rate_10x10 = 255;
+    CHECK(jhd_format(&d, out, sizeof out) > 0);
+    CHECK(strstr(out, "hostdiag_rate=req:108,live:10,steps:11,mix:12,scale:13,pats:14,pat:15,wr:16,oth:17,st0:100,st2:101,st4:102,st5:103,sto:104,none:7,sec:31,peak:64,avg10x10:255\n"));
+    CHECK(strstr(out, "hostdiag_pat=") < strstr(out, "hostdiag_rate=") && strstr(out, "hostdiag_rate=") < strstr(out, "hostdiag_tr="));
+    l = strstr(out, "hostdiag_rate=");
+    CHECK(l && strchr(l, '\n') - l < 170);                           /* compact: the diag has 2040 bytes in all */
+}
+
 int main(void)
 {
+    test_rate_line();
     test_empty_record();
     test_memory_line();
     test_trace_text();

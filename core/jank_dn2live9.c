@@ -18,6 +18,7 @@ static size_t send(struct jdl *d, uint32_t now_ms, uint8_t cmd, const uint8_t *a
 {
     size_t n = jd2_request(++d->seq, cmd, args, nargs, out, cap);
     if (n) {
+        jdl_stat_sent(&d->stat, now_ms, d->seq, cmd);   /* the one count of every request (jank_dn2live.c) */
         d->asked = 1;
         d->sent_ms = now_ms;
     }

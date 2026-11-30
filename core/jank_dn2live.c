@@ -49,10 +49,91 @@ int jdl_is_live(const struct jdl *d) { return d->state == JDL_LIVE; }
 
 int jdl_can_play(const struct jdl *d) { return d->state == JDL_LIVE && d->play_ok; }
 
+/* ---- the request-rate record (struct jdl_stat) ---- */
+static unsigned stat_class(uint8_t cmd)
+{
+    switch (cmd) {
+    case JDL_CMD_LIVE: return 0;
+    case JDL_CMD_STEPS: return 1;
+    case JDL_CMD_MIXER: return 2;
+    case JDL_CMD_SCALE: return 3;
+    case JDL_CMD_PATTERNS: return 4;
+    case JDL_CMD_PATTERN: return 5;
+    case JDL_CMD_STEP: case JDL_CMD_SCALE_SET: case JDL_CMD_MIXER_SET: case JDL_CMD_MUTE_SET: case JDL_CMD_RECORD: case JDL_CMD_TRANSPORT:
+    case JDL_CMD_PAGES: case JDL_CMD_LOOP: case JDL_CMD_LENGTH:
+        return 6;
+    default: return 7;
+    }
+}
+
+/* the clock moves on: close the seconds that are over (an idle second counts 0), and call a request that waited too long a timeout */
+static void stat_roll(struct jdl_stat *s, uint32_t now_ms)
+{
+    if (!s->started) {
+        s->started = 1;
+        s->sec_ms = now_ms;
+    }
+    for (unsigned k = 0; k < 10u && (uint32_t)(now_ms - s->sec_ms) >= 1000u; k++) {
+        s->win[s->win_at] = s->cur;
+        s->win_at = (uint8_t)((s->win_at + 1u) % 10u);
+        s->last = s->cur;
+        if (s->cur > s->peak)
+            s->peak = s->cur;
+        s->cur = 0;
+        s->sec_ms += 1000u;
+    }
+    if ((uint32_t)(now_ms - s->sec_ms) >= 1000u)   /* a gap of more than 10 s: all of it idle */
+        s->sec_ms = now_ms;
+    for (unsigned k = 0; k < JDL_STAT_PENDING; k++)
+        if ((s->pend_used >> k & 1u) && (uint32_t)(now_ms - s->pend_ms[k]) >= JDL_STAT_TIMEOUT_MS) {
+            s->pend_used = (uint16_t)(s->pend_used & ~(1u << k));
+            s->timeouts++;
+        }
+}
+
+void jdl_stat_sent(struct jdl_stat *s, uint32_t now_ms, uint16_t seq, uint8_t cmd)
+{
+    stat_roll(s, now_ms);
+    s->cls[stat_class(cmd)]++;
+    if (s->cur < 65535u)
+        s->cur++;
+    s->pend_seq[s->pend_next] = seq;
+    s->pend_ms[s->pend_next] = now_ms;
+    s->pend_used = (uint16_t)(s->pend_used | (1u << s->pend_next));
+    s->pend_next = (uint8_t)((s->pend_next + 1u) % JDL_STAT_PENDING);
+}
+
+static void stat_answered(struct jdl_stat *s, uint16_t seq, uint8_t status)
+{
+    s->st[status == 0 ? 0 : status == 2 ? 1 : status == 4 ? 2 : status == 5 ? 3 : 4]++;
+    for (unsigned k = 0; k < JDL_STAT_PENDING; k++)
+        if ((s->pend_used >> k & 1u) && s->pend_seq[k] == seq) {
+            s->pend_used = (uint16_t)(s->pend_used & ~(1u << k));
+            break;
+        }
+}
+
+uint32_t jdl_stat_total(const struct jdl_stat *s)
+{
+    uint32_t t = 0;
+    for (unsigned k = 0; k < JDL_STAT_CLASSES; k++)
+        t += s->cls[k];
+    return t;
+}
+
+uint16_t jdl_stat_mean10x10(const struct jdl_stat *s)
+{
+    uint32_t t = 0;
+    for (unsigned k = 0; k < 10u; k++)
+        t += s->win[k];
+    return (uint16_t)(t > 65535u ? 65535u : t);   /* the sum over 10 s = the mean a second times 10 */
+}
+
 static size_t send(struct jdl *d, uint32_t now_ms, uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *out, size_t cap)
 {
     size_t n = jd2_request(++d->seq, cmd, args, nargs, out, cap);
     if (n) {
+        jdl_stat_sent(&d->stat, now_ms, d->seq, cmd);
         d->asked = 1;
         d->sent_ms = now_ms;
     }
@@ -83,6 +164,7 @@ size_t jdl_poll(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
 {
     uint32_t since = now_ms - d->sent_ms;
     static const uint8_t status[1] = {SUB_STATUS};
+    stat_roll(&d->stat, now_ms);
     switch (d->state) {
     case JDL_LIVE:
         if (d->relive && (uint32_t)(now_ms - d->on_ms) >= JDL_KEEPALIVE_MS)
@@ -660,6 +742,7 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         *count = k;
         return JDL_IN_PUSH;
     }
+    stat_answered(&d->stat, r.seq, r.status);   /* every answer, whatever it is about */
     {
         enum jdl_in kind;
         if (jdl9_input(d, &r, &kind))  /* stage 9: the keys, OPEN, a LINK REQUEST; a refusal of the page, OPEN or LINK MODE */

@@ -1232,8 +1232,51 @@ static void test_rate_no_write_or_user_read_waits_for_anything(void)
     CHECK(n > 0);
 }
 
+/* the request-rate record: classes, answers by status, timeouts, requests a second */
+static void test_stat_counts_classes_statuses_and_timeouts(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[JDL_JANK_PAGE_SX_MAX];
+    CHECK(d.stat.cls[0] == 1);                                       /* the LIVE ON that brought it up */
+    CHECK(jdl_steps_read(&d, 10, 0, 0, out, sizeof out) > 0 && d.stat.cls[1] == 1);
+    CHECK(jdl_mixer_read(&d, 10, out, sizeof out) > 0 && d.stat.cls[2] == 1);
+    CHECK(jdl_scale_read(&d, 10, out, sizeof out) > 0 && d.stat.cls[3] == 1);
+    CHECK(jdl_probe_jank(&d, 10, out, sizeof out) > 0 && d.stat.cls[7] == 1);   /* JANK OPEN (stage 9's own send) counts too: other */
+    CHECK(jdl_stat_total(&d.stat) == 5);
+    reply(&d, JDL_CMD_LIVE, 0);                                      /* answers to the last request's seq: status 0 */
+    CHECK(d.stat.st[0] >= 1);
+    d.seq = 77;
+    CHECK(jdl_mixer_read(&d, 20, out, sizeof out) > 0);
+    reply(&d, JDL_CMD_MIXER, 2);
+    CHECK(d.stat.st[1] == 1);
+    d.seq = 78;
+    CHECK(jdl_mixer_read(&d, 30, out, sizeof out) > 0);
+    reply(&d, JDL_CMD_MIXER, 5);
+    CHECK(d.stat.st[3] == 1);
+    CHECK(d.stat.timeouts == 0);
+    (void)jdl_poll(&d, 30 + JDL_STAT_TIMEOUT_MS + 5000u, out, sizeof out);   /* the others never got an answer */
+    CHECK(d.stat.timeouts >= 3);
+}
+
+static void test_stat_per_second_figures(void)
+{
+    struct jdl d;
+    uint8_t out[64];
+    jdl_init(&d);
+    d.state = JDL_LIVE;
+    for (uint32_t t = 0; t < 3000u; t += 100u)                       /* 10 a second for 3 s */
+        CHECK(jdl_mixer_read(&d, t, out, sizeof out) > 0);
+    (void)jdl_poll(&d, 3000u, out, sizeof out);
+    CHECK(d.stat.last == 10 && d.stat.peak == 10);
+    CHECK(jdl_stat_mean10x10(&d.stat) == 30);                        /* 30 requests in the 10 s window: 3 a second = 30 */
+    (void)jdl_poll(&d, 20000u, out, sizeof out);                     /* a long quiet: the last second 0, the mean over the 10 s falls to 0, the peak stays */
+    CHECK(d.stat.last == 0 && d.stat.peak == 10 && jdl_stat_mean10x10(&d.stat) == 0);
+}
+
 int main(void)
 {
+    test_stat_counts_classes_statuses_and_timeouts();
+    test_stat_per_second_figures();
     test_rate_poll_alone_answered_and_not();
     test_rate_a_not_live_answer_to_everything_is_no_loop();
     test_rate_lapse_after_a_long_live_stretch_is_asked_at_once();

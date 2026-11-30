@@ -122,6 +122,16 @@ size_t jhd_format(const struct jhd *d, char *out, size_t cap)
         (unsigned long)d->rt_stop_due, (unsigned long)d->rt_clock, (unsigned long)d->rt_gated_start, (unsigned long)d->rt_gated_stop);
     put(out, cap, &n, "hostdiag_pat=reads:%lu,cues:%lu,ok:%u/%u,playing:%d\n", (unsigned long)d->live_pat_reads, (unsigned long)d->live_pat_cues, d->pat_reads_ok,
         d->pat_cue_ok, d->dn2_pattern < 128u ? (int)d->dn2_pattern : -1);
+    /* the live-control request rate: requests in all and by class, the Digitone's answers by status, no answers, requests a second (last full second, peak, mean of 10 s x10) */
+    {
+        unsigned long all = 0;
+        for (unsigned i = 0; i < 8u; i++)
+            all += d->rate_cls[i];
+        put(out, cap, &n, "hostdiag_rate=req:%lu,live:%lu,steps:%lu,mix:%lu,scale:%lu,pats:%lu,pat:%lu,wr:%lu,oth:%lu,st0:%lu,st2:%lu,st4:%lu,st5:%lu,sto:%lu,none:%lu,sec:%u,peak:%u,avg10x10:%u\n",
+            all, (unsigned long)d->rate_cls[0], (unsigned long)d->rate_cls[1], (unsigned long)d->rate_cls[2], (unsigned long)d->rate_cls[3], (unsigned long)d->rate_cls[4],
+            (unsigned long)d->rate_cls[5], (unsigned long)d->rate_cls[6], (unsigned long)d->rate_cls[7], (unsigned long)d->rate_st[0], (unsigned long)d->rate_st[1],
+            (unsigned long)d->rate_st[2], (unsigned long)d->rate_st[3], (unsigned long)d->rate_st[4], (unsigned long)d->rate_tmo, d->rate_last, d->rate_peak, d->rate_10x10);
+    }
     /* stage 8: TRANSPORT sent / not refused / the Digitone's state (-1 none read), peers (1: Link leads), the Digitone's keys followed, CHAIN sent / not refused */
     put(out, cap, &n, "hostdiag_tr=sent:%lu,ok:%u,dn2:%d,peers:%u,follows:%lu,chains:%lu,chain_ok:%u,tstop:%lu\n", (unsigned long)d->tr_sent, d->tr_ok,
         d->dn2_tr <= 2u ? (int)d->dn2_tr : -1, d->tr_peers, (unsigned long)d->tr_follows, (unsigned long)d->chain_sent, d->chain_ok, (unsigned long)d->tr_stop_follows);

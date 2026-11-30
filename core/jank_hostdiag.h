@@ -12,7 +12,7 @@
 
 #define JHD_DEVS 4u                    /* as many as usb_midi_host.c has slots */
 #define JHD_NAME_MAX 23u               /* as JK_USB_NAME_MAX */
-#define JHD_VERSION 24u             /* the record's layout: a saved record of another version is not read (24: the Digitone audio's steps; 23: the JANK page and LINK MODE (stage 9); 22: the rt_ counters; 2: the memory numbers; 3: lib_devs; 4: hprt; 5: filter;
+#define JHD_VERSION 25u             /* the record's layout: a saved record of another version is not read (25: the live-control request rate; 24: the Digitone audio's steps; 23: the JANK page and LINK MODE (stage 9); 22: the rt_ counters; 2: the memory numbers; 3: lib_devs; 4: hprt; 5: filter;
                                           21: the transport and chain counters (stage 8); 20: the Session page's pattern counters; 19: the fail_dma numbers; 18: the mixer counters; 17: the scale sync; 16: live_msgs_sent, live_msg_ok; 15: the playhead's source (head_); 14: the step counters; 13: live_ignored and the dn2_ status; 12: live_reads, live_msgs; 11: the live_ fields; 10: setup_sent; 9: lp_mode, lp_reentered; 8: lights_sent; 7: programmer_acked; 6: heap_big_b, and the endpoint fields of a device: a field that fits into padding changes the layout but not the size,
                                           so the size check does not catch it: bump this with every change to struct jhd or jhd_dev) */
 
@@ -94,6 +94,8 @@ struct jhd {
     uint32_t live_pat_reads, live_pat_cues;   /* the Session page: PATTERNS reads sent, PATTERN requests sent (cues and reads) */
     uint8_t pat_reads_ok, pat_cue_ok;  /* PATTERNS / PATTERN not refused */
     uint8_t dn2_pattern;               /* the Digitone's playing pattern as last read (0..127; 255 none yet) */
+    uint32_t rate_cls[8], rate_st[5], rate_tmo;   /* live-control requests by class (LIVE STEPS MIXER SCALE PATTERNS PATTERN writes other), answers by status (0 2 4 5 other), requests with no answer */
+    uint16_t rate_last, rate_peak, rate_10x10;    /* requests in the last full second, the most in one second since the start, the mean a second over the last 10 s times 10 */
     uint32_t tr_stop_follows;          /* TRANSPORT STOPs sent after Jank's MIDI Stop (Link leads: the Digitone ends stopped, not paused) */
     uint32_t tr_sent, tr_follows;      /* TRANSPORT requests sent (presses, reads); Jank session starts / stops the Digitone's own keys asked for (Link leads) */
     uint32_t chain_sent;               /* CHAIN requests sent (SET, CLEAR, READ) */
