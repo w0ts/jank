@@ -1645,12 +1645,14 @@ static void test_chord_the_capacity_says_chord_full_and_the_key_still_sounds(voi
 {
     struct rig r;
     struct jlapp_act o[2];
-    const uint8_t ch[4] = {48, 50, 52, 53};
+    const uint8_t ch[8] = {48, 50, 52, 53, 55, 57, 59, 60};       /* the Digitone's 8; JLAPP_CHORD_MAX 4 (the FM-1) takes the first 4 */
     rig_init(&r, JLST_MELODIC);
     feed(&r, 0, 4, 0);
-    chord_rig(&r, 0, 4, ch, 1);
+    chord_rig(&r, 0, JLAPP_CHORD_MAX, ch, 1);
     press(&r, 0, 7, 100, o, 2);
-    CHECK(key_down(&r, 0, 1) == 1 && chord_acts[0].kind == JLAPP_ACT_NOTE_ON && r.s.say == JLST_SAY_CHORD_FULL);   /* a fifth: not written, it sounds */
+    CHECK(JLAPP_CHORD_MAX == 8u && JDL_CHORD_NOTES == 8u);        /* (the Digitone's defaults) */
+    CHECK(key_down(&r, 3, 3) == 1 && chord_acts[0].kind == JLAPP_ACT_NOTE_ON && r.s.say == JLST_SAY_CHORD_FULL);   /* a ninth: not written, it sounds */
+    key_up(&r, 3, 3);
     CHECK(key_down(&r, 1, 0) == 2 && chord_acts[0].op == JDL_STEP_REMOVE && chord_acts[1].kind == JLAPP_ACT_NOTE_ON);   /* a lit key: out, and it sounds (the step's write first) */
 }
 

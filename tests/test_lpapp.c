@@ -2352,8 +2352,29 @@ static void test_record_held_the_clear_writes_and_the_busy_retry(void)
     }
 }
 
+/* a Digitone with the chord ops refused one as a full chord (jdl.chord_full counts it): CHORD FULL, once per refusal; the counter restarting says nothing */
+static void test_a_chord_op_refused_as_full_says_chord_full(void)
+{
+    struct jlapp a = fresh();
+    jlapp_tick(&a, 1000);
+    say_nothing_yet(&a);
+    jlapp_set_chord_refused(&a, 0);
+    CHECK(msg(&a)[0] == 0);
+    jlapp_set_chord_refused(&a, 1);
+    CHECK(!strcmp(msg(&a), "CHORD FULL"));
+    jlapp_set_chord_refused(&a, 1);
+    CHECK(msg(&a)[0] == 0);
+    jlapp_set_chord_refused(&a, 2);
+    CHECK(!strcmp(msg(&a), "CHORD FULL"));
+    jlapp_set_chord_refused(&a, 0);                                /* a new connection: its counter starts again */
+    CHECK(msg(&a)[0] == 0);
+    jlapp_set_chord_refused(&a, 1);
+    CHECK(!strcmp(msg(&a), "CHORD FULL"));
+}
+
 int main(void)
 {
+    test_a_chord_op_refused_as_full_says_chord_full();
     test_record_held_a_tap_only_arms();
     test_record_held_the_ring_and_the_clear();
     test_record_held_let_go_before_the_end_cancels();

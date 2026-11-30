@@ -102,6 +102,9 @@ static size_t step_press(struct jlst *s, const struct jlst_ctx *c, unsigned k, s
 }
 
 #if JLAPP_CHORD_STEP
+#if JLAPP_CHORD_MAX > JDL_CHORD_NOTES
+#error "JLAPP_CHORD_MAX: at most JDL_CHORD_NOTES"
+#endif
 /* ---- the chord gesture: a melodic step pad HELD shows the step's notes on the keys, a key toggles its note ---- */
 
 static struct jdl_step *hold_step_of(struct jlst *s, const struct jlst_ctx *c)
@@ -180,7 +183,7 @@ static void chord_act(struct jlapp_act *out, uint8_t track, uint8_t step, uint8_
 }
 
 /* A key (a note) was pressed while the step is held: its note joins the step's chord, or leaves it when it is lit. Returns the acts made (0 or 1); the key's own sound is the caller's.
- * A unit that cannot add or remove (c->chord_add 0: the Digitone's STEP today) sets or clears the ONE note it shows; a step with a chord there says NO CHORD EDIT and is left alone. */
+ * A unit that cannot add or remove (c->chord_add 0: a Digitone without the lpcmd chord ops) sets or clears the ONE note it shows; a step with a chord there says NO CHORD EDIT and is left alone. */
 static size_t chord_key(struct jlst *s, const struct jlst_ctx *c, uint8_t note, struct jlapp_act *out, size_t max)
 {
     struct jdl_step *st = max < 1 ? 0 : hold_step_of(s, c);

@@ -1349,6 +1349,16 @@ void jlapp_set_loop_unit(struct jlapp *a, int loop_ok, int per_track, unsigned m
 
 void jlapp_set_chord_add(struct jlapp *a, int ok) { a->chord_add = ok != 0; }
 
+void jlapp_set_chord_refused(struct jlapp *a, uint32_t count)
+{
+    if (count < a->chord_full_seen)    /* the counters restarted (jdl_init) */
+        a->chord_full_seen = count;
+    if (count != a->chord_full_seen) {
+        a->chord_full_seen = count;
+        jlapp_say(a, "CHORD FULL");
+    }
+}
+
 void jlapp_set_loop_whole(struct jlapp *a, int whole) { a->loop_whole = whole != 0; }
 
 void jlapp_on_loop(struct jlapp *a, uint8_t start, uint8_t len) { jlst_set_loop(&a->step, start, len, a->now_ms); }

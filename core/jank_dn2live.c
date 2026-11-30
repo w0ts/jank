@@ -964,14 +964,20 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
     if (r.cmd == JDL_CMD_STEPS || r.cmd == JDL_CMD_STEP) {   /* a refused read or write (2), a full queue (5): that request only, live control is fine */
         if (r.status == ST_NOT_UNDERSTOOD) {
             d->step_refused++;
-            if (r.cmd == JDL_CMD_STEP && r.seq == d->chord_seq)
-                d->chord_ok = 0;       /* op 3 refused: a build without the chord add; the pads fall back to one note a step */
+            if (r.cmd == JDL_CMD_STEP && r.seq == d->chord_seq) {
+                if (d->lpcmd == JDL_LPCMD_YES)
+                    d->chord_full++;   /* op 3 / 4 refused by a Digitone that has them: a full chord, that write only */
+                else
+                    d->chord_ok = 0;   /* op 3 / 4 refused: a build without the chord ops; the pads fall back to one note a step */
+            }
             return JDL_IN_REPLY;
         }
         if (r.status == ST_BUSY) {
             d->step_busy++;
             return JDL_IN_REPLY;
         }
+        if (r.status == 0 && r.cmd == JDL_CMD_STEP && r.seq == d->chord_seq)
+            d->lpcmd = JDL_LPCMD_YES;  /* op 3 / 4 answered 0: this Digitone has the lpcmd commands */
         if (r.status == 0 && r.cmd == JDL_CMD_STEPS)
             take_steps(d, &r);
     }

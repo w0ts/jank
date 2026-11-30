@@ -352,7 +352,8 @@ static void sync_live(void)
     jlapp_set_step_busy(&s_app, s_jdl.step_busy);      /* Record held: the clear's STEP writes the Digitone refused (queue full) go again */
     jlapp_set_patterns(&s_app, s_jdl.patterns_ok, s_jdl.pattern_ok);
     jlapp_set_stage8(&s_app, s_jdl.transport_ok, s_jdl.chain_ok);
-    jlapp_set_chord_add(&s_app, s_jdl.chord_ok);   /* (STEP op 3, add a note to the chord: a Digitone build without it refuses once, then a hold takes its first key as one note) */
+    jlapp_set_chord_add(&s_app, s_jdl.chord_ok);   /* (STEP ops 3 / 4, add / remove a note to the chord: a Digitone build without them refuses once, then a hold takes its first key as one note) */
+    jlapp_set_chord_refused(&s_app, s_jdl.chord_full);   /* (a Digitone that has them refused one as a full chord: CHORD FULL) */
     jlapp_set_loop_unit(&s_app, s_jdl.loop_ok, 0, JDL_STEPS_MAX, s_jdl.length_ok);   /* (the Digitone's loop is one for the whole pattern; its patterns reach 128 steps, LENGTH lengthens them) */
     jlapp_set_loop_whole(&s_app, 1);                  /* (its page-set routine plays a range wrongly unless the steps divide the length) */
     jlapp_set_peers(&s_app, s_peers);

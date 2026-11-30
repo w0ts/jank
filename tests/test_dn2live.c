@@ -486,6 +486,28 @@ static void test_adding_a_chord_note_and_a_build_that_cannot(void)
     CHECK(jdl_step_edit(&d, 13, 2, 17, JDL_STEP_NOTE, 67, 255, 255, out, sizeof out) > 0);
 }
 
+/* A Digitone that has the lpcmd chord ops (dn2-wishes claude/lpcmd; a status 0 to op 3 / 4 shows it) answers status 2 to an ADD on a full chord of 8: that write only, NOT "no chord ops" */
+static void test_a_full_chord_is_a_refusal_not_a_missing_build(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[64], body[32];
+    size_t n = jdl_step_edit(&d, 10, 2, 17, JDL_STEP_ADD, 64, 255, 255, out, sizeof out);
+    CHECK(n > 0 && d.lpcmd == JDL_LPCMD_UNKNOWN);
+    reply_to(&d, d.seq, JDL_CMD_STEP, 0, NULL, 0);                                             /* it was written: this Digitone has them */
+    CHECK(d.lpcmd == JDL_LPCMD_YES && d.chord_ok && d.chord_full == 0);
+    n = jdl_step_edit(&d, 11, 2, 17, JDL_STEP_ADD, 67, 255, 255, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) == 9 && body[5] == 3 && body[6] == 67);
+    reply_to(&d, d.seq, JDL_CMD_STEP, 2, NULL, 0);                                             /* the chord was full */
+    CHECK(d.chord_ok && d.chord_full == 1 && d.step_refused == 1 && jdl_is_live(&d));
+    n = jdl_step_edit(&d, 12, 2, 17, JDL_STEP_ADD, 68, 255, 255, out, sizeof out);             /* the next one still goes */
+    CHECK(n > 0);
+    reply_to(&d, d.seq, JDL_CMD_STEP, 2, NULL, 0);
+    CHECK(d.chord_ok && d.chord_full == 2);
+    n = jdl_step_edit(&d, 13, 2, 17, JDL_STEP_NOTE, 60, 255, 255, out, sizeof out);            /* an op 2 refused: not the chord's */
+    reply_to(&d, d.seq, JDL_CMD_STEP, 2, NULL, 0);
+    CHECK(d.chord_ok && d.chord_full == 2 && d.step_refused == 3);
+}
+
 static void test_steps_need_live_control(void)
 {
     struct jdl d;
@@ -1750,6 +1772,7 @@ int main(void)
     test_reading_a_page_of_steps();
     test_a_damaged_steps_answer_is_not_taken();
     test_editing_a_step();
+    test_a_full_chord_is_a_refusal_not_a_missing_build();
     test_adding_a_chord_note_and_a_build_that_cannot();
     test_steps_need_live_control();
     test_a_refused_or_full_step_request_changes_nothing_else();

@@ -70,11 +70,14 @@ struct jdl_note {
  * u8 vel, u8 len`): op 0 clear, 1 set a trig (the track's default entry), 2 set a note (places the trig if none); vel 1..127 or 255 (the track's), len 0..127 or 255.
  * Status 2 (bad arguments, or not understood) and 5 (16 writes already waiting) refuse that one request and change nothing else. */
 #define JDL_PAGE_STEPS 16u
-/* JDL_STEP_ADD (3) and JDL_STEP_REMOVE (4), PROPOSED for the Digitone, not in its STEP yet (a build without them answers status 2 and jdl.chord_ok goes 0): add `note` to the step's chord
- * (the trig placed if there is none; a note already in it is left; a full chord, 8 entries, is refused), and take `note` out of it (removing the last one is stock's trig removal; a note not
- * in it: nothing). The FM-1 has both. */
+/* JDL_STEP_ADD (3) and JDL_STEP_REMOVE (4): add `note` to the step's chord (the trig placed if there is none; a note already in it is left, status 0; a full chord, 8 entries, is refused with
+ * status 2), and take `note` out of it (removing the last one is stock's trig removal; a note not in it, or a step with no trig: nothing, status 0). The Digitone has them only in the dn2-wishes
+ * branch claude/lpcmd (2026-11-30: written to its spec, emulator-tested there, NOT tried on a real Digitone, not merged): a build without them answers status 2 and jdl.chord_ok goes 0 (a status 2 of
+ * a Digitone that has them is a full chord: jdl.lpcmd says which, below). The FM-1 has both. */
 enum jdl_step_op { JDL_STEP_CLEAR = 0, JDL_STEP_TRIG = 1, JDL_STEP_NOTE = 2, JDL_STEP_ADD = 3, JDL_STEP_REMOVE = 4 };
-#define JDL_CHORD_NOTES 4u             /* the notes of a step's chord a page can list (jdl_step.chord): the FM-1's 4 */
+#ifndef JDL_CHORD_NOTES
+#define JDL_CHORD_NOTES 8u             /* the notes of a step's chord a page can list (jdl_step.chord): the Digitone's 8; the FM-1 builds with -DJDL_CHORD_NOTES=4u (its step_t holds 4) */
+#endif
 struct jdl_step {
     uint8_t trig, note, vel, len, notes;
     uint8_t muted;                     /* the step's notes are muted (the unit's own; the Digitone's page does not say: 0) */
@@ -312,6 +315,11 @@ void jdl_stat_sent(struct jdl_stat *s, uint32_t now_ms, uint16_t seq, uint8_t cm
 uint32_t jdl_stat_total(const struct jdl_stat *s);                 /* requests sent in all */
 uint16_t jdl_stat_mean10x10(const struct jdl_stat *s);            /* requests a second over the last 10 full seconds, times 10 */
 
+/* What jank knows of the lpcmd commands: UNKNOWN until one of them is answered. A status 0 to any of them is YES. A status 2 to a one while UNKNOWN is a build without them: that command is
+ * latched off (chord_ok, notes_ok, mute_ok, grid_ok), and a refused PROBE (the first STEP NOTES read, or the GRID read at connect) latches all of them (NO). With YES a status 2 is that one request
+ * refused (a full chord, a mute of a step with no trig): counted, nothing is latched */
+enum jdl_lpcmd { JDL_LPCMD_UNKNOWN = 0, JDL_LPCMD_YES = 1, JDL_LPCMD_NO = 2 };
+
 struct jdl {
     struct jdl_stat stat;              /* the request-rate record */
     struct jdl_status st;              /* the Digitone's last LIVE STATUS */
@@ -348,8 +356,10 @@ struct jdl {
     uint32_t cue_set_refused;          /* CUE SET answered 2 (a bad argument), 4 or 5: that request only */
     uint8_t mix_set_ok;                /* MIXER SET / MUTE SET have not been refused by a build without them: 1 until they are */
     uint32_t mix_set_refused;          /* ... answered 2 or 5 by a build that has them: that write refused */
-    uint8_t chord_ok;                  /* STEP op 3 (add a note to the chord) has not been refused (status 2: a build without it): 1 until it is */
-    uint16_t chord_seq;                /* the sequence number of the last op 3 sent: its refusal is the one that clears chord_ok */
+    uint8_t chord_ok;                  /* STEP ops 3 / 4 (add / remove a note of the chord) have not been refused (status 2: a build without them): 1 until they are */
+    uint16_t chord_seq;                /* the sequence number of the last op 3 / 4 sent: its refusal is the one that clears chord_ok */
+    uint8_t lpcmd;                     /* does this Digitone have the dn2-wishes lpcmd commands (STEP ops 3 / 4, 71 STEP NOTES, 72 STEP MUTE, 73 GRID SPEED)? enum jdl_lpcmd; LIVE STATUS does not say (no protocol number) */
+    uint32_t chord_full;               /* op 3 / 4 answered 2 by a Digitone that has them (lpcmd YES): that write refused, a full chord of 8; the app says CHORD FULL */
     uint8_t loop_ok, length_ok;        /* LOOP (68) / LENGTH (69) have not been refused by a build without them (status 2): 1 until they are */
     uint8_t loop_fresh, loop_start, loop_len;   /* LOOP's last answer (the echo), until taken */
     uint8_t length_fresh, length_track, length_steps;   /* LENGTH's last answer, until taken */
