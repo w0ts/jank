@@ -31,6 +31,7 @@ void jdl_init(struct jdl *d)
     d->pages_ok = 1;
     d->loop_ok = 1;
     d->chord_ok = 1;
+    d->notes_ok = 1;
     d->length_ok = 1;
     d->patterns_ok = 1;
     d->pattern_ok = 1;
@@ -54,7 +55,7 @@ static unsigned stat_class(uint8_t cmd)
 {
     switch (cmd) {
     case JDL_CMD_LIVE: return 0;
-    case JDL_CMD_STEPS: return 1;
+    case JDL_CMD_STEPS: case JDL_CMD_STEP_NOTES: return 1;
     case JDL_CMD_MIXER: return 2;
     case JDL_CMD_SCALE: return 3;
     case JDL_CMD_PATTERNS: return 4;
@@ -228,6 +229,25 @@ size_t jdl_step_edit(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step
     if (n && op >= JDL_STEP_ADD)
         d->chord_seq = d->seq;
     return n;
+}
+
+size_t jdl_step_notes_read(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step, uint8_t *out, size_t cap)
+{
+    uint8_t args[2];
+    if (d->state != JDL_LIVE || !d->notes_ok || track > 15u || step > 127u)
+        return 0;
+    args[0] = track;
+    args[1] = step;
+    return send(d, now_ms, JDL_CMD_STEP_NOTES, args, sizeof args, out, cap);
+}
+
+int jdl_take_step_notes(struct jdl *d, struct jdl_step_notes *out)
+{
+    if (!d->sn_fresh)
+        return 0;
+    *out = d->sn;
+    d->sn_fresh = 0;
+    return 1;
 }
 
 size_t jdl_scale_read(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
@@ -699,6 +719,26 @@ int jdl_take_page(struct jdl *d, struct jdl_page *out)
     return 1;
 }
 
+/* the STEP NOTES data: track, step, n, then n x {note, vel, len} */
+static void take_step_notes(struct jdl *d, const struct jd2_reply *r)
+{
+    struct jdl_step_notes *sn = &d->sn;
+    unsigned n;
+    if (r->n < 3u || r->data[0] > 15u || r->data[1] > 127u || r->data[2] > 8u || r->n < 3u + 3u * r->data[2])
+        return;
+    n = r->data[2];
+    sn->track = r->data[0];
+    sn->step = r->data[1];
+    sn->n = (uint8_t)n;
+    for (unsigned i = 0; i < JDL_CHORD_NOTES; i++) {
+        int have = i < n;
+        sn->note[i] = have ? r->data[3u + 3u * i] : 0u;
+        sn->vel[i] = have ? r->data[4u + 3u * i] : 0u;
+        sn->len[i] = have ? r->data[5u + 3u * i] : 0u;
+    }
+    d->sn_fresh = 1;
+}
+
 /* the STEPS data: 8 bytes, then 16 steps of 6 */
 #define STEPS_HEAD 8u
 #define STEPS_STEP_BYTES 6u
@@ -836,7 +876,8 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
     if (r.cmd != JDL_CMD_LIVE && r.cmd != JDL_CMD_TRACK && r.cmd != JDL_CMD_PLAY && r.cmd != JDL_CMD_STEPS && r.cmd != JDL_CMD_STEP && r.cmd != JDL_CMD_MESSAGE &&
         r.cmd != JDL_CMD_MIXER && r.cmd != JDL_CMD_SCALE && r.cmd != JDL_CMD_SCALE_SET && r.cmd != JDL_CMD_MIXER_SET && r.cmd != JDL_CMD_MUTE_SET && r.cmd != JDL_CMD_CUE_SET && r.cmd != JDL_CMD_RECORD &&
         r.cmd != JDL_CMD_PATTERNS && r.cmd != JDL_CMD_PATTERN && r.cmd != JDL_CMD_TRANSPORT && r.cmd != JDL_CMD_CHAIN && r.cmd != JDL_CMD_JANK_PAGE &&
-        r.cmd != JDL_CMD_JANK_OPEN && r.cmd != JDL_CMD_LINK_MODE && r.cmd != JDL_CMD_PAGES && r.cmd != JDL_CMD_LOOP && r.cmd != JDL_CMD_LENGTH)
+        r.cmd != JDL_CMD_JANK_OPEN && r.cmd != JDL_CMD_LINK_MODE && r.cmd != JDL_CMD_PAGES && r.cmd != JDL_CMD_LOOP && r.cmd != JDL_CMD_LENGTH &&
+        r.cmd != JDL_CMD_STEP_NOTES)
         return JDL_IN_IGNORED;
     if (r.cmd == JDL_CMD_LOOP || r.cmd == JDL_CMD_LENGTH) {   /* 2: a build without it (our arguments are always valid): none is sent from now on; 5: its queue is full, that request only */
         int is_loop = r.cmd == JDL_CMD_LOOP;
@@ -960,6 +1001,21 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
             return JDL_IN_REPLY;
         if (r.status == 0)
             take_mixer(d, &r);
+    }
+    if (r.cmd == JDL_CMD_STEP_NOTES) { /* 2: a build without it (our arguments are always valid) takes the chord ops with it unless the Digitone showed it has the lpcmd commands; that command only, live control is fine */
+        if (r.status == ST_NOT_UNDERSTOOD) {
+            d->step_refused++;
+            d->notes_ok = 0;
+            if (d->lpcmd != JDL_LPCMD_YES) {
+                d->lpcmd = JDL_LPCMD_NO;
+                d->chord_ok = 0;
+            }
+            return JDL_IN_REPLY;
+        }
+        if (r.status == 0) {
+            d->lpcmd = JDL_LPCMD_YES;
+            take_step_notes(d, &r);
+        }
     }
     if (r.cmd == JDL_CMD_STEPS || r.cmd == JDL_CMD_STEP) {   /* a refused read or write (2), a full queue (5): that request only, live control is fine */
         if (r.status == ST_NOT_UNDERSTOOD) {

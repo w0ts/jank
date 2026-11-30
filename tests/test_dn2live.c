@@ -508,6 +508,61 @@ static void test_a_full_chord_is_a_refusal_not_a_missing_build(void)
     CHECK(d.chord_ok && d.chord_full == 2 && d.step_refused == 3);
 }
 
+/* STEP NOTES (71): the request, the answer (every note of the step), and the two ways it can be refused */
+static void test_step_notes_read_and_answer(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[64], body[32], tail[3 + 3 * 8];
+    struct jdl_step_notes sn;
+    size_t n = jdl_step_notes_read(&d, 10, 4, 33, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) == 5 && body[2] == JDL_CMD_STEP_NOTES && body[3] == 4 && body[4] == 33);
+    CHECK(jdl_step_notes_read(&d, 11, 16, 0, out, sizeof out) == 0 && jdl_step_notes_read(&d, 11, 0, 128, out, sizeof out) == 0);   /* what it would refuse */
+    CHECK(!jdl_take_step_notes(&d, &sn));
+    tail[0] = 4; tail[1] = 33; tail[2] = 3;                                                    /* a chord of 3: the main note first; vel / len 255 = the track's */
+    tail[3] = 60; tail[4] = 100; tail[5] = 14;
+    tail[6] = 64; tail[7] = 255; tail[8] = 255;
+    tail[9] = 67; tail[10] = 90; tail[11] = 20;
+    reply_to(&d, d.seq, JDL_CMD_STEP_NOTES, 0, tail, 12);
+    CHECK(d.lpcmd == JDL_LPCMD_YES && jdl_take_step_notes(&d, &sn) && !jdl_take_step_notes(&d, &sn));
+    CHECK(sn.track == 4 && sn.step == 33 && sn.n == 3 && sn.note[0] == 60 && sn.vel[0] == 100 && sn.len[0] == 14 && sn.note[1] == 64 && sn.vel[1] == 255 && sn.len[1] == 255 && sn.note[2] == 67 && sn.len[2] == 20);
+    tail[2] = 0;                                                                               /* a step with no trig */
+    reply_to(&d, d.seq, JDL_CMD_STEP_NOTES, 0, tail, 3);
+    CHECK(jdl_take_step_notes(&d, &sn) && sn.n == 0 && sn.note[0] == 0);
+    tail[2] = 8;                                                                               /* a full chord of 8 */
+    for (unsigned i = 0; i < 8; i++) {
+        tail[3 + 3 * i] = (uint8_t)(50 + i);
+        tail[4 + 3 * i] = 100;
+        tail[5 + 3 * i] = 14;
+    }
+    reply_to(&d, d.seq, JDL_CMD_STEP_NOTES, 0, tail, sizeof tail);
+    CHECK(jdl_take_step_notes(&d, &sn) && sn.n == 8 && sn.note[7] == 57 && JDL_CHORD_NOTES >= 8u);
+    reply_to(&d, d.seq, JDL_CMD_STEP_NOTES, 0, tail, 3 + 3 * 7);                               /* short for its count: dropped */
+    CHECK(!jdl_take_step_notes(&d, &sn));
+    tail[2] = 9;
+    reply_to(&d, d.seq, JDL_CMD_STEP_NOTES, 0, tail, sizeof tail);                             /* 9 notes: not a Digitone chord */
+    CHECK(!jdl_take_step_notes(&d, &sn) && d.notes_ok && jdl_is_live(&d));
+    reply_to(&d, d.seq, JDL_CMD_STEP_NOTES, 7, NULL, 0);                                       /* REMOTE CONTROL off: the state's business, not a missing command */
+    CHECK(d.notes_ok && d.state == JDL_REMOTE_OFF);
+}
+
+/* a Digitone that does not know 71 answers 2: that read is never sent again, and with nothing yet known of lpcmd the chord ops go with it (the pads fall back to one note a step) */
+static void test_step_notes_refused_by_an_older_build(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[64];
+    CHECK(jdl_step_notes_read(&d, 10, 0, 0, out, sizeof out) > 0);
+    reply_to(&d, d.seq, JDL_CMD_STEP_NOTES, 2, NULL, 0);
+    CHECK(!d.notes_ok && !d.chord_ok && d.lpcmd == JDL_LPCMD_NO && jdl_is_live(&d) && jdl_can_play(&d) && d.step_refused == 1);
+    CHECK(jdl_step_notes_read(&d, 11, 0, 0, out, sizeof out) == 0 && jdl_step_edit(&d, 12, 0, 0, JDL_STEP_ADD, 60, 255, 255, out, sizeof out) == 0);
+    CHECK(jdl_step_edit(&d, 13, 0, 0, JDL_STEP_NOTE, 60, 255, 255, out, sizeof out) > 0);      /* the one-note STEP still goes */
+    d = live(0);                                                                               /* a Digitone that showed it has the ops: a refused read is that request's */
+    CHECK(jdl_step_edit(&d, 10, 0, 0, JDL_STEP_ADD, 60, 255, 255, out, sizeof out) > 0);
+    reply_to(&d, d.seq, JDL_CMD_STEP, 0, NULL, 0);
+    CHECK(jdl_step_notes_read(&d, 11, 0, 0, out, sizeof out) > 0);
+    reply_to(&d, d.seq, JDL_CMD_STEP_NOTES, 2, NULL, 0);
+    CHECK(d.chord_ok && d.lpcmd == JDL_LPCMD_YES && !d.notes_ok && jdl_is_live(&d));
+}
+
 static void test_steps_need_live_control(void)
 {
     struct jdl d;
@@ -1772,6 +1827,8 @@ int main(void)
     test_reading_a_page_of_steps();
     test_a_damaged_steps_answer_is_not_taken();
     test_editing_a_step();
+    test_step_notes_read_and_answer();
+    test_step_notes_refused_by_an_older_build();
     test_a_full_chord_is_a_refusal_not_a_missing_build();
     test_adding_a_chord_note_and_a_build_that_cannot();
     test_steps_need_live_control();

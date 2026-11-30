@@ -158,6 +158,8 @@ static int chord_open(struct jlst *s, const struct jlst_ctx *c, unsigned k, size
     s->hold_k = (uint8_t)k;
     s->hold_step = (uint8_t)step;
     s->hold_keys = 0;
+    s->notes_due = 1;                  /* the notes of the step are read once now */
+    s->notes_at = c->now_ms;
     return 1;
 }
 
@@ -168,6 +170,7 @@ static size_t chord_end(struct jlst *s, const struct jlst_ctx *c, struct jlapp_a
     unsigned k = s->hold_k;
     int tap = s->hold_on && !s->hold_keys;
     s->hold_on = 0;
+    s->notes_due = 0;
     if (tap)
         n = step_press(s, c, k, out, max);
     return n;
@@ -239,6 +242,8 @@ static size_t chord_key(struct jlst *s, const struct jlst_ctx *c, uint8_t note, 
         }
     }
     s->hold_keys++;
+    s->notes_due = 1;                  /* read what the Digitone made of it, once, after it had its UI pass */
+    s->notes_at = c->now_ms + JLST_NOTES_AFTER_MS;
     chord_act(out, track, s->hold_step, op, note, first);
     if (op == JDL_STEP_NOTE || op == JDL_STEP_CLEAR)
         out->len = LEN_OWN;            /* (the wire's ops: the track's own length) */
@@ -247,6 +252,53 @@ static size_t chord_key(struct jlst *s, const struct jlst_ctx *c, uint8_t note, 
     return 1;
 }
 #endif
+
+int jlst_take_notes_due(struct jlst *s, uint32_t now_ms, uint8_t *step)
+{
+#if JLAPP_CHORD_STEP
+    if (s->hold_on && s->notes_due && (int32_t)(now_ms - s->notes_at) >= 0) {
+        s->notes_due = 0;
+        *step = s->hold_step;
+        return 1;
+    }
+#else
+    (void)s;
+    (void)now_ms;
+    (void)step;
+#endif
+    return 0;
+}
+
+void jlst_on_step_notes(struct jlst *s, uint8_t track, const struct jdl_step_notes *sn)
+{
+#if JLAPP_CHORD_STEP
+    unsigned abs_page, n;
+    struct jdl_step *st;
+    if (!s->hold_on || s->notes_due || sn->step != s->hold_step || sn->track != track)
+        return;
+    abs_page = sn->step / 16u;
+    if (!is_of(s, abs_page, track) || abs_page >= s->pages_known)
+        return;
+    st = &s->pg[abs_page % JLST_SLOTS].step[sn->step % 16u];
+    n = sn->n < JDL_CHORD_NOTES ? sn->n : JDL_CHORD_NOTES;
+    st->listed = 1;
+    st->trig = sn->n != 0;
+    st->notes = (uint8_t)n;
+    for (unsigned i = 0; i < JDL_CHORD_NOTES; i++)
+        st->chord[i] = i < n ? sn->note[i] : 0u;
+    if (n) {
+        st->note = sn->note[0];
+        if (sn->vel[0] != 255u)
+            st->vel = sn->vel[0];
+        if (sn->len[0] != 255u)
+            st->len = sn->len[0];
+    }
+#else
+    (void)s;
+    (void)track;
+    (void)sn;
+#endif
+}
 
 /* Mute held + a step pad (JLAPP_STEP_MUTE units): the step's notes stay and it does not play, or plays again. A step with nothing in it has nothing to mute; the drum track as a whole (no lane
  * chosen) has no hit to name. Shown at once; the next read confirms it */
@@ -668,7 +720,25 @@ void jlst_on_page(struct jlst *s, uint8_t track, const struct jdl_page *pg, uint
     slot = pg->page % JLST_SLOTS;
     if (is_of(s, pg->page, track) && s->edit_on && (uint32_t)(now_ms - s->edit_ms) < JLST_EDIT_HOLD_MS)
         return;                        /* what a press just changed (on this very track): the next read will agree */
+#if JLAPP_CHORD_STEP
+    {                                  /* the held step's notes came from STEP NOTES (listed); STEPS lists only the main note: keep the list while the count agrees */
+        unsigned h = s->hold_step % 16u;
+        const struct jdl_step *old = &s->pg[slot].step[h];
+        const struct jdl_step *now = &pg->step[h];
+        int keep = s->hold_on && s->hold_step / 16u == pg->page && is_of(s, pg->page, track) && old->listed && !now->listed && now->trig == old->trig && now->notes == old->notes;
+        uint8_t list[JDL_CHORD_NOTES];
+        for (unsigned i = 0; i < JDL_CHORD_NOTES; i++)
+            list[i] = old->chord[i];
+        s->pg[slot] = *pg;
+        if (keep) {
+            s->pg[slot].step[h].listed = 1;
+            for (unsigned i = 0; i < JDL_CHORD_NOTES; i++)
+                s->pg[slot].step[h].chord[i] = list[i];
+        }
+    }
+#else
     s->pg[slot] = *pg;
+#endif
     s->have[slot] = 1;
     s->pages_ms = now_ms;
     s->stale = 0;
@@ -774,6 +844,7 @@ size_t jlst_release(struct jlst *s, struct jlapp_act *out, size_t max)
     s->tap_pad = JLST_PAD_NONE;
 #if JLAPP_CHORD_STEP
     s->hold_on = 0;
+    s->notes_due = 0;
 #endif
     for (unsigned i = 0; i < JLST_KEYS && n < max; i++)
         if (s->key_note[i] >= 0) {

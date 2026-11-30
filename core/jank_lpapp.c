@@ -1349,6 +1349,17 @@ void jlapp_set_loop_unit(struct jlapp *a, int loop_ok, int per_track, unsigned m
 
 void jlapp_set_chord_add(struct jlapp *a, int ok) { a->chord_add = ok != 0; }
 
+void jlapp_set_step_notes(struct jlapp *a, int ok) { a->step_notes = ok != 0; }
+
+int jlapp_step_notes_due(struct jlapp *a, uint8_t *track, uint8_t *step)
+{
+    int due = a->mode == JLAPP_MODE_STEP && jlst_take_notes_due(&a->step, a->now_ms, step);
+    *track = a->n.track;
+    return due && a->live_state == JDL_LIVE && a->chord_add && a->step_notes;
+}
+
+void jlapp_on_step_notes(struct jlapp *a, const struct jdl_step_notes *sn) { jlst_on_step_notes(&a->step, a->n.track, sn); }
+
 void jlapp_set_chord_refused(struct jlapp *a, uint32_t count)
 {
     if (count < a->chord_full_seen)    /* the counters restarted (jdl_init) */

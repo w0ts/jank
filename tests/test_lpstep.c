@@ -1656,6 +1656,86 @@ static void test_chord_the_capacity_says_chord_full_and_the_key_still_sounds(voi
     CHECK(key_down(&r, 1, 0) == 2 && chord_acts[0].op == JDL_STEP_REMOVE && chord_acts[1].kind == JLAPP_ACT_NOTE_ON);   /* a lit key: out, and it sounds (the step's write first) */
 }
 
+/* the Digitone's page lists a step's main note only (listed 0): while a step is held its notes are read ONCE (STEP NOTES), and once more JLST_NOTES_AFTER_MS after each key; the answer lights ALL of them */
+static struct jdl_step_notes notes_of_step(uint8_t step, unsigned n, const uint8_t *notes)
+{
+    struct jdl_step_notes sn;
+    memset(&sn, 0, sizeof sn);
+    sn.track = 0;
+    sn.step = step;
+    sn.n = (uint8_t)n;
+    for (unsigned i = 0; i < n && i < JDL_CHORD_NOTES; i++) {
+        sn.note[i] = notes[i];
+        sn.vel[i] = 255;
+        sn.len[i] = 255;
+    }
+    return sn;
+}
+
+static void test_chord_notes_are_read_once_at_the_hold_and_after_each_key(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    uint8_t step = 99;
+    const uint8_t one[1] = {48}, three[3] = {48, 52, 55};
+    struct jdl_step_notes sn;
+    rig_init(&r, JLST_MELODIC);
+    r.c.can_play = 0;
+    feed(&r, 0, 4, 0);
+    chord_rig(&r, 2, 1, one, 0);                                  /* the Digitone's page: the main note, not listed */
+    CHECK(!jlst_take_notes_due(&r.s, r.c.now_ms + 5000, &step) && step == 99);   /* nothing held: nothing to read, ever */
+    press(&r, 2, 7, 100, o, 2);
+    CHECK(colour(&r, 0, 0) == PINK && colour(&r, 2, 0) != PINK && colour(&r, 0, 1) != PINK);   /* before the answer: the main note only */
+    CHECK(jlst_take_notes_due(&r.s, r.c.now_ms, &step) && step == 2);                         /* one read at the start of the hold ... */
+    CHECK(!jlst_take_notes_due(&r.s, r.c.now_ms + 5000, &step));                              /* ... and no more of them: not periodic */
+    sn = notes_of_step(2, 3, three);
+    jlst_on_step_notes(&r.s, 0, &sn);                                                          /* its answer: every note of the step */
+    CHECK(colour(&r, 0, 0) == PINK && colour(&r, 2, 0) == PINK && colour(&r, 0, 1) == PINK && colour(&r, 1, 0) != PINK);   /* 48 52 55 */
+    CHECK(key_down(&r, 1, 0) == 1 && chord_acts[0].op == JDL_STEP_ADD && chord_acts[0].note == 50 && colour(&r, 1, 0) == PINK);   /* an unlit key: in, shown at once */
+    key_up(&r, 1, 0);
+    CHECK(!jlst_take_notes_due(&r.s, r.c.now_ms + JLST_NOTES_AFTER_MS - 1u, &step));          /* the read after the write waits for the Digitone's UI pass */
+    sn = notes_of_step(2, 3, three);
+    jlst_on_step_notes(&r.s, 0, &sn);                                                          /* an answer older than the key (a newer read is due): dropped */
+    CHECK(colour(&r, 1, 0) == PINK);
+    CHECK(jlst_take_notes_due(&r.s, r.c.now_ms + JLST_NOTES_AFTER_MS, &step) && step == 2);
+    {
+        const uint8_t four[4] = {48, 52, 55, 50};
+        sn = notes_of_step(2, 4, four);
+        jlst_on_step_notes(&r.s, 0, &sn);
+        CHECK(colour(&r, 1, 0) == PINK && colour(&r, 2, 0) == PINK);
+        sn = notes_of_step(5, 1, one);                                                         /* another step's answer: dropped */
+        jlst_on_step_notes(&r.s, 0, &sn);
+        CHECK(colour(&r, 0, 0) == PINK && colour(&r, 1, 0) == PINK);
+        sn = notes_of_step(2, 4, four);
+        sn.track = 3;                                                                          /* another track's: dropped */
+        sn.n = 1;
+        jlst_on_step_notes(&r.s, 0, &sn);
+        CHECK(colour(&r, 1, 0) == PINK);
+    }
+    CHECK(key_down(&r, 2, 0) == 1 && chord_acts[0].op == JDL_STEP_REMOVE && chord_acts[0].note == 52);   /* a note the list shows leaves (the Digitone's first list) */
+    key_up(&r, 2, 0);
+    r.c.now_ms += 10000;                                                                       /* a STEPS page of the same count: the list stays */
+    {
+        struct jdl_page pg = page_of(0, 0, 4, 0);
+        pg.step[2].trig = 1;
+        pg.step[2].notes = 3;
+        pg.step[2].note = 48;
+        jlst_on_page(&r.s, 0, &pg, r.c.now_ms);
+        CHECK(colour(&r, 0, 0) == PINK && colour(&r, 1, 0) == PINK && colour(&r, 0, 1) == PINK && colour(&r, 2, 0) != PINK);
+        pg.step[2].notes = 2;                                                                  /* another count: the Digitone changed it, only the main note is known till the read */
+        jlst_on_page(&r.s, 0, &pg, r.c.now_ms);
+        CHECK(colour(&r, 0, 0) == PINK && colour(&r, 1, 0) != PINK && colour(&r, 0, 1) != PINK);
+    }
+    CHECK(press(&r, 2, 7, 0, o, 2) == 0 && !r.s.hold_on);                                      /* let go: no read is left due */
+    CHECK(!jlst_take_notes_due(&r.s, r.c.now_ms + 10000, &step));
+    press(&r, 2, 7, 100, o, 2);                                                                /* held again: one more read at its start */
+    CHECK(jlst_take_notes_due(&r.s, r.c.now_ms, &step) && step == 2);
+    jlst_release(&r.s, o, 2);                                                                  /* the pads went (a release of everything): no read is left due */
+    press(&r, 2, 7, 100, o, 2);
+    jlst_release(&r.s, o, 2);
+    CHECK(!jlst_take_notes_due(&r.s, r.c.now_ms + 10000, &step));
+}
+
 static void test_chord_a_key_sounds_while_held_and_while_the_transport_runs_it_only_writes(void)
 {
     struct rig r;
@@ -1820,6 +1900,7 @@ int main(void)
     test_chord_removing_the_last_note_clears_the_trig();
     test_chord_notes_outside_the_keyboard_are_not_shown();
     test_chord_the_capacity_says_chord_full_and_the_key_still_sounds();
+    test_chord_notes_are_read_once_at_the_hold_and_after_each_key();
     test_chord_a_key_sounds_while_held_and_while_the_transport_runs_it_only_writes();
     test_chord_another_step_pressed_makes_the_first_a_plain_press();
     test_chord_only_the_melodic_mode_and_not_with_delete_or_on_a_lane();

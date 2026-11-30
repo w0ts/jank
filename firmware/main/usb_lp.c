@@ -353,6 +353,7 @@ static void sync_live(void)
     jlapp_set_patterns(&s_app, s_jdl.patterns_ok, s_jdl.pattern_ok);
     jlapp_set_stage8(&s_app, s_jdl.transport_ok, s_jdl.chain_ok);
     jlapp_set_chord_add(&s_app, s_jdl.chord_ok);   /* (STEP ops 3 / 4, add / remove a note to the chord: a Digitone build without them refuses once, then a hold takes its first key as one note) */
+    jlapp_set_step_notes(&s_app, s_jdl.notes_ok);   /* (STEP NOTES, 71: the chord gesture reads the held step's notes) */
     jlapp_set_chord_refused(&s_app, s_jdl.chord_full);   /* (a Digitone that has them refused one as a full chord: CHORD FULL) */
     jlapp_set_loop_unit(&s_app, s_jdl.loop_ok, 0, JDL_STEPS_MAX, s_jdl.length_ok);   /* (the Digitone's loop is one for the whole pattern; its patterns reach 128 steps, LENGTH lengthens them) */
     jlapp_set_loop_whole(&s_app, 1);                  /* (its page-set routine plays a range wrongly unless the steps divide the length) */
@@ -399,6 +400,7 @@ static void dn2_sysex(void)
     enum jdl_in k = jdl_input(&s_jdl, s_sx.buf, s_sx.n, notes, &count);
     if (k == JDL_IN_REPLY) {
         static struct jdl_page page;
+        static struct jdl_step_notes snotes;
         static struct jdl_mixer mixer;
         struct jdl_scale scale;
         struct jdl_patterns bank;
@@ -413,6 +415,10 @@ static void dn2_sysex(void)
         if (jdl_take_page(&s_jdl, &page)) {        /* a step mode: a page of the current track */
             jlapp_tick(&s_app, now_ms());
             jlapp_on_page(&s_app, &page);
+        }
+        if (jdl_take_step_notes(&s_jdl, &snotes)) {   /* STEP NOTES' answer: every note of the held step */
+            jlapp_tick(&s_app, now_ms());
+            jlapp_on_step_notes(&s_app, &snotes);
         }
         {
             uint8_t start, len;
@@ -632,6 +638,13 @@ static void live_pump(void)
                 dn2_send_sysex(sx, n);
             }
             s_page_ms = t;
+        }
+    }
+    {                                  /* the chord gesture's held step: its notes are read once when the hold starts and once after each key (STEP NOTES, 71; never periodic) */
+        uint8_t nt, ns;
+        if (live && jlapp_step_notes_due(&s_app, &nt, &ns)) {
+            n = jdl_step_notes_read(&s_jdl, t, nt, ns, sx, sizeof sx);
+            dn2_send_sysex(sx, n);
         }
     }
     if (jlapp_following(&s_app) && !jdl_proto11(&s_jdl) && t - s_read_ms >= JLAPP_FOLLOW_MS) {
