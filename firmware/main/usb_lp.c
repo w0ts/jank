@@ -230,6 +230,10 @@ static void stop_follow(uint32_t t, int live, uint8_t *sx, size_t cap)
     }
 }
 
+#define STEP_AFTER_WRITE_MS 60u        /* a STEP / LOOP write is read back this long after it (once) */
+static uint32_t s_kick_at;             /* when that read is due */
+static uint8_t s_kick_on;              /* it is pending */
+
 static void run_act(const struct jlapp_act *act)
 {
     uint8_t sx[REQUEST_MAX];
@@ -523,11 +527,10 @@ static uint32_t s_mixer_ms;            /* the last read of the Digitone's mixer 
 #define STEP_URGENT_TRIES 6u
 static uint32_t s_seen_pages_ms;       /* the step modes' last page seen by the pump */
 static uint8_t s_urgent_tries;         /* urgent page reads since a page last came */
-#define STEP_AFTER_WRITE_MS 60u        /* a STEP / LOOP write is read back this long after it (once) */
 #define STEP_STALE_MS 100u             /* a pushed note on a step the page shows empty re-reads the pages, at most this often */
-static uint32_t s_kick_at, s_stale_ms;
-static uint8_t s_kick_on, s_was_urgent;
-#define STEP_READ_MS 1000u            /* (slow fallback)             /* a step mode reads its two pages this often (each answer is 104 data bytes); a press shows at once, the next read confirms it */
+static uint32_t s_stale_ms;
+static uint8_t s_was_urgent;
+#define STEP_READ_MS 1000u            /* (slow fallback) a step mode reads its two pages this often (each answer is 104 data bytes); a press shows at once, the next read confirms it */
 #define SESSION_REQS_MAX 5u            /* the Session page's requests in one pass: at most the chain, the playing bank, the PATTERN read and one bank again (jlss_due) */
 #define TR_READ_MS 500u                /* the Digitone's transport is read this often while it leads and its status does not carry it (protocol < 7) */
 static uint32_t s_tr_ms;
