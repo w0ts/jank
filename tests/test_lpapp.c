@@ -521,7 +521,7 @@ static void test_octave_and_other_buttons(void)
 {
     struct jlapp a = fresh();
     struct jlapp_act o;
-    struct jlx_ev side = {JLX_SIDE, 0, 0, 2, 127};   /* scene button 3: no job yet (scene 5 is start / stop) */
+    struct jlx_ev side = {JLX_SIDE, 0, 0, JLAPP_SIDE_UNDO, 127};   /* scene button 1: no job on the Digitone (JLAPP_UNDO 0; scene 3 is grid speed, 5 start / stop) */
     CHECK(acts(&a, top(0, 127), &o) == 0 && a.n.octave == 4);     /* up: octave up, nothing for the Digitone */
     CHECK(strcmp(msg(&a), "OCTAVE 4") == 0);
     acts(&a, top(1, 127), &o);
@@ -557,7 +557,7 @@ static void test_buttons_lit(void)
     CHECK(f.led[JLX_TOP0 + 6].color == JLAPP_COLOR_CUSTOM_MELODIC_DIM);   /* Custom does something: lit, dim (melodic step is the one it leads to) */
     CHECK(f.led[JLX_TOP0 + 7].color == JLMX_COLOR_BUTTON_DIM);   /* Capture is the mixer's: lit, dim (MINT_THIRD) */
     for (uint32_t i = 0; i < 8; i++)
-        CHECK(f.led[JLX_SIDE0 + i].color == (i == 4 ? JLAPP_GREEN_THIRD : i == JLAPP_SIDE_DELETE ? JLAPP_PINK_THIRD : i == 7 ? JLAPP_RED_THIRD : i == JLAPP_SIDE_MUTE ? JLAPP_COLOR_MUTE_DIM : i == JLAPP_SIDE_SOLO ? JLAPP_COLOR_SOLO_DIM : 0));   /* start / stop (dim green while stopped, owner 2026-11-25), Delete (dim pink) and Record (dim red) are lit */
+        CHECK(f.led[JLX_SIDE0 + i].color == (i == 4 ? JLAPP_GREEN_THIRD : i == JLAPP_SIDE_DELETE ? JLAPP_PINK_THIRD : i == 7 ? JLAPP_RED_THIRD : i == JLAPP_SIDE_GRID ? JLAPP_COLOR_GRID_DIM : i == JLAPP_SIDE_MUTE ? JLAPP_COLOR_MUTE_DIM : i == JLAPP_SIDE_SOLO ? JLAPP_COLOR_SOLO_DIM : 0));   /* grid speed (dim purple), start / stop (dim green while stopped, owner 2026-11-25), Delete (dim pink) and Record (dim red) are lit */
     CHECK(f.led[JLX_LOGO].color == 0);
     for (uint32_t i = 0; i < JLX_LEDS; i++)
         CHECK(f.led[i].mode == JLX_STATIC);
@@ -2084,14 +2084,17 @@ static void test_mute_solo_grid_on_the_digitone(void)
     struct jlapp a = fresh();
     struct jlapp_act o;
     struct jdl_mixer mx = mixer_with(0x4u, 0);
-    CHECK(JLAPP_GRID == 0 && JLAPP_STEP_MUTE == 1 && JLAPP_MUTE == 1 && JLAPP_SOLO == 1);
+    CHECK(JLAPP_GRID == 1 && JLAPP_UNDO == 0 && JLAPP_STEP_MUTE == 1 && JLAPP_MUTE == 1 && JLAPP_SOLO == 1);
     CHECK(JLAPP_SIDE_GRID == 2 && JLAPP_SIDE_MUTE == 5 && JLAPP_SIDE_SOLO == 6);
     CHECK(JLAPP_COLOR_MUTE == 13 && JLAPP_COLOR_MUTE_DIM == 15 && JLAPP_COLOR_SOLO == 45 && JLAPP_COLOR_SOLO_DIM == 47 && JLAPP_COLOR_GRID == 48 && JLAPP_COLOR_GRID_DIM == 51);
     CHECK(JLAPP_COLOR_MUTED_PAD == 7 && JLAPP_COLOR_MUTED_CURRENT == 6);
     jlapp_tick(&a, 1000);
     say_nothing_yet(&a);
-    CHECK(side_colour(&a, JLAPP_SIDE_GRID) == 0);                  /* grid speed: dark on the Digitone, and nothing */
+    jlapp_set_grid_ok(&a, 0);                                      /* grid speed on a Digitone without GRID SPEED (73; it refused it): dark, and nothing */
+    CHECK(side_colour(&a, JLAPP_SIDE_GRID) == 0);
     CHECK(acts(&a, side(JLAPP_SIDE_GRID, 127), &o) == 0 && msg(&a)[0] == 0);
+    jlapp_set_grid_ok(&a, 1);
+    CHECK(side_colour(&a, JLAPP_SIDE_GRID) == JLAPP_COLOR_GRID_DIM);
     CHECK(jlapp_masks_wanted(&a));                                 /* the firmware reads MIXER in Note mode now */
     CHECK(side_colour(&a, JLAPP_SIDE_MUTE) == JLAPP_COLOR_MUTE_DIM && side_colour(&a, JLAPP_SIDE_SOLO) == JLAPP_COLOR_SOLO_DIM);
     /* the masks not known yet: a whole mask would clobber the others, so nothing is written */
@@ -2363,6 +2366,52 @@ static void test_record_held_the_clear_writes_and_the_busy_retry(void)
     }
 }
 
+/* GRID SPEED (73): the division comes from the Digitone's answers to READS; in per-pattern mode a press changes every track and says ALL; one read per track switch in per-track mode only */
+static void test_grid_speed_on_the_digitone_all_tracks_or_one(void)
+{
+    struct jlapp a = fresh();
+    struct jlapp_act o;
+    uint8_t track = 99;
+    jlapp_tick(&a, 1000);
+    say_nothing_yet(&a);
+    CHECK(!jlapp_grid_due(&a, &track));                                          /* nothing known yet: the first read is the connection's probe */
+    CHECK(acts(&a, side(JLAPP_SIDE_GRID, 127), &o) == 1 && o.kind == JLAPP_ACT_GRID && o.track == 0 && o.note == JLAPP_GRID_16 && !strcmp(msg(&a), "GRID 1/16"));   /* unknown speed: 1/16, no ALL */
+    acts(&a, side(JLAPP_SIDE_GRID, 0), &o);
+    jlapp_on_grid(&a, 0, 1, 0);                                                  /* the Digitone: 1/8, one speed for the pattern */
+    CHECK(a.grid == JLAPP_GRID_8 && a.grid_all && a.grid_have);
+    CHECK(acts(&a, side(JLAPP_SIDE_GRID, 127), &o) == 1 && o.note == JLAPP_GRID_16 && !strcmp(msg(&a), "GRID 1/16 ALL"));   /* a press changes every track: it says so */
+    acts(&a, side(JLAPP_SIDE_GRID, 0), &o);
+    a.n.track = 3;
+    CHECK(!jlapp_grid_due(&a, &track) && track == 99);                           /* per-pattern mode: another track has the same speed, no read */
+    jlapp_on_grid(&a, 3, 3, 1);                                                  /* per-track speeds: track 4 is at 1/32 (the answer for the current track) */
+    CHECK(a.grid == JLAPP_GRID_32 && !a.grid_all && a.grid_track == 3);
+    CHECK(acts(&a, side(JLAPP_SIDE_GRID, 127), &o) == 1 && o.track == 3 && o.note == JLAPP_GRID_4 && !strcmp(msg(&a), "GRID 1/4"));
+    acts(&a, side(JLAPP_SIDE_GRID, 0), &o);
+    jlapp_on_grid(&a, 0, 0, 1);                                                  /* an answer for a track the pads left: dropped */
+    CHECK(a.grid == JLAPP_GRID_4 && a.grid_track == 3);
+    CHECK(!jlapp_grid_due(&a, &track));
+    a.n.track = 6;                                                               /* a track switch in per-track mode: one read for it, then no more */
+    CHECK(jlapp_grid_due(&a, &track) && track == 6 && !jlapp_grid_due(&a, &track));
+    jlapp_on_grid(&a, 6, JLAPP_GRID_OTHER, 1);                                   /* 255: another speed: the next press goes to 1/16 */
+    CHECK(a.grid == JLAPP_GRID_OTHER && !jlapp_grid_due(&a, &track));
+    CHECK(acts(&a, side(JLAPP_SIDE_GRID, 127), &o) == 1 && o.track == 6 && o.note == JLAPP_GRID_16 && !strcmp(msg(&a), "GRID 1/16"));
+    acts(&a, side(JLAPP_SIDE_GRID, 0), &o);
+    jlapp_set_live(&a, JDL_NO_LIVE, 0, 0);                                       /* live control gone: nothing is read, a press says why not; back: asked afresh (the probe) */
+    a.n.track = 8;
+    CHECK(!jlapp_grid_due(&a, &track) && !a.grid_have);
+    jlapp_set_live(&a, JDL_LIVE, 1, 1);
+    CHECK(!jlapp_grid_due(&a, &track));
+    {
+        unsigned reads = 0;                                                      /* the rate: 60 s of a quiet pass every ms are no read */
+        jlapp_on_grid(&a, 8, 2, 1);
+        for (uint32_t t = 2000; t < 62000; t++) {
+            jlapp_tick(&a, t);
+            reads += jlapp_grid_due(&a, &track) != 0;
+        }
+        CHECK(reads == 0);
+    }
+}
+
 /* a Digitone with the chord ops refused one as a full chord (jdl.chord_full counts it): CHORD FULL, once per refusal; the counter restarting says nothing */
 static void test_a_chord_op_refused_as_full_says_chord_full(void)
 {
@@ -2386,6 +2435,7 @@ static void test_a_chord_op_refused_as_full_says_chord_full(void)
 int main(void)
 {
     test_a_chord_op_refused_as_full_says_chord_full();
+    test_grid_speed_on_the_digitone_all_tracks_or_one();
     test_record_held_a_tap_only_arms();
     test_record_held_the_ring_and_the_clear();
     test_record_held_let_go_before_the_end_cancels();

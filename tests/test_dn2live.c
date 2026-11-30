@@ -614,6 +614,64 @@ static void test_step_mute_request_and_its_refusals(void)
     CHECK(d.mute_ok && !jdl_is_live(&d));
 }
 
+/* GRID SPEED (73): reads and sets, the answers (only a READ's is taken), the probe, and a build without it */
+static void test_grid_speed_read_set_and_the_probe(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[64], body[32];
+    struct jdl_grid g;
+    const uint8_t at_1_8_pattern[4] = {3, 1, 4, 0}, at_1_32_track[4] = {3, 3, 0, 1}, other[4] = {3, 255, 3, 1};
+    size_t n = jdl_probe_grid(&d, 10, 3, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) == 4 && body[2] == JDL_CMD_GRID && body[3] == 3 && d.grid_probed);
+    CHECK(jdl_probe_grid(&d, 11, 3, out, sizeof out) == 0);                           /* once per connection */
+    CHECK(jdl_grid_read(&d, 12, 16, out, sizeof out) == 0 && jdl_grid_set(&d, 12, 16, 0, out, sizeof out) == 0 && jdl_grid_set(&d, 12, 0, 4, out, sizeof out) == 0);
+    reply_to(&d, d.seq, JDL_CMD_GRID, 0, at_1_8_pattern, sizeof at_1_8_pattern);        /* the answer to the probe (a read): taken */
+    CHECK(d.lpcmd == JDL_LPCMD_YES && jdl_take_grid(&d, &g) && g.track == 3 && g.grid == 1 && g.speed == 4 && g.mode == 0 && !jdl_take_grid(&d, &g));
+    n = jdl_grid_set(&d, 13, 3, 2, out, sizeof out);                                   /* a set: track, grid */
+    CHECK(n > 0 && request_body(out, n, body) == 5 && body[2] == JDL_CMD_GRID && body[3] == 3 && body[4] == 2);
+    reply_to(&d, d.seq, JDL_CMD_GRID, 0, at_1_8_pattern, sizeof at_1_8_pattern);        /* its answer still shows the OLD value: not taken */
+    CHECK(!jdl_take_grid(&d, &g));
+    n = jdl_grid_read(&d, 14, 3, out, sizeof out);                                     /* so the host reads again */
+    CHECK(n > 0 && request_body(out, n, body) == 4 && body[3] == 3);
+    reply_to(&d, d.seq, JDL_CMD_GRID, 0, at_1_32_track, sizeof at_1_32_track);
+    CHECK(jdl_take_grid(&d, &g) && g.grid == 3 && g.speed == 0 && g.mode == 1);
+    n = jdl_grid_read(&d, 15, 3, out, sizeof out);
+    reply_to(&d, d.seq, JDL_CMD_GRID, 0, other, sizeof other);                          /* another speed: 255 */
+    CHECK(jdl_take_grid(&d, &g) && g.grid == 255 && g.speed == 3 && n > 0);
+    n = jdl_grid_read(&d, 16, 3, out, sizeof out);
+    reply_to(&d, (uint16_t)(d.seq + 1u), JDL_CMD_GRID, 0, other, sizeof other);         /* not the read's number: not taken */
+    reply_to(&d, d.seq, JDL_CMD_GRID, 0, other, 3);                                    /* short: dropped */
+    {
+        const uint8_t bad[4] = {3, 1, 4, 2};
+        reply_to(&d, d.seq, JDL_CMD_GRID, 0, bad, sizeof bad);                         /* a mode that is neither: dropped */
+    }
+    CHECK(!jdl_take_grid(&d, &g) && jdl_is_live(&d));
+    n = jdl_grid_set(&d, 17, 3, 0, out, sizeof out);
+    reply_to(&d, d.seq, JDL_CMD_GRID, 5, NULL, 0);                                     /* queue full: that set only */
+    CHECK(n > 0 && d.grid_busy == 1 && d.grid_ok && jdl_is_live(&d));
+    n = jdl_grid_set(&d, 18, 3, 0, out, sizeof out);
+    reply_to(&d, d.seq, JDL_CMD_GRID, 2, NULL, 0);                                     /* a Digitone that has the commands: a refusal is that request's */
+    CHECK(n > 0 && d.grid_ok && d.grid_refused == 1 && d.lpcmd == JDL_LPCMD_YES && jdl_is_live(&d));
+    reply_to(&d, d.seq, JDL_CMD_GRID, 7, NULL, 0);                                     /* REMOTE CONTROL off: the state's business */
+    CHECK(d.grid_ok && d.state == JDL_REMOTE_OFF);
+}
+
+static void test_grid_speed_refused_by_an_older_build_takes_the_lpcmd_commands_with_it(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[64];
+    CHECK(jdl_probe_grid(&d, 10, 0, out, sizeof out) > 0);
+    reply_to(&d, d.seq, JDL_CMD_GRID, 2, NULL, 0);                                     /* the probe is refused: no lpcmd on this Digitone */
+    CHECK(d.lpcmd == JDL_LPCMD_NO && !d.grid_ok && !d.chord_ok && !d.notes_ok && !d.mute_ok && jdl_is_live(&d) && jdl_can_play(&d));
+    CHECK(jdl_grid_read(&d, 11, 0, out, sizeof out) == 0 && jdl_grid_set(&d, 11, 0, 1, out, sizeof out) == 0 && jdl_step_notes_read(&d, 11, 0, 0, out, sizeof out) == 0);
+    CHECK(jdl_step_mute(&d, 11, 0, 0, 1, out, sizeof out) == 0 && jdl_step_edit(&d, 11, 0, 0, JDL_STEP_ADD, 60, 255, 255, out, sizeof out) == 0);
+    CHECK(jdl_step_edit(&d, 11, 0, 0, JDL_STEP_NOTE, 60, 255, 255, out, sizeof out) > 0 && jdl_steps_read(&d, 11, 0, 0, out, sizeof out) > 0);   /* the old commands go as ever */
+    d = live(0);                                                                       /* a set refused before any probe answer: the same */
+    CHECK(jdl_grid_set(&d, 10, 0, 1, out, sizeof out) > 0);
+    reply_to(&d, d.seq, JDL_CMD_GRID, 2, NULL, 0);
+    CHECK(d.lpcmd == JDL_LPCMD_NO && !d.grid_ok && !d.chord_ok && !d.mute_ok && !d.notes_ok);
+}
+
 static void test_steps_need_live_control(void)
 {
     struct jdl d;
@@ -1490,6 +1548,7 @@ struct sim {
     uint32_t page_ms, mixer_ms, scale_ms, read_ms;
     uint32_t follow_reads, steps_pages;
     uint8_t proto, edit, mix, fad, answer, chg_mix;
+    uint8_t lpcmd_pump;                                                 /* the pump also does what usb_lp.c does for the lpcmd commands: the one GRID probe of a connection */
     size_t len;
 };
 
@@ -1524,6 +1583,8 @@ static void sim_pass(struct sim *s, uint32_t t)
     }
     if (!jdl_is_live(&s->d))
         return;
+    if (s->lpcmd_pump)
+        jdl_probe_grid(&s->d, t, 0, sx, sizeof sx);                     /* (the Launchpad is up; once per connection) */
     chg = jdl_take_changes(&s->d);
     due = (chg & JDL_CHG_STEPS) != 0;
     s->chg_mix |= (uint8_t)((chg & JDL_CHG_MIX) != 0);
@@ -1573,6 +1634,27 @@ static void test_protocol_11_quiet_digitone_drops_to_the_fallback_rates(void)
     printf("  quiet protocol 11, 60 s: %u requests (%u LIVE, %u STEPS, %u MIXER, %u SCALE, %u FOLLOW)\n", (unsigned)total, (unsigned)(s.d.stat.cls[0] - c0[0]),
            (unsigned)(s.d.stat.cls[1] - c0[1]), (unsigned)(s.d.stat.cls[2] - c0[2]), (unsigned)(s.d.stat.cls[3] - c0[3]), (unsigned)s.follow_reads);
     CHECK(total <= 6 * 60);                                             /* at most about 6 a second in all */
+}
+
+/* the lpcmd commands add ONE request a connection (the GRID probe) and none in the quiet state: the same 60 s as above, with and without them, count the same */
+static void test_the_lpcmd_commands_add_no_request_to_the_quiet_state(void)
+{
+    struct sim a, b;
+    uint32_t tot_a0, tot_b0, grid_reads;
+    sim_init(&a, 11, 124, 1);
+    sim_init(&b, 11, 124, 1);
+    b.lpcmd_pump = 1;
+    sim_run(&a, 0, 2000);
+    sim_run(&b, 0, 2000);
+    tot_a0 = jdl_stat_total(&a.d.stat);
+    tot_b0 = jdl_stat_total(&b.d.stat);
+    CHECK(tot_b0 == tot_a0 + 1 && b.d.grid_probed && !a.d.grid_probed);            /* the probe: one request in the connect window */
+    sim_run(&a, 2000, 62000);
+    sim_run(&b, 2000, 62000);
+    grid_reads = jdl_stat_total(&b.d.stat) - tot_b0;
+    CHECK(jdl_stat_total(&a.d.stat) - tot_a0 == grid_reads);                         /* 60 s, nothing changes: the same total */
+    printf("  quiet protocol 11, 60 s: %u requests without / %u with the lpcmd pump (the one GRID probe came before: %u -> %u at 2 s)\n", (unsigned)(jdl_stat_total(&a.d.stat) - tot_a0),
+           (unsigned)grid_reads, (unsigned)tot_a0, (unsigned)tot_b0);
 }
 
 static void test_protocol_11_an_edit_reads_once_at_the_status_answer(void)
@@ -1882,6 +1964,8 @@ int main(void)
     test_step_notes_refused_by_an_older_build();
     test_steps_give_the_muted_bit();
     test_step_mute_request_and_its_refusals();
+    test_grid_speed_read_set_and_the_probe();
+    test_grid_speed_refused_by_an_older_build_takes_the_lpcmd_commands_with_it();
     test_a_full_chord_is_a_refusal_not_a_missing_build();
     test_adding_a_chord_note_and_a_build_that_cannot();
     test_steps_need_live_control();
@@ -1910,6 +1994,7 @@ int main(void)
     test_protocol_11_needs_124_bytes_and_protocol_11();
     test_protocol_11_gives_the_active_track_and_a_select_is_not_overridden_by_an_older_status();
     test_protocol_11_quiet_digitone_drops_to_the_fallback_rates();
+    test_the_lpcmd_commands_add_no_request_to_the_quiet_state();
     test_protocol_11_an_edit_reads_once_at_the_status_answer();
     test_protocol_11_a_mute_change_reads_the_mixer_not_the_steps();
     test_protocol_12_reads_the_mixer_counter_and_11_is_unchanged();

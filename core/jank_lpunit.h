@@ -33,7 +33,7 @@
 #define JLAPP_SOLO 1                   /* scene 7 is Solo: a tap toggles the current track's solo (JLAPP_ACT_MUTE, which 1); 0: the same */
 #endif
 #ifndef JLAPP_GRID
-#define JLAPP_GRID 0                   /* scene 3 is GRID SPEED (JLAPP_ACT_GRID: the current track's step division 1/4 1/8 1/16 1/32 in turn; the unit says the current one: jlapp_set_grid); the Digitone has no such command: 0, dark */
+#define JLAPP_GRID 1                   /* scene 3 is GRID SPEED (JLAPP_ACT_GRID: the current track's step division 1/4 1/8 1/16 1/32 in turn; the unit says the current one: jlapp_set_grid); the Digitone has it through GRID SPEED (73, dn2-wishes lpcmd, not tried on hardware): a Digitone without it leaves the button dark (jlapp_set_grid_ok); 0: dark, compiled away */
 #endif
 #ifndef JLAPP_STEP_MUTE
 #define JLAPP_STEP_MUTE 1              /* Mute held + a step pad of the melodic step mode (and a drum lane's) toggles that step's mute (JLAPP_ACT_STEP_MUTE; jdl_step.muted lights it); the Digitone has it through STEP MUTE (72, dn2-wishes lpcmd, not tried on hardware): a Digitone without it says NO STEP MUTE (jlapp_set_step_mute); 0: dark, compiled away */

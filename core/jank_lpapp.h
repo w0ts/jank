@@ -205,6 +205,8 @@ struct jlapp {
     uint8_t why_on;                    /* "why the pads do not play" was said at why_ms */
     uint8_t masks_own;                 /* the unit says the masks itself (jlapp_set_masks) */
     uint8_t mute_on;                   /* the Mute button is held: a pad press mutes (JLAPP_MUTE) */
+    uint8_t grid_ok;                   /* the unit changes the division (jlapp_set_grid_ok): 1 until it says it cannot (a Digitone build without GRID SPEED): the button is dark and does nothing */
+    uint8_t grid_have, grid_all, grid_track, grid_req;   /* the Digitone's GRID answer came (jlapp_on_grid) for grid_track; grid_all: one speed for the whole pattern (mode byte 0: the message says ALL); the track a read was last asked for (grid_req) */
     uint8_t grid, grid_on;             /* the current track's step division (enum jlapp_grid, JLAPP_GRID_OTHER: none of them; the unit says it every pass: jlapp_set_grid); grid_on: the button flashes since grid_ms */
     uint32_t grid_ms;
     uint8_t can_undo, can_redo;        /* the unit has a level to step back / forward (jlapp_set_undo); a press with none says EMPTY */
@@ -362,6 +364,13 @@ void jlapp_on_page(struct jlapp *a, const struct jdl_page *pg);
  * track's step division (JLAPP_GRID units: every pass, before each press: an enum jlapp_grid, JLAPP_GRID_OTHER for a division that is none of the four) */
 void jlapp_set_masks(struct jlapp *a, uint32_t mute, uint32_t solo);
 void jlapp_set_grid(struct jlapp *a, unsigned grid);
+/* The Digitone's GRID SPEED (73, dn2-wishes lpcmd; written to its spec, untested on hardware). jlapp_set_grid_ok(ok) every pass (jdl.grid_ok): 0 leaves scene 3 dark and doing nothing. jlapp_on_grid: the answer
+ * to a READ (track, grid = enum jlapp_grid or 255, mode 1 per-track / 0 one speed for the pattern): taken when it is the current track's; in per-pattern mode (stock's default) a press changes every track and the
+ * message says so (GRID 1/8 ALL). jlapp_grid_due: 1 once when the firmware should read the current track's division (after a track switch in per-track mode, never in per-pattern mode, never periodic;
+ * *track = it); the first read of a connection is jdl_probe_grid's, and each press is read back by the firmware a short time after its set */
+void jlapp_set_grid_ok(struct jlapp *a, int ok);
+void jlapp_on_grid(struct jlapp *a, uint8_t track, uint8_t grid, uint8_t mode);
+int jlapp_grid_due(struct jlapp *a, uint8_t *track);
 /* 1 in Note and the step modes while live control is up and the unit has Mute or Solo but no masks of its own: the firmware reads MIXER every JLMX_READ_MS then too, so the buttons know what to toggle and their lights are true */
 int jlapp_masks_wanted(const struct jlapp *a);
 /* a JLAPP_UNDO unit says, every pass, whether its undo / redo have a level (the buttons act only when they do) */

@@ -33,6 +33,7 @@ void jdl_init(struct jdl *d)
     d->chord_ok = 1;
     d->notes_ok = 1;
     d->mute_ok = 1;
+    d->grid_ok = 1;
     d->length_ok = 1;
     d->patterns_ok = 1;
     d->pattern_ok = 1;
@@ -264,6 +265,49 @@ size_t jdl_step_mute(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step
     if (n)
         d->mute_seq = d->seq;
     return n;
+}
+
+size_t jdl_grid_read(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t *out, size_t cap)
+{
+    size_t n;
+    if (d->state != JDL_LIVE || !d->grid_ok || track > 15u)
+        return 0;
+    n = send(d, now_ms, JDL_CMD_GRID, &track, 1, out, cap);
+    if (n) {
+        d->grid_read_seq = d->seq;
+        d->grid_has_read = 1;
+    }
+    return n;
+}
+
+size_t jdl_grid_set(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t grid, uint8_t *out, size_t cap)
+{
+    uint8_t args[2];
+    if (d->state != JDL_LIVE || !d->grid_ok || track > 15u || grid > 3u)
+        return 0;
+    args[0] = track;
+    args[1] = grid;
+    return send(d, now_ms, JDL_CMD_GRID, args, sizeof args, out, cap);
+}
+
+size_t jdl_probe_grid(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t *out, size_t cap)
+{
+    size_t n;
+    if (d->grid_probed)
+        return 0;
+    n = jdl_grid_read(d, now_ms, track, out, cap);
+    if (n)
+        d->grid_probed = 1;
+    return n;
+}
+
+int jdl_take_grid(struct jdl *d, struct jdl_grid *out)
+{
+    if (!d->grid_fresh)
+        return 0;
+    *out = d->gr;
+    d->grid_fresh = 0;
+    return 1;
 }
 
 size_t jdl_scale_read(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
@@ -735,6 +779,18 @@ int jdl_take_page(struct jdl *d, struct jdl_page *out)
     return 1;
 }
 
+/* a refused lpcmd command that only a build without them refuses (a read or a set whose arguments are always valid): while the Digitone is not known to have them, none of them is there */
+static void lpcmd_absent(struct jdl *d)
+{
+    if (d->lpcmd == JDL_LPCMD_YES)
+        return;
+    d->lpcmd = JDL_LPCMD_NO;
+    d->chord_ok = 0;
+    d->notes_ok = 0;
+    d->mute_ok = 0;
+    d->grid_ok = 0;
+}
+
 /* the STEP NOTES data: track, step, n, then n x {note, vel, len} */
 static void take_step_notes(struct jdl *d, const struct jd2_reply *r)
 {
@@ -893,7 +949,7 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         r.cmd != JDL_CMD_MIXER && r.cmd != JDL_CMD_SCALE && r.cmd != JDL_CMD_SCALE_SET && r.cmd != JDL_CMD_MIXER_SET && r.cmd != JDL_CMD_MUTE_SET && r.cmd != JDL_CMD_CUE_SET && r.cmd != JDL_CMD_RECORD &&
         r.cmd != JDL_CMD_PATTERNS && r.cmd != JDL_CMD_PATTERN && r.cmd != JDL_CMD_TRANSPORT && r.cmd != JDL_CMD_CHAIN && r.cmd != JDL_CMD_JANK_PAGE &&
         r.cmd != JDL_CMD_JANK_OPEN && r.cmd != JDL_CMD_LINK_MODE && r.cmd != JDL_CMD_PAGES && r.cmd != JDL_CMD_LOOP && r.cmd != JDL_CMD_LENGTH &&
-        r.cmd != JDL_CMD_STEP_NOTES && r.cmd != JDL_CMD_STEP_MUTE)
+        r.cmd != JDL_CMD_STEP_NOTES && r.cmd != JDL_CMD_STEP_MUTE && r.cmd != JDL_CMD_GRID)
         return JDL_IN_IGNORED;
     if (r.cmd == JDL_CMD_LOOP || r.cmd == JDL_CMD_LENGTH) {   /* 2: a build without it (our arguments are always valid): none is sent from now on; 5: its queue is full, that request only */
         int is_loop = r.cmd == JDL_CMD_LOOP;
@@ -1018,6 +1074,30 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         if (r.status == 0)
             take_mixer(d, &r);
     }
+    if (r.cmd == JDL_CMD_GRID) {       /* 2: a build without it (a Digitone that has the lpcmd commands never refuses a valid request); 5: queue full: that set only; 4 / 7: live control's own, below */
+        if (r.status == ST_NOT_UNDERSTOOD) {
+            d->step_refused++;
+            if (d->lpcmd == JDL_LPCMD_YES)
+                d->grid_refused++;
+            else
+                lpcmd_absent(d);
+            return JDL_IN_REPLY;
+        }
+        if (r.status == ST_BUSY) {
+            d->grid_busy++;
+            return JDL_IN_REPLY;
+        }
+        if (r.status == 0) {
+            d->lpcmd = JDL_LPCMD_YES;
+            if (d->grid_has_read && r.seq == d->grid_read_seq && r.n >= 4u && r.data[0] <= 15u && r.data[3] <= 1u) {   /* only a READ's answer: a SET's still shows the old value */
+                d->gr.track = r.data[0];
+                d->gr.grid = r.data[1];
+                d->gr.speed = r.data[2];
+                d->gr.mode = r.data[3];
+                d->grid_fresh = 1;
+            }
+        }
+    }
     if (r.cmd == JDL_CMD_STEP_MUTE) {  /* 2: a build without it, or a mute of a step with no trig (once the Digitone has shown it has the lpcmd commands: that write only); 5: queue full: that write only */
         if (r.status == ST_NOT_UNDERSTOOD) {
             d->step_refused++;
@@ -1038,11 +1118,7 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         if (r.status == ST_NOT_UNDERSTOOD) {
             d->step_refused++;
             d->notes_ok = 0;
-            if (d->lpcmd != JDL_LPCMD_YES) {
-                d->lpcmd = JDL_LPCMD_NO;
-                d->chord_ok = 0;
-                d->mute_ok = 0;
-            }
+            lpcmd_absent(d);
             return JDL_IN_REPLY;
         }
         if (r.status == 0) {

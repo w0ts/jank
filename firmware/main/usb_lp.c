@@ -233,6 +233,8 @@ static void stop_follow(uint32_t t, int live, uint8_t *sx, size_t cap)
 #define STEP_AFTER_WRITE_MS 60u        /* a STEP / LOOP write is read back this long after it (once) */
 static uint32_t s_kick_at;             /* when that read is due */
 static uint8_t s_kick_on;              /* it is pending */
+static uint32_t s_grid_at;             /* a GRID SET is read back (once) when this is due */
+static uint8_t s_grid_on, s_grid_track;
 
 static void run_act(const struct jlapp_act *act)
 {
@@ -272,6 +274,14 @@ static void run_act(const struct jlapp_act *act)
         if (n) {
             s_kick_at = t + STEP_AFTER_WRITE_MS;
             s_kick_on = 1;
+        }
+        break;
+    case JLAPP_ACT_GRID:               /* scene 3: the track's step division (GRID SPEED, 73, dn2-wishes lpcmd; a build without it refuses once, then none is sent). Its answer still shows the old value: read back a little later */
+        n = jdl_grid_set(&s_jdl, t, act->track, act->note, sx, sizeof sx);
+        if (n) {
+            s_grid_at = t + STEP_AFTER_WRITE_MS;
+            s_grid_on = 1;
+            s_grid_track = act->track;
         }
         break;
     case JLAPP_ACT_SCALE:              /* the Launchpad's scale or key: the Digitone follows (SCALE SET, stage 6; an older build refuses once and the scale stays the Launchpad's) */
@@ -361,6 +371,7 @@ static void sync_live(void)
     jlapp_set_patterns(&s_app, s_jdl.patterns_ok, s_jdl.pattern_ok);
     jlapp_set_stage8(&s_app, s_jdl.transport_ok, s_jdl.chain_ok);
     jlapp_set_chord_add(&s_app, s_jdl.chord_ok);   /* (STEP ops 3 / 4, add / remove a note to the chord: a Digitone build without them refuses once, then a hold takes its first key as one note) */
+    jlapp_set_grid_ok(&s_app, s_jdl.grid_ok);   /* (GRID SPEED, 73: a build without it leaves scene 3 dark) */
     jlapp_set_step_mute(&s_app, s_jdl.mute_ok);   /* (STEP MUTE, 72: a build without it says NO STEP MUTE) */
     jlapp_set_step_notes(&s_app, s_jdl.notes_ok);   /* (STEP NOTES, 71: the chord gesture reads the held step's notes) */
     jlapp_set_chord_refused(&s_app, s_jdl.chord_full);   /* (a Digitone that has them refused one as a full chord: CHORD FULL) */
@@ -424,6 +435,13 @@ static void dn2_sysex(void)
         if (jdl_take_page(&s_jdl, &page)) {        /* a step mode: a page of the current track */
             jlapp_tick(&s_app, now_ms());
             jlapp_on_page(&s_app, &page);
+        }
+        {
+            struct jdl_grid grid;
+            if (jdl_take_grid(&s_jdl, &grid)) {        /* a GRID read's answer: the track's division (the answer to a SET shows the old one and is not taken) */
+                jlapp_tick(&s_app, now_ms());
+                jlapp_on_grid(&s_app, grid.track, grid.grid, grid.mode);
+            }
         }
         if (jdl_take_step_notes(&s_jdl, &snotes)) {   /* STEP NOTES' answer: every note of the held step */
             jlapp_tick(&s_app, now_ms());
@@ -588,6 +606,10 @@ static void live_pump(void)
         g_hostdiag.live_plays += n != 0;
         dn2_send_sysex(sx, n);
     }
+    if (live && s_lpx_up) {            /* once per connection: GRID SPEED (73) is read, which tells whether this Digitone has the dn2-wishes lpcmd commands and gives the division before the first press */
+        n = jdl_probe_grid(&s_jdl, t, s_app.n.track, sx, sizeof sx);
+        dn2_send_sysex(sx, n);
+    }
     if (live) {                        /* ... and TRANSPORT (stage 8): who leads is known before the first start / stop */
         n = jdl_probe_transport(&s_jdl, t, sx, sizeof sx);
         g_hostdiag.tr_sent += n != 0;
@@ -647,6 +669,17 @@ static void live_pump(void)
                 dn2_send_sysex(sx, n);
             }
             s_page_ms = t;
+        }
+    }
+    {                                  /* the track's division: read back after a press, and once after a track switch in per-track mode (never periodic) */
+        uint8_t gt;
+        if (live && s_grid_on && (int32_t)(t - s_grid_at) >= 0) {
+            s_grid_on = 0;
+            n = jdl_grid_read(&s_jdl, t, s_grid_track, sx, sizeof sx);
+            dn2_send_sysex(sx, n);
+        } else if (live && jlapp_grid_due(&s_app, &gt)) {
+            n = jdl_grid_read(&s_jdl, t, gt, sx, sizeof sx);
+            dn2_send_sysex(sx, n);
         }
     }
     {                                  /* the chord gesture's held step: its notes are read once when the hold starts and once after each key (STEP NOTES, 71; never periodic) */
