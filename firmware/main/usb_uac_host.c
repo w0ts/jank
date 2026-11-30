@@ -217,9 +217,12 @@ static void ask_clocks(usb_device_handle_t h, struct ju_dev *d)
             memcpy(g_hostdiag.uac_rng, range, sizeof g_hostdiag.uac_rng);
         }
 #endif
-        if (re == ESP_OK)
-            ESP_LOGI(TAG, "clock %u: %u rates", clock, ju_clock_rates(d, clock, range, got));
-        else
+        if (re == ESP_OK) {
+            /* the call is made here, never inside the log macro: ESP_LOGI(...) at a release log level drops its arguments, and with them the call
+             * that fills the rate list (the Digitone's valid RANGE answer was then never read: hostdiag_uac step 4, no stream in range) */
+            uint8_t nr = ju_clock_rates(d, clock, range, got);
+            ESP_LOGI(TAG, "clock %u: %u rates", clock, nr);
+        } else
             ESP_LOGW(TAG, "clock %u: no RANGE answer", clock);
     }
 }
