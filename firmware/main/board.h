@@ -13,9 +13,9 @@
 #include "sdkconfig.h"
 
 #define BOARD_MIDI_TX_MORE_MAX 2
-/* a build-time fact about which tables are in the image: only the mini 2.2 has RGB LEDs, so only its build carries the RMT
- * LED driver (about 2.7 KB of IRAM the jank moaudius cannot spare) */
-#define BOARD_ANY_RGB_LED CONFIG_JANK_BOARD_MINI22
+/* a build-time fact about which tables are in the image: the mini 2.2 and the auto image's N16R8 have RGB LEDs, so only those
+ * builds carry the RMT LED driver (about 2.7 KB of IRAM; whether the auto image can spare it is measured with `size`) */
+#define BOARD_ANY_RGB_LED (CONFIG_JANK_BOARD_MINI22 || CONFIG_JANK_BOARD_AUTO)
 
 struct board {
     const char *name;                     /* "xiao", "lcd2", "mini22" (the status' board=) */

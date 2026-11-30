@@ -268,9 +268,11 @@ uint8_t tud_msc_get_maxlun_cb(void) { return 1; }
 void tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor_id[8], uint8_t product_id[16], uint8_t product_rev[4])
 {
     (void)lun;
-    memcpy(vendor_id, "Jank", 4);
-    memcpy(product_id, "JANK drive", 10);
-    memcpy(product_rev, "2.0", 3);
+    char product[17];
+    memcpy(vendor_id, "Jank    ", 8);
+    snprintf(product, sizeof product, "%-16.16s", usb_unit_name());   /* "Jank-6DE0", space-padded: the unit's own, as the volume label */
+    memcpy(product_id, product, 16);
+    memcpy(product_rev, "2.0 ", 4);
 }
 
 bool tud_msc_test_unit_ready_cb(uint8_t lun)
@@ -420,6 +422,11 @@ esp_err_t drive_start(void)
     /* page_end - 1: a text blob ends in a NUL (target_add_binary_data TEXT) */
     jv_init(&s_d, page_start, (uint32_t)(page_end - page_start - 1), s_note, panic_txt, readme_start, (uint32_t)mac[2] << 24 | (uint32_t)mac[3] << 16 | (uint32_t)mac[4] << 8 | mac[5],
             s_slot ? (uint32_t)s_slot->size : 0u, alloc_sector, NULL);
+    {
+        char label[12];                /* "JANK-6DE0": the volume's name in the Finder, one per unit (the volume id is already) */
+        snprintf(label, sizeof label, "JANK-%02X%02X", mac[4], mac[5]);
+        jv_set_label(&s_d, label);
+    }
     /* the image check (esp_image_verify, SHA-256) and the NVS note run on this stack, as ota.c's do_end did on the control task's */
     if (xTaskCreatePinnedToCore(drive_task, "drive", 4096, NULL, 3, &s_task, 0) != pdPASS)
         return ESP_ERR_NO_MEM;

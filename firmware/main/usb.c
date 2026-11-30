@@ -63,6 +63,9 @@ static const uint8_t CONFIG_DESC[] = {
     UAC_DESCRIPTOR(ITF_AUDIO, STR_MIDI, EP_AUDIO),
 };
 
+static char s_name[16], s_name_disk[24], s_name_net[24];   /* "Jank-6DE0", "... page", "... network" (usb_start fills them) */
+const char *usb_unit_name(void) { return s_name[0] ? s_name : "Jank"; }
+
 static const char *TAG = "usb";
 static usb_frame_fn s_rx;
 static usb_free_fn s_tx_done;
@@ -371,6 +374,15 @@ esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, 
     if (!s_text_out || !s_text_lock || !s_push_out)
         return ESP_ERR_NO_MEM;
     cfg.descriptor.full_speed_config = CONFIG_DESC;
+    /* the unit's own name, "Jank-XXXX" (the last two octets of its MAC, as the FM-1's FM1-XXXX): two Janks on one computer are
+     * two MIDI devices, two audio devices, two disks and two networks, never one that CoreMIDI / CoreAudio / Finder fold into
+     * the other (the serial and the disk's volume id are per unit already). The maker stays "Jank". */
+    snprintf(s_name, sizeof s_name, "Jank-%02X%02X", mac[4], mac[5]);
+    snprintf(s_name_disk, sizeof s_name_disk, "%s page", s_name);
+    snprintf(s_name_net, sizeof s_name_net, "%s network", s_name);
+    STRINGS[STR_PRODUCT] = STRINGS[STR_MIDI] = s_name;
+    STRINGS[STR_DISK] = s_name_disk;
+    STRINGS[STR_NET] = s_name_net;
     cfg.descriptor.string = STRINGS;
     cfg.descriptor.string_count = STR_COUNT;
     if (BOARD_VBUS_SENSE_GPIO >= 0) {
