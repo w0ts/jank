@@ -37,6 +37,7 @@ static void rig_init(struct rig *r, enum jlst_kind kind)
     r->c.deleting = 0;
     r->c.chord_add = 1;
     r->c.mute_held = 0;
+    r->c.step_mute = 1;
     r->c.loop_ok = 0;                  /* (the loop gestures are on only in the tests of them: loop_rig) */
     r->c.loop_per_track = 0;
     r->c.loop_whole = 0;
@@ -1736,6 +1737,26 @@ static void test_chord_notes_are_read_once_at_the_hold_and_after_each_key(void)
     CHECK(!jlst_take_notes_due(&r.s, r.c.now_ms + 10000, &step));
 }
 
+/* Mute held + a melodic step pad: the step's mute (STEP MUTE), only when the unit has it, and never on a step with no trig */
+static void test_mute_held_a_step_pad_mutes_the_step_when_the_unit_can(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    rig_init(&r, JLST_MELODIC);
+    feed(&r, 0, 4, 1);                                            /* trigs on 0, 4, 8, 12 */
+    r.c.mute_held = 1;
+    CHECK(press(&r, 4, 7, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_STEP_MUTE && o[0].track == 0 && o[0].step == 4 && o[0].op == 1 && !r.s.hold_on);   /* (no chord hold with Mute) */
+    CHECK(colour(&r, 4, 7) == JLST_COLOR_MUTED);
+    press(&r, 4, 7, 0, o, 2);
+    CHECK(press(&r, 4, 7, 100, o, 2) == 1 && o[0].kind == JLAPP_ACT_STEP_MUTE && o[0].step == 4 && o[0].op == 0 && colour(&r, 4, 7) == JLST_COLOR_ON);   /* again: on */
+    press(&r, 4, 7, 0, o, 2);
+    CHECK(press(&r, 1, 7, 100, o, 2) == 0 && colour(&r, 1, 7) == JLST_COLOR_OFF);   /* a step with no trig: nothing to mute, and Mute never sets a trig */
+    press(&r, 1, 7, 0, o, 2);
+    r.c.step_mute = 0;                                            /* a unit without it (a Digitone that refused STEP MUTE) */
+    CHECK(press(&r, 4, 7, 100, o, 2) == 0 && colour(&r, 4, 7) == JLST_COLOR_ON);
+    press(&r, 4, 7, 0, o, 2);
+}
+
 static void test_chord_a_key_sounds_while_held_and_while_the_transport_runs_it_only_writes(void)
 {
     struct rig r;
@@ -1901,6 +1922,7 @@ int main(void)
     test_chord_notes_outside_the_keyboard_are_not_shown();
     test_chord_the_capacity_says_chord_full_and_the_key_still_sounds();
     test_chord_notes_are_read_once_at_the_hold_and_after_each_key();
+    test_mute_held_a_step_pad_mutes_the_step_when_the_unit_can();
     test_chord_a_key_sounds_while_held_and_while_the_transport_runs_it_only_writes();
     test_chord_another_step_pressed_makes_the_first_a_plain_press();
     test_chord_only_the_melodic_mode_and_not_with_delete_or_on_a_lane();

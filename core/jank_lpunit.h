@@ -36,7 +36,7 @@
 #define JLAPP_GRID 0                   /* scene 3 is GRID SPEED (JLAPP_ACT_GRID: the current track's step division 1/4 1/8 1/16 1/32 in turn; the unit says the current one: jlapp_set_grid); the Digitone has no such command: 0, dark */
 #endif
 #ifndef JLAPP_STEP_MUTE
-#define JLAPP_STEP_MUTE 0              /* Mute held + a step pad of the melodic step mode (and a drum lane's) toggles that step's mute (JLAPP_ACT_STEP_MUTE; jdl_step.muted lights it); the Digitone has no such command: 0 */
+#define JLAPP_STEP_MUTE 1              /* Mute held + a step pad of the melodic step mode (and a drum lane's) toggles that step's mute (JLAPP_ACT_STEP_MUTE; jdl_step.muted lights it); the Digitone has it through STEP MUTE (72, dn2-wishes lpcmd, not tried on hardware): a Digitone without it says NO STEP MUTE (jlapp_set_step_mute); 0: dark, compiled away */
 #endif
 #ifndef JLAPP_CHORD_STEP
 #define JLAPP_CHORD_STEP 1             /* the melodic step mode's chord gesture (the User 2026-11-29): a step pad held shows the step's notes on the keys (lit) and a key toggles its note in the step's chord (JDL_STEP_ADD / JDL_STEP_REMOVE). 1 on the Digitone with STEP ops 3 / 4 (dn2-wishes lpcmd, not tried on hardware) and, for a Digitone without them, the fallback (a key sets or clears the one note, a step with a chord says NO CHORD EDIT, jlapp_set_chord_add), 1 on the FM-1; 0: compiled away */

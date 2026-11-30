@@ -266,6 +266,14 @@ static void run_act(const struct jlapp_act *act)
             s_kick_on = 1;
         }
         break;
+    case JLAPP_ACT_STEP_MUTE:          /* Mute held + a step pad: that step's trig mute (STEP MUTE, 72, dn2-wishes lpcmd: a build without it refuses once, then none is sent), read back like a STEP write */
+        n = jdl_step_mute(&s_jdl, t, act->track, act->step, act->op, sx, sizeof sx);
+        g_hostdiag.live_edits += n != 0;
+        if (n) {
+            s_kick_at = t + STEP_AFTER_WRITE_MS;
+            s_kick_on = 1;
+        }
+        break;
     case JLAPP_ACT_SCALE:              /* the Launchpad's scale or key: the Digitone follows (SCALE SET, stage 6; an older build refuses once and the scale stays the Launchpad's) */
         n = jdl_scale_set(&s_jdl, t, act->note, act->vel, sx, sizeof sx);
         g_hostdiag.live_scale_sets += n != 0;
@@ -353,6 +361,7 @@ static void sync_live(void)
     jlapp_set_patterns(&s_app, s_jdl.patterns_ok, s_jdl.pattern_ok);
     jlapp_set_stage8(&s_app, s_jdl.transport_ok, s_jdl.chain_ok);
     jlapp_set_chord_add(&s_app, s_jdl.chord_ok);   /* (STEP ops 3 / 4, add / remove a note to the chord: a Digitone build without them refuses once, then a hold takes its first key as one note) */
+    jlapp_set_step_mute(&s_app, s_jdl.mute_ok);   /* (STEP MUTE, 72: a build without it says NO STEP MUTE) */
     jlapp_set_step_notes(&s_app, s_jdl.notes_ok);   /* (STEP NOTES, 71: the chord gesture reads the held step's notes) */
     jlapp_set_chord_refused(&s_app, s_jdl.chord_full);   /* (a Digitone that has them refused one as a full chord: CHORD FULL) */
     jlapp_set_loop_unit(&s_app, s_jdl.loop_ok, 0, JDL_STEPS_MAX, s_jdl.length_ok);   /* (the Digitone's loop is one for the whole pattern; its patterns reach 128 steps, LENGTH lengthens them) */

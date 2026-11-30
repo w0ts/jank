@@ -563,6 +563,57 @@ static void test_step_notes_refused_by_an_older_build(void)
     CHECK(d.chord_ok && d.lpcmd == JDL_LPCMD_YES && !d.notes_ok && jdl_is_live(&d));
 }
 
+/* STEPS' flags bit 2 is the step's mute (stock's trig mute): 0x0381 a note trig, 0x0385 the same muted */
+static void test_steps_give_the_muted_bit(void)
+{
+    struct jdl d = live(0);
+    uint8_t data[8 + 16 * 6] = {0}, out[64];
+    struct jdl_page pg;
+    CHECK(jdl_steps_read(&d, 10, 1, 0, out, sizeof out) > 0);
+    data[0] = 1; data[2] = 1; data[3] = 16;
+    for (unsigned i = 0; i < 16; i++) {
+        data[8 + i * 6 + 0] = 0x03;
+        data[8 + i * 6 + 1] = (i == 3 || i == 7) ? 0x85 : (i == 5 ? 0x84 : 0x81);          /* steps 3 and 7: trig, muted; 5: the bit with no trig; the rest: a trig */
+        data[8 + i * 6 + 2] = 60;
+    }
+    reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, sizeof data);
+    CHECK(jdl_take_page(&d, &pg) && pg.step[0].trig && !pg.step[0].muted && pg.step[3].trig && pg.step[3].muted && pg.step[7].muted && !pg.step[5].trig && pg.step[5].muted == 1);
+}
+
+/* STEP MUTE (72): the request, STEP's reply; a status 2 from a build without it turns it off, from a Digitone that has the lpcmd commands it is that write only (a step with no trig) */
+static void test_step_mute_request_and_its_refusals(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[64], body[32];
+    size_t n = jdl_step_mute(&d, 10, 2, 17, 1, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) == 6 && body[2] == JDL_CMD_STEP_MUTE && body[3] == 2 && body[4] == 17 && body[5] == 1 && d.mute_seq == d.seq);
+    CHECK(jdl_step_mute(&d, 11, 16, 0, 1, out, sizeof out) == 0 && jdl_step_mute(&d, 11, 0, 128, 1, out, sizeof out) == 0 && jdl_step_mute(&d, 11, 0, 0, 2, out, sizeof out) == 0);
+    {
+        const uint8_t ans[4] = {2, 17, 1, 0};
+        reply_to(&d, d.seq, JDL_CMD_STEP_MUTE, 0, ans, sizeof ans);
+    }
+    CHECK(d.lpcmd == JDL_LPCMD_YES && d.mute_ok && d.step_refused == 0);
+    n = jdl_step_mute(&d, 12, 2, 18, 1, out, sizeof out);                                      /* a step with no trig: 2, that write only */
+    reply_to(&d, d.seq, JDL_CMD_STEP_MUTE, 2, NULL, 0);
+    CHECK(n > 0 && d.mute_ok && d.mute_refused == 1 && d.step_refused == 1 && jdl_is_live(&d));
+    n = jdl_step_mute(&d, 13, 2, 18, 0, out, sizeof out);
+    reply_to(&d, d.seq, JDL_CMD_STEP_MUTE, 5, NULL, 0);                                        /* queue full: that write only */
+    CHECK(n > 0 && d.mute_ok && d.step_busy == 1);
+    d = live(0);                                                                               /* a Digitone not known to have lpcmd: a refusal is "no STEP MUTE" for good */
+    CHECK(jdl_step_mute(&d, 10, 2, 17, 1, out, sizeof out) > 0);
+    reply_to(&d, d.seq, JDL_CMD_STEP_MUTE, 2, NULL, 0);
+    CHECK(!d.mute_ok && d.mute_refused == 0 && d.lpcmd == JDL_LPCMD_UNKNOWN && jdl_is_live(&d) && jdl_can_play(&d));
+    CHECK(jdl_step_mute(&d, 11, 2, 17, 1, out, sizeof out) == 0);
+    CHECK(jdl_step_edit(&d, 12, 2, 17, JDL_STEP_NOTE, 60, 255, 255, out, sizeof out) > 0 && d.chord_ok);   /* nothing else went with it */
+    d = live(0);                                                                               /* a refused STEP NOTES read (the probe) takes it too */
+    CHECK(jdl_step_notes_read(&d, 10, 0, 0, out, sizeof out) > 0);
+    reply_to(&d, d.seq, JDL_CMD_STEP_NOTES, 2, NULL, 0);
+    CHECK(!d.mute_ok && jdl_step_mute(&d, 11, 2, 17, 1, out, sizeof out) == 0);
+    d = live(0);
+    reply_to(&d, 0, JDL_CMD_STEP_MUTE, 4, NULL, 0);                                            /* not live: live control's business */
+    CHECK(d.mute_ok && !jdl_is_live(&d));
+}
+
 static void test_steps_need_live_control(void)
 {
     struct jdl d;
@@ -1829,6 +1880,8 @@ int main(void)
     test_editing_a_step();
     test_step_notes_read_and_answer();
     test_step_notes_refused_by_an_older_build();
+    test_steps_give_the_muted_bit();
+    test_step_mute_request_and_its_refusals();
     test_a_full_chord_is_a_refusal_not_a_missing_build();
     test_adding_a_chord_note_and_a_build_that_cannot();
     test_steps_need_live_control();

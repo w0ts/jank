@@ -152,6 +152,7 @@ struct jlst_ctx {
     uint8_t mute_held;                 /* the Mute scene button is held (jank_lpapp.h): a step pad press mutes that step (JLAPP_ACT_STEP_MUTE) instead of toggling its trig */
     uint32_t mute;                     /* bit t: jank's track t is muted: its pad shows JLST_COLOR_MUTED (the unit's masks, jlapp_set_masks / the Digitone's MIXER) */
     uint8_t chord_add;                 /* the unit can add a note to a step's chord (JDL_STEP_ADD: the FM-1 always, the Digitone while jdl.chord_ok): else a hold's later keys are ignored */
+    uint8_t step_mute;                 /* the unit mutes a step (JLAPP_STEP_MUTE and the Digitone has not refused STEP MUTE: jlapp_set_step_mute): else a step pad press with Mute held does nothing */
     uint8_t deleting;                  /* the Delete scene button is held (owner 2026-11-24): a step pad press clears that step, whatever it held, and never sets one */
 };
 

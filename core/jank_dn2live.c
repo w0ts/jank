@@ -32,6 +32,7 @@ void jdl_init(struct jdl *d)
     d->loop_ok = 1;
     d->chord_ok = 1;
     d->notes_ok = 1;
+    d->mute_ok = 1;
     d->length_ok = 1;
     d->patterns_ok = 1;
     d->pattern_ok = 1;
@@ -60,7 +61,7 @@ static unsigned stat_class(uint8_t cmd)
     case JDL_CMD_SCALE: return 3;
     case JDL_CMD_PATTERNS: return 4;
     case JDL_CMD_PATTERN: return 5;
-    case JDL_CMD_STEP: case JDL_CMD_SCALE_SET: case JDL_CMD_MIXER_SET: case JDL_CMD_MUTE_SET: case JDL_CMD_CUE_SET: case JDL_CMD_RECORD: case JDL_CMD_TRANSPORT:
+    case JDL_CMD_STEP: case JDL_CMD_STEP_MUTE: case JDL_CMD_SCALE_SET: case JDL_CMD_MIXER_SET: case JDL_CMD_MUTE_SET: case JDL_CMD_CUE_SET: case JDL_CMD_RECORD: case JDL_CMD_TRANSPORT:
     case JDL_CMD_PAGES: case JDL_CMD_LOOP: case JDL_CMD_LENGTH:
         return 6;
     default: return 7;
@@ -248,6 +249,21 @@ int jdl_take_step_notes(struct jdl *d, struct jdl_step_notes *out)
     *out = d->sn;
     d->sn_fresh = 0;
     return 1;
+}
+
+size_t jdl_step_mute(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step, uint8_t mute, uint8_t *out, size_t cap)
+{
+    uint8_t args[3];
+    size_t n;
+    if (d->state != JDL_LIVE || !d->mute_ok || track > 15u || step > 127u || mute > 1u)
+        return 0;
+    args[0] = track;
+    args[1] = step;
+    args[2] = mute;
+    n = send(d, now_ms, JDL_CMD_STEP_MUTE, args, sizeof args, out, cap);
+    if (n)
+        d->mute_seq = d->seq;
+    return n;
 }
 
 size_t jdl_scale_read(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
@@ -764,7 +780,7 @@ static void take_steps(struct jdl *d, const struct jd2_reply *r)
         p->step[i].vel = s[3];
         p->step[i].len = s[4];
         p->step[i].notes = s[5];
-        p->step[i].muted = 0;
+        p->step[i].muted = (s[1] >> 2) & 1u;      /* flags bit 2: stock's trig mute (the dn2-wishes live-control doc, Stage 14: 0x0381 a note trig, 0x0385 the same muted) */
     }
     d->page_fresh = 1;
 }
@@ -877,7 +893,7 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         r.cmd != JDL_CMD_MIXER && r.cmd != JDL_CMD_SCALE && r.cmd != JDL_CMD_SCALE_SET && r.cmd != JDL_CMD_MIXER_SET && r.cmd != JDL_CMD_MUTE_SET && r.cmd != JDL_CMD_CUE_SET && r.cmd != JDL_CMD_RECORD &&
         r.cmd != JDL_CMD_PATTERNS && r.cmd != JDL_CMD_PATTERN && r.cmd != JDL_CMD_TRANSPORT && r.cmd != JDL_CMD_CHAIN && r.cmd != JDL_CMD_JANK_PAGE &&
         r.cmd != JDL_CMD_JANK_OPEN && r.cmd != JDL_CMD_LINK_MODE && r.cmd != JDL_CMD_PAGES && r.cmd != JDL_CMD_LOOP && r.cmd != JDL_CMD_LENGTH &&
-        r.cmd != JDL_CMD_STEP_NOTES)
+        r.cmd != JDL_CMD_STEP_NOTES && r.cmd != JDL_CMD_STEP_MUTE)
         return JDL_IN_IGNORED;
     if (r.cmd == JDL_CMD_LOOP || r.cmd == JDL_CMD_LENGTH) {   /* 2: a build without it (our arguments are always valid): none is sent from now on; 5: its queue is full, that request only */
         int is_loop = r.cmd == JDL_CMD_LOOP;
@@ -1002,6 +1018,22 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         if (r.status == 0)
             take_mixer(d, &r);
     }
+    if (r.cmd == JDL_CMD_STEP_MUTE) {  /* 2: a build without it, or a mute of a step with no trig (once the Digitone has shown it has the lpcmd commands: that write only); 5: queue full: that write only */
+        if (r.status == ST_NOT_UNDERSTOOD) {
+            d->step_refused++;
+            if (d->lpcmd == JDL_LPCMD_YES)
+                d->mute_refused++;
+            else if (r.seq == d->mute_seq)
+                d->mute_ok = 0;
+            return JDL_IN_REPLY;
+        }
+        if (r.status == ST_BUSY) {
+            d->step_busy++;
+            return JDL_IN_REPLY;
+        }
+        if (r.status == 0)
+            d->lpcmd = JDL_LPCMD_YES;
+    }
     if (r.cmd == JDL_CMD_STEP_NOTES) { /* 2: a build without it (our arguments are always valid) takes the chord ops with it unless the Digitone showed it has the lpcmd commands; that command only, live control is fine */
         if (r.status == ST_NOT_UNDERSTOOD) {
             d->step_refused++;
@@ -1009,6 +1041,7 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
             if (d->lpcmd != JDL_LPCMD_YES) {
                 d->lpcmd = JDL_LPCMD_NO;
                 d->chord_ok = 0;
+                d->mute_ok = 0;
             }
             return JDL_IN_REPLY;
         }

@@ -38,6 +38,7 @@ enum jdl_mix_param { JDL_MIX_VOL = 0, JDL_MIX_PAN = 1, JDL_MIX_DEL = 2, JDL_MIX_
 #define JDL_ROOT_UNCHANGED 255u
 #define JDL_CMD_STEPS 46u              /* read a page of 16 steps of a track */
 #define JDL_CMD_STEP 48u               /* set / clear a trig, set its note */
+#define JDL_CMD_STEP_MUTE 72u          /* mute / unmute one step: u8 track, u8 step, u8 mute (1 muted, 0 on) -> STEP's reply (dn2-wishes claude/lpcmd, written to its spec, NOT tried on a Digitone) */
 #define JDL_CMD_STEP_NOTES 71u         /* read all of a step's notes (dn2-wishes claude/lpcmd, written to its spec, NOT tried on a Digitone) */
 #define JDL_CMD_TRACK 49u
 #define JDL_CMD_MESSAGE 54u            /* u8 duration (100 ms units, 0 = 1 s), then 1..20 characters 0x20..0x7e: a box over the Digitone's page (stage 5) */
@@ -81,7 +82,7 @@ enum jdl_step_op { JDL_STEP_CLEAR = 0, JDL_STEP_TRIG = 1, JDL_STEP_NOTE = 2, JDL
 #endif
 struct jdl_step {
     uint8_t trig, note, vel, len, notes;
-    uint8_t muted;                     /* the step's notes are muted (the unit's own; the Digitone's page does not say: 0) */
+    uint8_t muted;                     /* the step's trig is muted (the FM-1's own; the Digitone's STEPS flags bit 2, `(flags & 4)`) */
     uint8_t listed;                    /* the unit lists the step's notes: chord[0 .. min(notes, JDL_CHORD_NOTES)) (the FM-1); 0 (the Digitone's page: one note and a count): only `note` is known */
     uint8_t chord[JDL_CHORD_NOTES];
 };
@@ -369,6 +370,9 @@ struct jdl {
     uint16_t chord_seq;                /* the sequence number of the last op 3 / 4 sent: its refusal is the one that clears chord_ok */
     uint8_t lpcmd;                     /* does this Digitone have the dn2-wishes lpcmd commands (STEP ops 3 / 4, 71 STEP NOTES, 72 STEP MUTE, 73 GRID SPEED)? enum jdl_lpcmd; LIVE STATUS does not say (no protocol number) */
     uint32_t chord_full;               /* op 3 / 4 answered 2 by a Digitone that has them (lpcmd YES): that write refused, a full chord of 8; the app says CHORD FULL */
+    uint8_t mute_ok;                   /* STEP MUTE (72) has not been refused by a build without it (status 2 while the lpcmd commands are not known to be there): 1 until it is */
+    uint16_t mute_seq;                 /* the sequence number of the last STEP MUTE sent */
+    uint32_t mute_refused;             /* STEP MUTE answered 2 by a Digitone that has it (a step with no trig): that write only, nothing latched */
     uint8_t notes_ok;                  /* STEP NOTES (71) has not been refused (status 2: a build without it): 1 until it is */
     struct jdl_step_notes sn;          /* the last STEP NOTES answer, until taken (sn_fresh) */
     uint8_t sn_fresh;
@@ -501,6 +505,11 @@ size_t jdl_erase(struct jdl *d, uint32_t now_ms, uint16_t tracks, uint8_t *out, 
 size_t jdl_steps_read(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t page, uint8_t *out, size_t cap);
 size_t jdl_step_edit(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step, enum jdl_step_op op, uint8_t note, uint8_t vel, uint8_t len, uint8_t *out, size_t cap);
 int jdl_take_page(struct jdl *d, struct jdl_page *out);
+/* STEP MUTE (72): `mute` 1 mutes the step's trig (it keeps its notes and does not play), 0 plays it again; the reply is STEP's (`u8 track, u8 step, u8 mute, u8 writes waiting`), the step's flags in STEPS
+ * (bit 2, jdl_step.muted) show the result. Status 2: a bad argument, or a mute of a step with no trig (nothing to mute: that write only); 4 / 7 not live, 5 queue full. A build without it answers 2:
+ * mute_ok goes 0 while the Digitone is not known to have the lpcmd commands (jdl.lpcmd). 0 bytes unless live, not refused, and the arguments are valid */
+size_t jdl_step_mute(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step, uint8_t mute, uint8_t *out, size_t cap);
+
 /* STEP NOTES (71): the notes of a step (only while live and not refused; 0 for arguments the Digitone would refuse). jdl_take_step_notes: the last answer, once (1 and *out filled), else 0 */
 size_t jdl_step_notes_read(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step, uint8_t *out, size_t cap);
 int jdl_take_step_notes(struct jdl *d, struct jdl_step_notes *out);

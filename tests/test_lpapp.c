@@ -2084,7 +2084,7 @@ static void test_mute_solo_grid_on_the_digitone(void)
     struct jlapp a = fresh();
     struct jlapp_act o;
     struct jdl_mixer mx = mixer_with(0x4u, 0);
-    CHECK(JLAPP_GRID == 0 && JLAPP_STEP_MUTE == 0 && JLAPP_MUTE == 1 && JLAPP_SOLO == 1);
+    CHECK(JLAPP_GRID == 0 && JLAPP_STEP_MUTE == 1 && JLAPP_MUTE == 1 && JLAPP_SOLO == 1);
     CHECK(JLAPP_SIDE_GRID == 2 && JLAPP_SIDE_MUTE == 5 && JLAPP_SIDE_SOLO == 6);
     CHECK(JLAPP_COLOR_MUTE == 13 && JLAPP_COLOR_MUTE_DIM == 15 && JLAPP_COLOR_SOLO == 45 && JLAPP_COLOR_SOLO_DIM == 47 && JLAPP_COLOR_GRID == 48 && JLAPP_COLOR_GRID_DIM == 51);
     CHECK(JLAPP_COLOR_MUTED_PAD == 7 && JLAPP_COLOR_MUTED_CURRENT == 6);
@@ -2154,12 +2154,23 @@ static void test_mute_solo_grid_on_the_digitone(void)
     a.n.track = 2;                                                 /* the current track muted: RED_HALF */
     CHECK(colour(&a, 2, 3) == JLST_COLOR_MUTED_CURRENT);
     a.n.track = 0;
-    /* a step pad: no step mute on the Digitone: said, nothing toggled */
+    /* a step pad on a Digitone without STEP MUTE (72; it refused it, jlapp_set_step_mute 0): said, nothing toggled */
     read_pages(&a, 1, 1);
     jlapp_tick(&a, 12000);
+    jlapp_set_step_mute(&a, 0);
     CHECK(acts(&a, pad(0, 7, 127), &o) == 0 && strcmp(msg(&a), "NO STEP MUTE") == 0);
-    CHECK(a.step.pg[0].step[0].trig == 1);
+    CHECK(a.step.pg[0].step[0].trig == 1 && !a.step.pg[0].step[0].muted);
     acts(&a, pad(0, 7, 0), &o);
+    /* with STEP MUTE: the step pad mutes that step (its trig stays), pressed again it plays again; a step with no trig has nothing to mute; no message */
+    jlapp_set_step_mute(&a, 1);
+    jlapp_tick(&a, 13000);
+    CHECK(acts(&a, pad(0, 7, 127), &o) == 1 && o.kind == JLAPP_ACT_STEP_MUTE && o.track == 0 && o.step == 0 && o.op == 1 && msg(&a)[0] == 0);
+    CHECK(a.step.pg[0].step[0].trig == 1 && a.step.pg[0].step[0].muted == 1);
+    acts(&a, pad(0, 7, 0), &o);
+    CHECK(acts(&a, pad(0, 7, 127), &o) == 1 && o.kind == JLAPP_ACT_STEP_MUTE && o.step == 0 && o.op == 0 && a.step.pg[0].step[0].muted == 0);
+    acts(&a, pad(0, 7, 0), &o);
+    CHECK(a.step.pg[0].step[1].trig == 0 && acts(&a, pad(1, 7, 127), &o) == 0 && msg(&a)[0] == 0 && a.step.pg[0].step[1].muted == 0);
+    acts(&a, pad(1, 7, 0), &o);
     acts(&a, side(JLAPP_SIDE_MUTE, 0), &o);
     CHECK(acts(&a, pad(0, 7, 127), &o) == 1 && o.kind == JLAPP_ACT_STEP && o.op == JDL_STEP_CLEAR);   /* Mute let go: a step press edits as ever */
     acts(&a, pad(0, 7, 0), &o);

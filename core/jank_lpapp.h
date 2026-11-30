@@ -181,6 +181,7 @@ struct jlapp {
     uint8_t push;                      /* live control is on: the lights come from its note push */
     uint8_t can_play;                  /* live control is on and PLAY is there: a press can play */
     uint8_t chord_add;                 /* the unit takes JDL_STEP_ADD / REMOVE (jlapp_set_chord_add): 1 until it says it cannot (a Digitone build without STEP ops 3 / 4) */
+    uint8_t step_mute_ok;              /* the unit mutes a step (jlapp_set_step_mute): 1 until it says it cannot (a Digitone build without STEP MUTE) */
     uint8_t step_notes;                /* the unit answers STEP NOTES (jlapp_set_step_notes): 0 until it says so (the FM-1 lists a step's notes itself) */
     uint32_t chord_full_seen;          /* the Digitone's count of chord ops it refused as a full chord (jlapp_set_chord_refused) already said */
     uint8_t loop_ok;                   /* the unit carries out JLAPP_ACT_LOOP (jlapp_set_loop_unit): else the step modes' loop pads only move the view */
@@ -373,6 +374,8 @@ void jlapp_set_chord_refused(struct jlapp *a, uint32_t count);
 /* The chord gesture's read of the held step's notes (the Digitone's STEP NOTES, 71, dn2-wishes lpcmd): jlapp_set_step_notes(ok) every pass (jdl.notes_ok; a unit that never calls it is never asked); jlapp_step_notes_due:
  * 1 once when the firmware is to send the read (*track, *step) now (at the start of a hold, and 80 ms after each key of it; never periodic), else 0; jlapp_on_step_notes: its answer */
 void jlapp_set_step_notes(struct jlapp *a, int ok);
+/* every pass: the unit can mute a step (JLAPP_STEP_MUTE; the Digitone's STEP MUTE, jdl.mute_ok); 0: Mute held + a step pad says NO STEP MUTE and writes nothing */
+void jlapp_set_step_mute(struct jlapp *a, int ok);
 int jlapp_step_notes_due(struct jlapp *a, uint8_t *track, uint8_t *step);
 void jlapp_on_step_notes(struct jlapp *a, const struct jdl_step_notes *sn);
 /* A unit that plays a loop right only when the loop's steps divide the pattern's length (after an extension) (the Digitone's page-set routine) declares it here (default 0: the loop is the unit's own and

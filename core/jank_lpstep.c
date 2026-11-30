@@ -307,7 +307,7 @@ static size_t step_mute_press(struct jlst *s, const struct jlst_ctx *c, unsigned
     unsigned step = lst_view(s) + k, abs_page = step / 16u;
     uint8_t track = c->n->track;
     struct jdl_step *st;
-    if (!JLAPP_STEP_MUTE || !lst_shown(s, step) || max < 1 || !is_of(s, abs_page, track) || abs_page >= s->pages_known)
+    if (!JLAPP_STEP_MUTE || !c->step_mute || !lst_shown(s, step) || max < 1 || !is_of(s, abs_page, track) || abs_page >= s->pages_known)
         return 0;
     if (on_drum(c) && track < JLN_LANE0)
         return 0;

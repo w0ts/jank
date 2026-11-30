@@ -42,6 +42,7 @@ void jlapp_init(struct jlapp *a, const struct jln_scale *scale)
     a->minor_idx = JLS_MINOR;
     a->play_ok = 1;
     a->chord_add = 1;
+    a->step_mute_ok = 1;
     a->step_kind = JLST_MELODIC;
     jlst_init(&a->step, JLST_MELODIC);
     jlmx_init(&a->mix);
@@ -529,6 +530,7 @@ static struct jlst_ctx step_ctx(const struct jlapp *a, struct jln *n)
     c.recording = a->record_on;
     c.loop_ok = a->loop_ok;
     c.chord_add = a->chord_add;
+    c.step_mute = a->step_mute_ok;
     c.loop_per_track = a->loop_per_track;
     c.loop_whole = a->loop_whole;
     c.loop_extend = a->loop_extend;
@@ -675,7 +677,7 @@ static size_t step_mute_pad(struct jlapp *a, const struct jlx_ev *ev, struct jla
     uint8_t t;
     *taken = 0;
     if (ev->row >= 4u) {
-        if (!JLAPP_STEP_MUTE) {
+        if (!JLAPP_STEP_MUTE || !a->step_mute_ok) {
             *taken = 1;
             if (why_due(a))
                 jlapp_say(a, "NO STEP MUTE");
@@ -1350,6 +1352,8 @@ void jlapp_set_loop_unit(struct jlapp *a, int loop_ok, int per_track, unsigned m
 void jlapp_set_chord_add(struct jlapp *a, int ok) { a->chord_add = ok != 0; }
 
 void jlapp_set_step_notes(struct jlapp *a, int ok) { a->step_notes = ok != 0; }
+
+void jlapp_set_step_mute(struct jlapp *a, int ok) { a->step_mute_ok = ok != 0; }
 
 int jlapp_step_notes_due(struct jlapp *a, uint8_t *track, uint8_t *step)
 {
