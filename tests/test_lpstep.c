@@ -44,6 +44,7 @@ static void rig_init(struct rig *r, enum jlst_kind kind)
     r->c.loop_max = 0;
     r->c.lanes = 0;                    /* (the parts and lanes layout: only in the tests of it: lane_rig) */
     r->c.recording = 0;
+    r->c.mute = 0;                     /* (the muted tracks: only in the tests of them; it was left as the stack had it, so the drum quadrant sometimes lit MUTED) */
     memset(r->recent, 0, sizeof r->recent);
 }
 
