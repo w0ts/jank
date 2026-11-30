@@ -212,12 +212,37 @@ int jlmx_cue_press(struct jlmx *s, uint8_t x, uint8_t y, uint32_t now_ms, struct
         return 0;
     }
     s->cue_tap_track = JLMX_NO_CUE_TAP;   /* a third tap starts afresh */
-    s->cue ^= 1u << track;
+    if (s->cue_unit) {                 /* the Digitone cues one track: the cued one off, else this one */
+        s->cue = jlmx_cued(s, track) ? 0u : 1u << track;
+        s->cue_mode = s->cue ? 1u : 0u;
+        s->cue_held = 1;
+        s->cue_hold_ms = now_ms;
+    } else {
+        s->cue ^= 1u << track;
+    }
     memset(w, 0, sizeof *w);
     w->kind = JLMX_WRITE_CUE;
     w->mask = (uint16_t)s->cue;
+    w->value = w->mask ? 1u : 0u;
     return 1;
 }
+
+void jlmx_set_cue_unit(struct jlmx *s, uint8_t mode, uint16_t mask, uint32_t now_ms, int ack)
+{
+    if (!s->cue_unit) {                /* the first word of the Digitone's: from here its cue is the truth */
+        s->cue_unit = 1;
+        s->cue_held = 0;
+    }
+    if (ack)
+        s->cue_held = 0;
+    else if (s->cue_held && (uint32_t)(now_ms - s->cue_hold_ms) < JLMX_CUE_HOLD_MS)
+        return;
+    s->cue_held = 0;
+    s->cue = mask;
+    s->cue_mode = mode;
+}
+
+void jlmx_cue_unit_off(struct jlmx *s) { s->cue_unit = 0; }
 
 static void value_write(struct jlmx *s, uint8_t track, uint8_t view, uint8_t v, struct jlmx_write *w)
 {

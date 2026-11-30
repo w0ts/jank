@@ -1664,6 +1664,43 @@ static void test_the_mixer_opens_on_the_overview(void)
     CHECK(a.mix.view == JLMX_PAN);
 }
 
+/* protocol 13: the pads show the Digitone's cue and a double tap writes one track (vel = the mode) */
+static void test_the_cue_pads_follow_the_digitones_cue_on_protocol_13(void)
+{
+    struct jlapp a = fresh_list();
+    struct jlapp_act o;
+    struct jdl_live7 l7;
+    jlapp_tick(&a, 1000);
+    acts(&a, top(CAPTURE, 127), &o);
+    memset(&l7, 0, sizeof l7);
+    l7.p13_valid = 1;
+    l7.cue_mode = JDL_CUE_DIM;
+    l7.cue_mask = 0x0020u;                                         /* the Digitone cues track 6 */
+    jlapp_on_live7(&a, &l7);
+    CHECK(jlmx_cued(&a.mix, 5) && !jlmx_cued(&a.mix, 3) && a.mix.cue_unit);
+    jlapp_tick(&a, 2000);
+    CHECK(acts(&a, pad(3, 0, 100), &o) == 0 && acts(&a, pad(3, 0, 0), &o) == 0 && acts(&a, pad(3, 0, 100), &o) == 1 && o.kind == JLAPP_ACT_CUE && o.note == 0x08 && o.step == 0 && o.vel == 1);   /* track 4: the cue moves (one track) */
+    CHECK(jlmx_cued(&a.mix, 3) && !jlmx_cued(&a.mix, 5));
+    CHECK(strcmp(msg(&a), "CUE TRACK 4") == 0);
+    jlapp_on_live7(&a, &l7);                                       /* an older status (still track 6) right after the press is not believed */
+    CHECK(jlmx_cued(&a.mix, 3) && !jlmx_cued(&a.mix, 5));
+    l7.cue_mask = 0x0008u;
+    l7.cue_ack = 1;
+    jlapp_on_live7(&a, &l7);                                       /* CUE SET's answer */
+    CHECK(jlmx_cued(&a.mix, 3));
+    jlapp_tick(&a, 4000);
+    CHECK(acts(&a, pad(3, 0, 100), &o) == 0 && acts(&a, pad(3, 0, 0), &o) == 0 && acts(&a, pad(3, 0, 100), &o) == 1 && o.kind == JLAPP_ACT_CUE && o.note == 0 && o.step == 0 && o.vel == 0 && !jlmx_cued(&a.mix, 3));   /* the cued track again: off */
+    l7.cue_ack = 0;
+    l7.cue_mask = 0x0100u;                                         /* switched on the Digitone's panel: tracks 9-16 are the other bank */
+    l7.cue_mode = JDL_CUE_BRIGHT;
+    jlapp_tick(&a, 6000);
+    jlapp_on_live7(&a, &l7);
+    CHECK(jlmx_cued(&a.mix, 8) && !jlmx_cued(&a.mix, 3));
+    l7.p13_valid = 0;                                              /* a Digitone without the cue: local again */
+    jlapp_on_live7(&a, &l7);
+    CHECK(!a.mix.cue_unit);
+}
+
 static void test_the_overviews_mute_and_solo_rows_toggle_tracks_and_row_8_does_nothing(void)
 {
     struct jlapp a = fresh_list();
@@ -1675,7 +1712,7 @@ static void test_the_overviews_mute_and_solo_rows_toggle_tracks_and_row_8_does_n
     CHECK(acts(&a, pad(2, 2, 100), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 0 && o.note == 0x05 && a.mix.view == JLMX_OVERVIEW);   /* row 6: track 3 muted too */
     CHECK(acts(&a, pad(0, 2, 100), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 0 && o.note == 0x04);                                  /* and track 1 unmuted */
     CHECK(acts(&a, pad(1, 1, 100), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 1 && o.note == 0x02);                                  /* row 7: track 2 soloed */
-    CHECK(acts(&a, pad(3, 0, 100), &o) == 0 && acts(&a, pad(3, 0, 0), &o) == 0 && acts(&a, pad(3, 0, 100), &o) == 1 && o.kind == JLAPP_ACT_CUE && o.note == 0x08 && o.step == 0 && strcmp(msg(&a), "CUE TRACK 4") == 0);   /* row 8: tap, release, tap again cues track 4 (the host sends nothing yet) */
+    CHECK(acts(&a, pad(3, 0, 100), &o) == 0 && acts(&a, pad(3, 0, 0), &o) == 0 && acts(&a, pad(3, 0, 100), &o) == 1 && o.kind == JLAPP_ACT_CUE && o.note == 0x08 && o.step == 0 && strcmp(msg(&a), "CUE TRACK 4") == 0);   /* row 8: tap, release, tap again cues track 4 vel 0 here: local state, no Digitone with the cue */
     CHECK(acts(&a, pad(1, 0, 100), &o) == 0 && a.mix.view == JLMX_OVERVIEW);                                                              /* row 8: nothing */
     jlapp_set_mixer_writes(&a, 0);
     say_nothing_yet(&a);
@@ -2335,6 +2372,7 @@ int main(void)
     test_scene_buttons_pick_the_view_and_say_it();
     test_the_mixer_opens_on_the_overview();
     test_the_overviews_mute_and_solo_rows_toggle_tracks_and_row_8_does_nothing();
+    test_the_cue_pads_follow_the_digitones_cue_on_protocol_13();
     test_up_and_down_are_the_mixers_banks();
     test_the_faders_follow_the_digitone_and_a_tap_writes();
     test_a_held_fader_pad_slides_slowly();

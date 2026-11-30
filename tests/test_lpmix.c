@@ -161,6 +161,28 @@ static void test_the_overviews_bottom_row_is_a_cue_pad_per_track_toggled_by_a_do
     CHECK(!jlmx_cue_press(&s, 0, 0, 5000, &w) && !jlmx_cue_press(&s, 0, 0, 5100, &w));
 }
 
+static void test_the_cue_follows_the_digitone_one_track_at_a_time(void)
+{
+    struct jlmx s;
+    struct jlmx_write w;
+    jlmx_init(&s);
+    jlmx_on_mixer(&s, &(struct jdl_mixer){0}, 0);
+    jlmx_set_cue_unit(&s, JDL_CUE_DIM, 0x0004u, 100, 0);                                                /* the Digitone cues track 3 */
+    CHECK(s.cue_unit && jlmx_cued(&s, 2) && !jlmx_cued(&s, 1) && colour(&s, 2, 0) == JLMX_COLOR_CUE && colour(&s, 1, 0) == JLMX_COLOR_NOCUE);
+    CHECK(!jlmx_cue_press(&s, 5, 0, 1000, &w) && jlmx_cue_press(&s, 5, 0, 1100, &w) && w.kind == JLMX_WRITE_CUE && w.mask == 0x0020u && w.value == 1u);   /* track 6: DIM, the one track */
+    CHECK(jlmx_cued(&s, 5) && !jlmx_cued(&s, 2));
+    jlmx_set_cue_unit(&s, JDL_CUE_DIM, 0x0004u, 1500, 0);                                               /* an older status within the hold: not taken */
+    CHECK(jlmx_cued(&s, 5) && !jlmx_cued(&s, 2));
+    jlmx_set_cue_unit(&s, JDL_CUE_DIM, 0x0004u, 1100 + JLMX_CUE_HOLD_MS, 0);                            /* after it: the Digitone's word */
+    CHECK(jlmx_cued(&s, 2) && !jlmx_cued(&s, 5) && s.cue_mode == JDL_CUE_DIM);
+    CHECK(!jlmx_cue_press(&s, 2, 0, 3000, &w) && jlmx_cue_press(&s, 2, 0, 3100, &w) && w.mask == 0 && w.value == 0 && !s.cue);   /* the cued track: off */
+    jlmx_set_cue_unit(&s, JDL_CUE_BRIGHT, 0x0002u, 3200, 1);                                            /* CUE SET's answer is taken at once */
+    CHECK(jlmx_cued(&s, 1) && s.cue_mode == JDL_CUE_BRIGHT && colour(&s, 1, 0) == JLMX_COLOR_CUE);
+    jlmx_cue_unit_off(&s);
+    CHECK(!s.cue_unit);
+    CHECK(!jlmx_cue_press(&s, 4, 0, 5000, &w) && jlmx_cue_press(&s, 4, 0, 5100, &w) && w.mask == 0x0012u);   /* local again: bits toggle */
+}
+
 static void test_volume_faders_light_up_to_the_first_step_not_passed(void)
 {
     struct jdl_mixer m = mixer();
@@ -510,6 +532,7 @@ int main(void)
     test_the_overviews_value_rows_open_their_sub_mode();
     test_the_overviews_mute_and_solo_rows_toggle_a_track();
     test_the_overviews_bottom_row_is_a_cue_pad_per_track_toggled_by_a_double_tap();
+    test_the_cue_follows_the_digitone_one_track_at_a_time();
     test_volume_faders_light_up_to_the_first_step_not_passed();
     test_the_sends_use_their_own_steps();
     test_pan_is_a_bar_from_the_centre();

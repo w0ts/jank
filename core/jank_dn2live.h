@@ -22,6 +22,7 @@
 #define JDL_CMD_MIXER 45u              /* read the mixer: every track's VOL, PAN, sends and LEVEL, the mute and solo masks */
 #define JDL_CMD_MIXER_SET 56u          /* set one value of one track (stage 6) */
 #define JDL_CMD_MUTE_SET 57u           /* set the mute or the solo mask (stage 6) */
+#define JDL_CMD_CUE_SET 70u            /* set the track cue (dn2-wishes branch claude/cue, protocol 13: written to its spec, NOT tested on a Digitone) */
 #define JDL_CMD_RECORD 58u             /* u8 on: 0 off, 1 on, 255 read -> u8 on (stage 7, dn2-wishes 2026-11-24 measured format, NOT built there yet): the Digitone's own live record. On = what
                                         * [RECORD]+[PLAY] does but it does not start the sequencer (it only arms while stopped); off = what [PLAY] does during live record. Status 6 while GRID or
                                         * STEP RECORDING is on; 2 on a build without it. PLAY's notes are recorded as its keys' are (its quantise, PLAY's velocity, on the PLAYED track) */
@@ -106,6 +107,10 @@ struct jdl_live7 {
     uint8_t edit, active_trk, mix, loopc, pat;   /* bytes 119..123: edit counter, active track 0..15, mute/solo counter, loop/length counter, UI pattern (255 none) */
     uint8_t p12_valid;                 /* protocol >= 12 and the answer has JDL_P12_STATUS_BYTES (125): the mixer counter came */
     uint8_t fad;                       /* byte 124: the mixer / fader counter (VOL, PAN, DEL, REV, CHR, LEVEL of any track), u8, wraps */
+    uint8_t p13_valid;                 /* protocol >= 13 and the answer has JDL_P13_STATUS_BYTES (128): the track cue came */
+    uint8_t cue_mode;                  /* byte 125: enum jdl_cue_mode */
+    uint16_t cue_mask;                 /* bytes 126..127, big-endian: the cued track (at most one bit) */
+    uint8_t cue_ack;                   /* this copy came from CUE SET's answer (the state after the write), not from a status */
     uint8_t counters;                  /* the two counters below came */
     uint32_t applied, refused;
 };
@@ -224,6 +229,9 @@ struct jdl_chain {
 #define JDL_LOOP2_STATUS_BYTES 119u
 #define JDL_P11_STATUS_BYTES 124u      /* LIVE STATUS protocol 11: the change signals, bytes 119..123 */
 #define JDL_P12_STATUS_BYTES 125u      /* LIVE STATUS protocol 12: the mixer counter, byte 124 */
+#define JDL_P13_STATUS_BYTES 128u      /* LIVE STATUS protocol 13: the track cue, bytes 125..127 */
+#define JDL_CUE_MODE_BYTE 125u         /* 0 off, 1 dim, 2 bright; then u16 big-endian: the cued track's bit (bit t = track t + 1), 0 when off */
+enum jdl_cue_mode { JDL_CUE_OFF = 0, JDL_CUE_DIM = 1, JDL_CUE_BRIGHT = 2 };
 #define JDL_FAD_BYTE 124u
 #define JDL_EDIT_BYTE 119u
 #define JDL_ACTIVE_BYTE 120u
@@ -337,6 +345,7 @@ struct jdl {
     uint8_t scale_ok;                  /* SCALE has not been refused (status 2): 1 until it is */
     uint8_t scale_set_ok;              /* SCALE SET has not been refused (an older Digitone build): 1 until it is */
     uint32_t scale_set_refused;        /* SCALE SET answered 2 by a build that has it (protocol >= 5): that write refused, the next may go */
+    uint32_t cue_set_refused;          /* CUE SET answered 2 (a bad argument), 4 or 5: that request only */
     uint8_t mix_set_ok;                /* MIXER SET / MUTE SET have not been refused by a build without them: 1 until they are */
     uint32_t mix_set_refused;          /* ... answered 2 or 5 by a build that has them: that write refused */
     uint8_t chord_ok;                  /* STEP op 3 (add a note to the chord) has not been refused (status 2: a build without it): 1 until it is */
@@ -426,6 +435,12 @@ int jdl_take_mixer(struct jdl *d, struct jdl_mixer *out);
  * MIXER SET {track 0..15 (255 = the active one), param (enum jdl_mix_param), value 0..127}; MUTE SET {which 0 mute / 1 solo, u16 mask (bit t = track t + 1)}: the whole mask */
 size_t jdl_mixer_set(struct jdl *d, uint32_t now_ms, uint8_t track, enum jdl_mix_param param, uint8_t value, uint8_t *out, size_t cap);
 size_t jdl_mute_set(struct jdl *d, uint32_t now_ms, uint8_t which, uint16_t mask, uint8_t *out, size_t cap);
+/* CUE SET (70, protocol 13 only; 0 and nothing sent on an older Digitone, when not live, a mode over 2 or more than one bit): request `u8 mode (0 off, 1 dim, 2 bright), u16 mask` (big-endian,
+ * bit t = track t + 1, at most one bit, 0 = off), reply the same 3 bytes (the state after: it comes back through jdl_take_live7 with cue_ack set). One request per call, no retry: status 2 or 5
+ * ends that request (counted in cue_set_refused), 4 (not live) is live control's usual: LIVE ON again. The state also comes with every LIVE STATUS (bytes 125..127) */
+size_t jdl_cue_set(struct jdl *d, uint32_t now_ms, uint8_t mode, uint16_t mask, uint8_t *out, size_t cap);
+/* 1 while the last LIVE STATUS has the track cue (protocol 13) */
+int jdl_proto13(const struct jdl *d);
 /* RECORD (58): on 0 / 1 (255 reads). 0 unless live control is on and the Digitone has not said it lacks RECORD */
 size_t jdl_record(struct jdl *d, uint32_t now_ms, uint8_t on, uint8_t *out, size_t cap);
 /* PAGES (67): loop the pages whose bit is set (0: all pages, no loop). 0 bytes for a mask past JDL_PAGES_MASK_MAX or once the build has refused it. jdl_take_pages: the last answer's
