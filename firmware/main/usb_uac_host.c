@@ -415,6 +415,21 @@ static void add_device(uint8_t address)
     }
     if (d.uac2)
         ask_clocks(h, &d);
+#if JK_DN2_AUDIO
+    if (dn2) {                           /* hostdiag_uacparse: what ju_parse / the clock ranges left, for the first alternate setting */
+        g_hostdiag.uac_cfglen = c->wTotalLength;
+        g_hostdiag.uac_alts = d.n;
+        g_hostdiag.uac_uac2 = d.uac2;
+        if (d.n) {
+            g_hostdiag.uac_mps = d.alt[0].mps;
+            g_hostdiag.uac_ch = d.alt[0].channels;
+            g_hostdiag.uac_sub = d.alt[0].subframe;
+            g_hostdiag.uac_nrates = d.alt[0].nrates;
+            g_hostdiag.uac_clock = d.alt[0].clock;
+            g_hostdiag.uac_rate0 = d.alt[0].nrates ? d.alt[0].rates[0] : 0u;
+        }
+    }
+#endif
     if (ju_choose(&d, &pick)) {
         ESP_LOGW(TAG, "device %u: audio, but no 44.1 / 48 kHz stream that fits", address);
 #if JK_DN2_AUDIO
