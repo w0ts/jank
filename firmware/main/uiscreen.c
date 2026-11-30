@@ -19,6 +19,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include "esp_mac.h"
 #include "app.h"
 #include "board.h"
 #include "driver/temperature_sensor.h"
@@ -582,6 +583,11 @@ uint8_t uis_contrast(void) { return (uint8_t)((s_prefs.bright * 255u + 50u) / 10
 void uis_init(void)
 {
     uis_dn2_init();
+    {
+        uint8_t mac[6] = {0};
+        if (esp_efuse_mac_get_default(mac) == ESP_OK)      /* the AP name field starts as this unit's own, "Jank-6DE0" (usb.c's name) */
+            snprintf(s_ap_name, sizeof s_ap_name, "Jank-%02X%02X", mac[4], mac[5]);
+    }
     prefs_load();
     midi_set_clk_rate(s_prefs.rate);
     esp_register_shutdown_handler(prefs_flush_at_restart);

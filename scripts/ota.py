@@ -148,9 +148,17 @@ class Midi:
         self.lines = Lines()
 
     def _find(self, port):
-        names = port.get_ports()
-        lower = [n.lower() for n in names]
-        return lower.index(self.name.lower()) if self.name.lower() in lower else None
+        """The port's index: the exact name (any case) first, else the first "<name>-XXXX" (firmware since 2026-11-30 names each unit
+        Jank-XXXX, the MAC's last two octets; CoreMIDI may add a trailing " 1"). Several units and no exact name: name the one wanted
+        (--port Jank-6DE0)."""
+        lower = [n.lower() for n in port.get_ports()]
+        want = self.name.lower()
+        if want in lower:
+            return lower.index(want)
+        for i, n in enumerate(lower):
+            if n.startswith(want + "-"):
+                return i
+        return None
 
     def open(self):
         out, inp = self.rtmidi.MidiOut(), self.rtmidi.MidiIn()

@@ -454,7 +454,7 @@ const char *jk_half_beats(int halves, char *out);
 int jk_led_lit(uint32_t net, int joined, int64_t beat_ub, int32_t mpb, uint32_t quantum);
 /* the session's beat at beat_ub is its bar's first (by quantum): with AUTO BAR locked, that flash shows the music's 1 */
 int jk_led_bar_one(int64_t beat_ub, uint32_t quantum);
-#define JK_LED_ONE_RGB 40, 18, 0       /* the locked 1's flash: amber (the other flashes keep the network's colour) */
+#define JK_LED_ONE_RGB 40, 28, 5       /* the 1's flash: the LCD's amber (palette warn 255/176/32) scaled to the LED's 40 (the other flashes keep the network's colour) */
 
 /* the GROUP after this one, 9 wraps to 1 */
 uint32_t jk_next_group(uint32_t group);

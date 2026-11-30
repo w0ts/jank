@@ -116,7 +116,7 @@ the page, send `beat` on the control line (SysEx on the MIDI port, [jank_sysex.h
   by 2.0 the session's bar moves onto it in whole beats (`jbl_bar_step`, the tempo untouched; an armed start re-targets the
   moved grid's next bar line). A later move needs a lead of 3.0 held 8 beats. Reset (listening again, the bar left where
   it is): the tracker stopped, a new audio stream (a tempo jump is not one: `DOWN_JUMP_RESET` in beat.c). A beat nudge (`nudge beat`, the PHASE) no longer makes it
-  MANUAL (M2h): AUTO BAR keeps placing the 1 and the PHASE rides on it (docs/firmware.md). The LED's bar flash turns amber while locked. RAM: 2.2 KB plus a 2.9 KB segment ring in PSRAM.
+  MANUAL (M2h): AUTO BAR keeps placing the 1 and the PHASE rides on it (docs/firmware.md). The LED's bar flash is amber (the LCD's amber, 40/28/5) on Link's beat 1 of the quantum, locked or not, the LCD's rule (2026-11-30; it was amber only while locked). RAM: 2.2 KB plus a 2.9 KB segment ring in PSRAM.
   **M2k: every start on the first beat.** The user saw the first beat after a Start read 3, off the music's 1. Two
   causes, reproduced in the host model (tests/test_solo.c, a Start pressed at 100 places in the bar, the estimator's 1
   found after START WAIT ran out, 2 beats off): with LINK TRANSPORT IGNORE / FOLLOW the Start let the MIDI clock start on

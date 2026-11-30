@@ -73,6 +73,30 @@ static DRAM_ATTR const struct board LCD2 = {
 };
 #endif
 
+#if CONFIG_JANK_BOARD_AUTO
+/* "ESP32-S3-N16R8 MINI" (NICE!MCU, Type-C, BOOT + RESET, a red power LED, one RGB LED), a bare board like the XIAO with a
+ * TLV320DAC3100 headphone DAC planned (not wired, no driver yet: no pins here). Measured 2026-11-30: ESP32-S3 QFN56 v0.2,
+ * 16 MB quad flash (JEDEC b3 4018), 8 MB PSRAM, MAC 8c:45:98:8d:07:54; the RGB LED is a WS2812 on GPIO48 (seen lit by a
+ * bit-banged frame, colour order GRB by the owner's report). Everything else is the XIAO's: BOOT is the button, MIDI TX
+ * is the XIAO's GPIO43 as an UNCONNECTED placeholder (nothing is wired to it), no bench or UI pins, USB device only. */
+static DRAM_ATTR const struct board N16R8 = {
+    .name = "n16r8", .model = "N16R8",
+    .button_gpio = 0, .button_active_low = 1,
+    .led_rgb_gpio = 48, .led_mono_gpio = -1, .led_count = 1,
+    .midi_tx_gpio = 43, .midi_source_gpio = -1, .midi_tx_more = {-1, -1}, .midi_tx_invert = 0, .midi_tx_drive = -1,
+    .bench_clk_gpio = -1, .bench_rst_gpio = -1,
+    .clk_gpio = -1, .rst_gpio = -1, .v5_en_gpio = -1,
+    .i2c_sda_gpio = -1, .i2c_scl_gpio = -1,
+    .btn_up_gpio = -1, .btn_down_gpio = -1, .btn_yes_gpio = -1, .btn_no2_gpio = -1, .oled = 0,
+    .lcd = 0, .lcd_mosi_gpio = -1, .lcd_sclk_gpio = -1, .lcd_cs_gpio = -1, .lcd_dc_gpio = -1, .lcd_rst_gpio = -1, .lcd_bl_gpio = -1,
+    .cc_scl_gpio = -1, .cc_sda_gpio = -1, .cc_int_gpio = -1,
+    .host_en_gpio = -1, .vbus_sense_gpio = -1, .line_detect_gpio = -1, .pump_gpio = -1,
+    .usbport_tusb320 = 0, .usbport_moaudius = 0,
+    .bridge_slots_psram = 1, .host_audio = 0,   /* as the XIAO: the same internal RAM (octal PSRAM, no more RAM than it) */
+    .has_linein = 0, .linein_gpio = -1, .linesense_gpio = -1, .cell_gpio = -1, .cell_div = 1, .cell_empty_mv = 0,
+};
+#endif
+
 #if CONFIG_JANK_BOARD_MINI22
 /* jank mini 2.2 (ESP32-S3-WROOM-1U-N8R2), from hardware/mini2/parts.py and README.md on hw/mini2.2 (2026-11-15): NO = BOOT
  * (SW1), two WS2812B-2020 on GPIO35, the D-pad 10 / 37 / 36 to GND, the screen J10 on I2C SCL 11 / SDA 12 (R60 / R61 10 k),
@@ -115,23 +139,31 @@ const char *board_how(void)
 }
 
 #if CONFIG_JANK_BOARD_AUTO
-/* The two boards differ in their flash chip: the LCD-2 has a 16 MB W25Q128 (docs/lcd2.md, its schematic U5), the XIAO 8 MB
- * (one measured 2026-11-22: GigaDevice c8 4017, 8 MB). The chip says its own size: no pin is touched. (A first version
- * probed the LCD-2's motion sensor on GPIO47 / 48; on the XIAO that hung the start, measured 2026-11-22.) A XIAO "Plus"
- * (16 MB) would be taken for the LCD-2: it is not a supported board. */
+/* The ESP32-S3 has no board id: the boards differ only in the parts around it, and the flash chip says what it is with no pin
+ * touched. The N16R8 MINI has a 16 MB chip with JEDEC id b3 4018 (measured 2026-11-30); the LCD-2 a 16 MB W25Q128 (docs/lcd2.md,
+ * its schematic U5; its id is NOT measured yet, the unit has not arrived); the XIAO 8 MB (measured 2026-11-22: GigaDevice
+ * c8 4017). So: the N16R8's exact id first, else 16 MB or more is the LCD-2, else the XIAO. A vendor changing the flash chip on
+ * a board would mis-detect it (the overrides are a later step). (A first version probed the LCD-2's motion sensor on GPIO47 /
+ * 48; on the XIAO that hung the start, measured 2026-11-22.) A XIAO "Plus" (16 MB) would be taken for the LCD-2. */
+#define FLASH_ID_N16R8 0xb34018u
 void board_init(void)
 {
-    uint32_t flash = 0;
+    uint32_t flash = 0, id = 0;
     if (esp_flash_get_physical_size(NULL, &flash) != ESP_OK)
         flash = 0;
-    if (flash >= 16u * 1024u * 1024u) {
+    if (esp_flash_read_id(NULL, &id) != ESP_OK)
+        id = 0;
+    if (id == FLASH_ID_N16R8) {
+        g_board = &N16R8;
+        s_how = "flash id b3 4018";
+    } else if (flash >= 16u * 1024u * 1024u) {
         g_board = &LCD2;
         s_how = "flash 16 MB";
     } else {
         g_board = &XIAO;
         s_how = flash ? "flash 8 MB" : "default";
     }
-    ESP_LOGI(TAG, "%s (%s; flash %lu MB)", g_board->name, s_how, (unsigned long)(flash >> 20));
+    ESP_LOGI(TAG, "%s (%s; flash %lu MB, id %06lx)", g_board->name, s_how, (unsigned long)(flash >> 20), (unsigned long)id);
 }
 #else
 void board_init(void)
