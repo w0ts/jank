@@ -371,6 +371,7 @@ void jlapp_set_chord_add(struct jlapp *a, int ok);
 void jlapp_set_loop_whole(struct jlapp *a, int whole);
 void jlapp_on_loop(struct jlapp *a, uint8_t start, uint8_t len);
 int jlapp_step_urgent(const struct jlapp *a);
+int jlapp_step_stale(struct jlapp *a);   /* 1 once: a pushed note played on a step the page shows empty (set on the Digitone): read the pages now */
 
 /* an end for every pad that is down (the Launchpad went away): acts, at most max; returns how many */
 size_t jlapp_release_acts(struct jlapp *a, struct jlapp_act *out, size_t max);

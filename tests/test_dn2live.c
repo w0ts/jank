@@ -61,7 +61,6 @@ static struct jdl live(uint32_t t)
     CHECK(jdl_poll(&d, t, out, sizeof out) > 0);
     reply(&d, JDL_CMD_LIVE, 0);
     CHECK(jdl_is_live(&d));
-    d.req_ms = t - JDL_GAP_MS;         /* (the LIVE ON above is long past for the rate limit: these tests send their own requests from t on) */
     return d;
 }
 
@@ -163,7 +162,7 @@ static void test_the_lease_running_out(void)
     jdl_track(&d, 100, 2, out, sizeof out);
     reply(&d, JDL_CMD_TRACK, 4);                                                             /* status 4: live control is off */
     CHECK(d.state == JDL_ASKING && !jdl_is_live(&d));
-    n = jdl_poll(&d, 100u + JDL_GAP_MS, out, sizeof out);
+    n = jdl_poll(&d, 101, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 5 && body[2] == JDL_CMD_LIVE && body[3] == 1);   /* LIVE ON at once, not a second later */
 }
 
@@ -297,12 +296,12 @@ static void test_the_sequence_wrapping_in_the_stale_rule(void)
     const uint8_t t[1] = {4};
     d.seq = 0xFFFC;
     CHECK(jdl_track(&d, 10, 1, out, sizeof out) > 0);                                        /* select 0xFFFD */
-    CHECK(jdl_track_read(&d, 40, out, sizeof out) > 0);                                      /* read 0xFFFE: after the select */
+    CHECK(jdl_track_read(&d, 20, out, sizeof out) > 0);                                      /* read 0xFFFE: after the select */
     reply_to(&d, d.seq, JDL_CMD_TRACK, 0, t, 1);
     CHECK(jdl_take_active(&d) == 4);
     d.seq = 0xFFFF;                                                                          /* the next requests wrap: read 0x0000 is still after select 0xFFFD */
-    CHECK(jdl_track(&d, 60, 1, out, sizeof out) > 0);                                        /* select 0x0000 */
-    CHECK(jdl_track_read(&d, 90, out, sizeof out) > 0);                                      /* read 0x0001 */
+    CHECK(jdl_track(&d, 30, 1, out, sizeof out) > 0);                                        /* select 0x0000 */
+    CHECK(jdl_track_read(&d, 40, out, sizeof out) > 0);                                      /* read 0x0001 */
     reply_to(&d, d.seq, JDL_CMD_TRACK, 0, t, 1);
     CHECK(jdl_take_active(&d) == 4);
 }
@@ -386,7 +385,7 @@ static void test_play_is_asked_again_on_a_new_connection_and_not_before_live(voi
     jdl_init(&d);                                                                            /* the Launchpad or Digitone came again */
     jdl_poll(&d, 100, out, sizeof out);
     reply_to(&d, d.seq, JDL_CMD_LIVE, 0, NULL, 0);
-    CHECK(jdl_probe_play(&d, 140, out, sizeof out) > 0);
+    CHECK(jdl_probe_play(&d, 110, out, sizeof out) > 0);
 }
 
 /* a STEPS answer for (track, page, pages, length): 16 steps, step i with flags 0x0381 (a note trig) when trigs[i], else 0x0300, note 40 + i, vel 100, len 14 */
@@ -419,7 +418,7 @@ static void test_reading_a_page_of_steps(void)
     uint8_t out[64], body[32], data[104], trigs[16] = {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1};
     size_t n = jdl_steps_read(&d, 10, 3, 1, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 5 && body[2] == JDL_CMD_STEPS && body[3] == 3 && body[4] == 1);
-    CHECK(jdl_steps_read(&d, 10, 16, 0, out, sizeof out) == 0 && jdl_steps_read(&d, 10, 0, 8, out, sizeof out) == 0 && jdl_steps_read(&d, 40, 0, 7, out, sizeof out) > 0);   /* only tracks 0..15, pages 0..7 (128 steps) */
+    CHECK(jdl_steps_read(&d, 10, 16, 0, out, sizeof out) == 0 && jdl_steps_read(&d, 10, 0, 8, out, sizeof out) == 0 && jdl_steps_read(&d, 10, 0, 7, out, sizeof out) > 0);   /* only tracks 0..15, pages 0..7 (128 steps) */
     CHECK(!jdl_take_page(&d, &pg));
     reply_to(&d, d.seq, JDL_CMD_STEPS, 0, data, steps_data(data, 3, 1, 4, 64, trigs));
     CHECK(jdl_take_page(&d, &pg) && pg.track == 3 && pg.page == 1 && pg.pages == 4 && pg.length == 64);
@@ -816,7 +815,7 @@ static void test_reading_the_patterns(void)
     uint8_t out[64], body[16];
     size_t n = jdl_patterns_read(&d, 10, 3, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 4 && body[2] == JDL_CMD_PATTERNS && body[3] == 3);            /* bank D */
-    n = jdl_patterns_read(&d, 40, JDL_BANK_PLAYING, out, sizeof out);
+    n = jdl_patterns_read(&d, 11, JDL_BANK_PLAYING, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 4 && body[3] == 255);                                         /* the playing pattern's bank */
     CHECK(jdl_patterns_read(&d, 12, 8, out, sizeof out) == 0);                                                 /* no bank I */
     CHECK(!jdl_take_patterns(&d, &p));
@@ -844,7 +843,7 @@ static void test_selecting_a_pattern(void)
     CHECK(n > 0 && request_body(out, n, body) == 5 && body[2] == JDL_CMD_PATTERN && body[3] == 17 && body[4] == 0);   /* B02, cued */
     n = jdl_pattern(&d, 11, 127, JDL_PATTERN_JUMP, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 5 && body[3] == 127 && body[4] == 1);
-    n = jdl_pattern(&d, 40, 99, JDL_PATTERN_READ, out, sizeof out);
+    n = jdl_pattern(&d, 12, 99, JDL_PATTERN_READ, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 5 && body[3] == 0 && body[4] == 255);                         /* a read: the pattern byte is 0 */
     CHECK(jdl_pattern(&d, 13, 128, JDL_PATTERN_CUE, out, sizeof out) == 0 && jdl_pattern(&d, 13, 1, 2, out, sizeof out) == 0);   /* what the Digitone would refuse */
     reply_to(&d, d.seq, JDL_CMD_PATTERN, 0, (uint8_t[]){5, 17}, 2);
@@ -856,7 +855,7 @@ static void test_selecting_a_pattern(void)
     CHECK(!jdl_take_pattern(&d, &p));
     reply_to(&d, d.seq, JDL_CMD_PATTERN, 2, NULL, 0);                                                          /* a build without PATTERN */
     CHECK(!d.pattern_ok && d.patterns_ok && jdl_is_live(&d));                                                  /* live control and the reads go on */
-    CHECK(jdl_pattern(&d, 20, 3, JDL_PATTERN_CUE, out, sizeof out) == 0 && jdl_patterns_read(&d, 60, 0, out, sizeof out) > 0);
+    CHECK(jdl_pattern(&d, 20, 3, JDL_PATTERN_CUE, out, sizeof out) == 0 && jdl_patterns_read(&d, 20, 0, out, sizeof out) > 0);
     jdl_init(&d);                                                                                              /* live control asked for afresh: tried again */
     CHECK(d.pattern_ok && jdl_pattern(&d, 21, 3, JDL_PATTERN_CUE, out, sizeof out) == 0);                      /* (not live yet) */
 }
@@ -878,8 +877,8 @@ static void test_transport(void)
     CHECK(jdl_take_transport(&d) == JDL_TR_PAUSED && jdl_take_transport(&d) == -1);                           /* once */
     reply_to(&d, d.seq, JDL_CMD_TRANSPORT, 0, (uint8_t[]){7}, 1);                                              /* not a state */
     CHECK(jdl_take_transport(&d) == -1);
-    n = jdl_probe_transport(&d, 60, out, sizeof out);
-    CHECK(n > 0 && request_body(out, n, body) == 4 && body[3] == 255 && jdl_probe_transport(&d, 61, out, sizeof out) == 0);   /* a read, once */
+    n = jdl_probe_transport(&d, 20, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) == 4 && body[3] == 255 && jdl_probe_transport(&d, 21, out, sizeof out) == 0);   /* a read, once */
     reply_to(&d, d.seq, JDL_CMD_TRANSPORT, 2, NULL, 0);                                                        /* a build without it */
     CHECK(!d.transport_ok && jdl_is_live(&d) && jdl_transport(&d, 30, JDL_TR_PLAY, out, sizeof out) == 0);
     jdl_init(&d);
@@ -903,7 +902,7 @@ static void test_chain(void)
     CHECK(jdl_chain_set(&d, 12, pats, 2, out, sizeof out) == 0);                                               /* no pattern 128 */
     n = jdl_chain_clear(&d, 13, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 4 && body[3] == 1);
-    n = jdl_chain_read(&d, 50, 8, out, sizeof out);
+    n = jdl_chain_read(&d, 14, 8, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 5 && body[3] == 255 && body[4] == 8);
     data[0] = 1;                                                                                               /* mode 1, 5 patterns, at the 2nd (position 1), from the 1st: 3 of them */
     data[1] = 0;
@@ -977,7 +976,7 @@ static void test_the_status_of_protocol_7(void)
     status7(&d, 30000, 7, JDL_P7_BYTES);
     CHECK(jdl_poll(&d, 30000 + JDL_STATUS_FAST_MS - 1u, out, sizeof out) == 0);
     CHECK(jdl_poll(&d, 30000 + JDL_STATUS_FAST_MS, out, sizeof out) > 0);                                      /* protocol 7: every 250 ms */
-    jdl_pattern(&d, 30000 + 2u * JDL_STATUS_FAST_MS - 30u, 1, JDL_PATTERN_CUE, out, sizeof out);               /* (another request does not delay it) */
+    jdl_pattern(&d, 30000 + 2u * JDL_STATUS_FAST_MS - 10u, 1, JDL_PATTERN_CUE, out, sizeof out);               /* (another request does not delay it) */
     CHECK(jdl_poll(&d, 30000 + 2u * JDL_STATUS_FAST_MS, out, sizeof out) > 0);
 }
 
@@ -1142,48 +1141,37 @@ static void test_the_loop_in_steps_in_live_status_protocol_10(void)
     CHECK(jdl_take_live7(&d, &s) && !s.loop_valid && s.loop_len == 0);
 }
 
-/* ---- the request rate (the Digitone parses SysEx inside its USB interrupt: every request costs it audio CPU; a loop measured at about 1,000 a second) ---- */
+/* ---- the request rate (the Digitone parses SysEx inside its USB interrupt: every request costs it audio CPU). A "not live" answer to any request made LIVE ON,
+ * request, "not live", LIVE ON ... at the USB round-trip speed (measured on the host: one request per 1 ms pass) ---- */
 #define RATE_SECONDS 60u
 
-struct rate { uint32_t total, per_sec[RATE_SECONDS], max_sec; };
+struct rate { uint32_t total, live_on, per_sec[RATE_SECONDS], max_sec; };
 
-static void rate_count(struct rate *r, uint32_t t_ms, size_t n)
+static void rate_count(struct rate *r, uint32_t t_ms, size_t n, int is_on)
 {
     if (!n)
         return;
     r->total++;
+    r->live_on += is_on;
     r->per_sec[t_ms / 1000u]++;
     if (r->per_sec[t_ms / 1000u] > r->max_sec)
         r->max_sec = r->per_sec[t_ms / 1000u];
 }
 
-/* every request the pump could make, as a caller with no schedule of its own would (the worst case): the limiter alone must hold it */
-static size_t greedy_reads(struct jdl *d, uint32_t t, uint8_t *out, size_t cap)
-{
-    size_t n;
-    if ((n = jdl_poll(d, t, out, cap)) != 0 || (n = jdl_steps_read(d, t, 0, 0, out, cap)) != 0 || (n = jdl_mixer_read(d, t, out, cap)) != 0 ||
-        (n = jdl_scale_read(d, t, out, cap)) != 0 || (n = jdl_patterns_read(d, t, JDL_BANK_PLAYING, out, cap)) != 0 || (n = jdl_chain_read(d, t, 0, out, cap)) != 0 ||
-        (n = jdl_pattern(d, t, 0, JDL_PATTERN_READ, out, cap)) != 0 || (n = jdl_track_read(d, t, out, cap)) != 0 || (n = jdl_transport(d, t, JDL_TR_READ, out, cap)) != 0)
-        return n;
-    return 0;
-}
-
 static void test_rate_poll_alone_answered_and_not(void)
 {
-    struct jdl d;
-    struct rate r;
     uint8_t out[64], body[32];
-    uint32_t t;
     for (int answering = 0; answering < 2; answering++) {
-        memset(&r, 0, sizeof r);
+        struct jdl d;
+        struct rate r = {0};
         jdl_init(&d);
-        for (t = 0; t < RATE_SECONDS * 1000u; t++) {
+        for (uint32_t t = 0; t < RATE_SECONDS * 1000u; t++) {
             size_t n = jdl_poll(&d, t, out, sizeof out);
-            rate_count(&r, t, n);
+            rate_count(&r, t, n, 0);
             if (n && answering && request_body(out, n, body))
                 reply(&d, body[2], 0);
         }
-        CHECK(r.max_sec <= (answering ? 5u : 1u));                        /* answered: LIVE ON, then the status 4 times a second at most; unanswered: LIVE ON once a second */
+        CHECK(r.max_sec <= (answering ? 4u : 1u));                        /* unanswered: LIVE ON once a second; answered: the status, 4 a second without protocol 7 (every 4 s) */
     }
 }
 
@@ -1195,68 +1183,61 @@ static void test_rate_a_not_live_answer_to_everything_is_no_loop(void)
     jdl_init(&d);
     for (uint32_t t = 0; t < RATE_SECONDS * 1000u; t++) {
         size_t n = jdl_poll(&d, t, out, sizeof out);
-        rate_count(&r, t, n);
+        rate_count(&r, t, n, 1);
         if (n && request_body(out, n, body)) {
             reply(&d, body[2], 0);                                         /* LIVE ON answered ... */
-            n = jdl_track_read(&d, t, out, sizeof out);                    /* ... then a request answered "not live" (the lease lapsed): LIVE ON again, at the USB round-trip speed before */
-            rate_count(&r, t, n);
+            n = jdl_track_read(&d, t, out, sizeof out);                    /* ... then a read answered "not live" (the lease lapsed): LIVE ON again */
+            rate_count(&r, t, n, 0);
             if (n)
                 reply(&d, JDL_CMD_TRACK, 4);
         }
     }
-    CHECK(r.max_sec <= 30u);
-    CHECK(r.total <= 5u * RATE_SECONDS);                                   /* the back-off: a few a second at most over the minute (the first second may be fast) */
+    CHECK(r.live_on <= 8u + RATE_SECONDS);                                 /* 20, 40, ... 640 ms in the first seconds, then once a second */
+    CHECK(r.max_sec <= 14u);                                               /* (LIVE ON plus the caller's read each time) */
+    CHECK(r.per_sec[RATE_SECONDS - 1u] <= 2u);
 }
 
-static void test_rate_any_caller_is_held_to_the_gap_answered_and_not(void)
-{
-    uint8_t out[64], body[32];
-    for (int answering = 0; answering < 2; answering++) {
-        struct jdl d;
-        struct rate r = {0};
-        uint32_t last = 0;
-        int any = 0;
-        jdl_init(&d);
-        for (uint32_t t = 0; t < RATE_SECONDS * 1000u; t++) {
-            size_t n = greedy_reads(&d, t, out, sizeof out);
-            if (n) {
-                CHECK(!any || t - last >= JDL_GAP_MS);                     /* never two requests closer than the gap */
-                any = 1;
-                last = t;
-                rate_count(&r, t, n);
-                if (answering && request_body(out, n, body))
-                    reply(&d, body[2], 0);
-            }
-        }
-        CHECK(r.max_sec <= 1000u / JDL_GAP_MS);                            /* 50 a second at the very most, with every read asked for on every pass */
-    }
-}
-
-static void test_rate_a_write_is_never_delayed_and_a_read_after_it_waits(void)
+static void test_rate_lapse_after_a_long_live_stretch_is_asked_at_once(void)
 {
     struct jdl d = live(0);
     uint8_t out[64], body[32];
     size_t n;
-    CHECK(jdl_mixer_read(&d, 1000, out, sizeof out) > 0);
-    n = jdl_step_edit(&d, 1000, 2, 5, JDL_STEP_TRIG, 60, 100, 14, out, sizeof out);                      /* the same millisecond: out at once */
+    jdl_track(&d, 100, 2, out, sizeof out);
+    reply(&d, JDL_CMD_TRACK, 4);                                           /* a lapse */
+    CHECK(jdl_poll(&d, 100u + JDL_REASK_MS, out, sizeof out) > 0);         /* LIVE ON after the first wait only */
+    reply(&d, JDL_CMD_LIVE, 0);
+    CHECK(jdl_poll(&d, 100u + JDL_REASK_MS + JDL_KEEPALIVE_MS, out, sizeof out) > 0);   /* (the keepalive, and relive is reset) */
+    jdl_track(&d, 6000, 2, out, sizeof out);
+    reply(&d, JDL_CMD_TRACK, 4);
+    n = jdl_poll(&d, 6000u + JDL_REASK_MS, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) && body[2] == JDL_CMD_LIVE && body[3] == 1);
+}
+
+static void test_rate_no_write_or_user_read_waits_for_anything(void)
+{
+    struct jdl d = live(0);
+    uint8_t out[64], body[32];
+    size_t n;
+    n = jdl_step_edit(&d, 1000, 2, 5, JDL_STEP_TRIG, 60, 100, 14, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) && body[2] == JDL_CMD_STEP);
-    n = jdl_mixer_set(&d, 1001, 2, JDL_MIX_VOL, 90, out, sizeof out);
-    CHECK(n > 0 && request_body(out, n, body) && body[2] == JDL_CMD_MIXER_SET);
-    n = jdl_mute_set(&d, 1002, 0, 4, out, sizeof out);
-    CHECK(n > 0 && request_body(out, n, body) && body[2] == JDL_CMD_MUTE_SET);
-    n = jdl_loop(&d, 1003, 0, 16, out, sizeof out);
-    CHECK(n > 0 && request_body(out, n, body) && body[2] == JDL_CMD_LOOP);
-    CHECK(jdl_steps_read(&d, 1003 + JDL_GAP_MS - 1u, 2, 0, out, sizeof out) == 0);                      /* a read waits the gap after the write ... */
-    CHECK(!jdl_can_send(&d, 1003 + JDL_GAP_MS - 1u) && jdl_can_send(&d, 1003 + JDL_GAP_MS));
-    CHECK(jdl_steps_read(&d, 1003 + JDL_GAP_MS, 2, 0, out, sizeof out) > 0);                            /* ... and then goes */
+    n = jdl_steps_read(&d, 1000, 2, 0, out, sizeof out);                   /* a read in the same millisecond as the write */
+    CHECK(n > 0 && request_body(out, n, body) && body[2] == JDL_CMD_STEPS);
+    n = jdl_mixer_set(&d, 1000, 2, JDL_MIX_VOL, 90, out, sizeof out);
+    CHECK(n > 0);
+    n = jdl_mixer_read(&d, 1000, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) && body[2] == JDL_CMD_MIXER);
+    n = jdl_track(&d, 1000, 3, out, sizeof out);                           /* a select and its read, together */
+    CHECK(n > 0);
+    n = jdl_track_read(&d, 1000, out, sizeof out);
+    CHECK(n > 0);
 }
 
 int main(void)
 {
     test_rate_poll_alone_answered_and_not();
     test_rate_a_not_live_answer_to_everything_is_no_loop();
-    test_rate_any_caller_is_held_to_the_gap_answered_and_not();
-    test_rate_a_write_is_never_delayed_and_a_read_after_it_waits();
+    test_rate_lapse_after_a_long_live_stretch_is_asked_at_once();
+    test_rate_no_write_or_user_read_waits_for_anything();
     test_pages_request_and_answer();
     test_pages_need_live_control();
     test_the_loop_mask_trails_steps_and_an_old_build_sends_none();

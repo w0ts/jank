@@ -668,7 +668,15 @@ void jlst_on_page(struct jlst *s, uint8_t track, const struct jdl_page *pg, uint
     s->pg[slot] = *pg;
     s->have[slot] = 1;
     s->pages_ms = now_ms;
+    s->stale = 0;
     s->edit_on = 0;                    /* a page that was read replaces whatever a press showed */
+}
+
+int jlst_take_stale(struct jlst *s)
+{
+    int r = s->stale;
+    s->stale = 0;
+    return r;
 }
 
 int jlst_urgent(const struct jlst *s, uint8_t track)
@@ -715,6 +723,8 @@ void jlst_on_push(struct jlst *s, uint8_t track, uint8_t step, uint32_t now_ms)
     uint32_t base = 0;
     unsigned src = base16(s, now_ms, &base);
     int at = loop_index(s, len, step);
+    if (is_of(s, step / 16u, track) && !s->pg[(step / 16u) % JLST_SLOTS].step[step % 16u].trig)
+        s->stale = 1;                  /* the Digitone plays a trig the page does not show: it was set there (no push says so): read the page now */
     s->head_on = 1;
     s->head_track = track;
     s->head_step = step;

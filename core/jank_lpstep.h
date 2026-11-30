@@ -105,6 +105,7 @@ struct jlst {
     uint32_t refuse_ms;                /* a loop range was refused at refuse_ms (refuse_on): its two pads flash RED for JLST_REFUSE_MS */
     uint8_t refuse_on, refuse_a, refuse_b;
     uint32_t pages_ms;                 /* the last page accepted */
+    uint8_t stale;                     /* a pushed note played on a step the held page shows without a trig: the page is old, read it again (jlst_take_stale) */
 #if JLAPP_CHORD_STEP
     uint8_t hold_on;                   /* the chord gesture: a step pad of the melodic mode is held (hold_k: its pad, 0..31, hold_step: its step, absolute) */
     uint8_t hold_k, hold_step;
@@ -174,6 +175,7 @@ void jlst_set_loop(struct jlst *s, uint8_t start, uint8_t len, uint32_t now_ms);
 size_t jlst_wanted(const struct jlst *s, uint8_t pages[JLST_WANT_MAX]);
 /* 1 while a page to show is missing or belongs to another track than `track` (it was just switched): the firmware then reads at once, not at its next tick */
 int jlst_urgent(const struct jlst *s, uint8_t track);
+int jlst_take_stale(struct jlst *s);   /* 1 once after a pushed note showed the held page is old (the Digitone changed a step): the unit reads the pages now */
 /* a page the Digitone answered (jdl_take_page); `track` is the current track: a page of another track is dropped. The steps on the pads are the previous track's until
  * its pages come (jlst_frame draws them for JLST_STALE_MS), but a press only acts on pages of the current track */
 void jlst_on_page(struct jlst *s, uint8_t track, const struct jdl_page *pg, uint32_t now_ms);

@@ -1723,8 +1723,25 @@ static void test_chord_a_unit_that_cannot_add_sets_or_clears_the_one_note(void)
     CHECK(key_down(&r, 1, 0) == 0);
 }
 
+static void test_a_pushed_note_on_an_empty_step_makes_the_page_stale(void)
+{
+    struct rig r;
+    rig_init(&r, JLST_DRUM);
+    feed(&r, 0, 4, 1);                                            /* trigs on steps 0, 4, 8, 12 */
+    jlst_on_push(&r.s, r.n.track, 4, r.c.now_ms);                 /* a step the page shows: nothing new */
+    CHECK(!jlst_take_stale(&r.s));
+    jlst_on_push(&r.s, r.n.track, 5, r.c.now_ms);                 /* the Digitone plays step 6, which the page shows empty: it was set there, read the page now */
+    CHECK(jlst_take_stale(&r.s) && !jlst_take_stale(&r.s));       /* once */
+    jlst_on_push(&r.s, r.n.track, 5, r.c.now_ms);
+    feed(&r, 0, 4, 1);                                            /* a page came: the old one is replaced */
+    CHECK(!jlst_take_stale(&r.s));
+    jlst_on_push(&r.s, r.n.track, 20, r.c.now_ms);                /* a page not held: the urgent read (jlst_urgent) covers it, not stale */
+    CHECK(!jlst_take_stale(&r.s));
+}
+
 int main(void)
 {
+    test_a_pushed_note_on_an_empty_step_makes_the_page_stale();
     test_lanes_track_map_is_the_one_note_mode_uses();
     test_lanes_flag_off_the_drum_quadrant_is_the_16_tracks();
     test_lanes_the_quadrant_is_the_lanes_alone_kick_bottom_left();

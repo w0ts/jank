@@ -1352,6 +1352,8 @@ void jlapp_set_loop_whole(struct jlapp *a, int whole) { a->loop_whole = whole !=
 
 void jlapp_on_loop(struct jlapp *a, uint8_t start, uint8_t len) { jlst_set_loop(&a->step, start, len, a->now_ms); }
 
+int jlapp_step_stale(struct jlapp *a) { return a->mode == JLAPP_MODE_STEP && jlst_take_stale(&a->step); }
+
 int jlapp_step_urgent(const struct jlapp *a) { return a->mode == JLAPP_MODE_STEP && a->live_state == JDL_LIVE && jlst_urgent(&a->step, a->n.track); }
 
 size_t jlapp_release_acts(struct jlapp *a, struct jlapp_act *out, size_t max)

@@ -257,6 +257,10 @@ static void run_act(const struct jlapp_act *act)
     case JLAPP_ACT_STEP:               /* a trig set or cleared, a note set, a note added to the chord (the Digitone's STEP) */
         n = jdl_step_edit(&s_jdl, t, act->track, act->step, (enum jdl_step_op)act->op, act->note, act->vel, act->op >= JDL_STEP_ADD ? 255u : act->len, sx, sizeof sx);   /* (a chord op's len is the core's undo flag, not the wire's) */
         g_hostdiag.live_edits += n != 0;
+        if (n) {
+            s_kick_at = t + STEP_AFTER_WRITE_MS;
+            s_kick_on = 1;
+        }
         break;
     case JLAPP_ACT_SCALE:              /* the Launchpad's scale or key: the Digitone follows (SCALE SET, stage 6; an older build refuses once and the scale stays the Launchpad's) */
         n = jdl_scale_set(&s_jdl, t, act->note, act->vel, sx, sizeof sx);
@@ -280,6 +284,10 @@ static void run_act(const struct jlapp_act *act)
             dn2_send_sysex(sx, n);
         }
         n = jdl_loop(&s_jdl, t, act->note, act->vel, sx, sizeof sx);
+        if (n) {
+            s_kick_at = t + STEP_AFTER_WRITE_MS;
+            s_kick_on = 1;
+        }
         break;
     }
     case JLAPP_ACT_PATTERN:            /* a Session page pad: the Digitone cues that pattern (PATTERN, 60, provisional; a build without it refuses once and no more go) */
@@ -514,9 +522,12 @@ static uint32_t s_mixer_ms;            /* the last read of the Digitone's mixer 
 #define STEP_URGENT_MS 60u             /* ... right after a track or page switch, until its pages are in (at most STEP_URGENT_TRIES reads, then back to the slow rate) */
 #define STEP_URGENT_TRIES 6u
 static uint32_t s_seen_pages_ms;       /* the step modes' last page seen by the pump */
-static uint8_t s_page_next;            /* which of the wanted pages the next read asks for (they take turns) */
 static uint8_t s_urgent_tries;         /* urgent page reads since a page last came */
-#define STEP_READ_MS 200u             /* a step mode reads its two pages this often (each answer is 104 data bytes); a press shows at once, the next read confirms it */
+#define STEP_AFTER_WRITE_MS 60u        /* a STEP / LOOP write is read back this long after it (once) */
+#define STEP_STALE_MS 100u             /* a pushed note on a step the page shows empty re-reads the pages, at most this often */
+static uint32_t s_kick_at, s_stale_ms;
+static uint8_t s_kick_on, s_was_urgent;
+#define STEP_READ_MS 1000u            /* (slow fallback)             /* a step mode reads its two pages this often (each answer is 104 data bytes); a press shows at once, the next read confirms it */
 #define SESSION_REQS_MAX 5u            /* the Session page's requests in one pass: at most the chain, the playing bank, the PATTERN read and one bank again (jlss_due) */
 #define TR_READ_MS 500u                /* the Digitone's transport is read this often while it leads and its status does not carry it (protocol < 7) */
 static uint32_t s_tr_ms;
@@ -568,47 +579,70 @@ static void live_pump(void)
         s_seen_pages_ms = s_app.step.pages_ms;
         s_urgent_tries = 0;
     }
-    /* a step mode: the pages on the top rows, of the current track. Every STEP_READ_MS; at once (STEP_URGENT_MS) when the track or the page was just switched and its pages are
-     * missing, a few times only: a Digitone that never answers STEPS must not be asked 12 times a second */
-    if (live && t - s_page_ms >= (jlapp_step_urgent(&s_app) && s_urgent_tries < STEP_URGENT_TRIES ? STEP_URGENT_MS : STEP_READ_MS) && jdl_can_send(&s_jdl, t)) {
-        uint8_t pages[JLST_WANT_MAX];
-        size_t k = jlapp_step_wanted(&s_app, pages);   /* (nothing wanted, or not a step mode: nothing is read) */
-        if (k) {                       /* one page a read, the wanted ones in turn (the Digitone is asked at most every STEP_URGENT_MS / STEP_READ_MS, not twice in a row) */
-            n = jdl_steps_read(&s_jdl, t, s_app.n.track, pages[s_page_next++ % k], sx, sizeof sx);
-            if (n) {
-                if (jlapp_step_urgent(&s_app))
-                    s_urgent_tries++;
-                g_hostdiag.live_pagereads++;
-                s_page_ms = t;
+    /* a step mode: the pages on the top rows, of the current track. Nothing waits on a timer for what the User did or the Digitone pushed (no global gap): a track or page
+     * switch reads at once (then every STEP_URGENT_MS, STEP_URGENT_TRIES times, until the pages are in: a Digitone that never answers must not be asked 16 times a second);
+     * a STEP / LOOP write is read back STEP_AFTER_WRITE_MS later (the Digitone applies it at its next pass); a pushed note on a step the page shows empty (set on the Digitone)
+     * reads at once, at most every STEP_STALE_MS; else STEP_READ_MS is only the slow fallback (the Digitone pushes no step changes) */
+    {
+        int urgent = jlapp_step_urgent(&s_app), due = 0;
+        if (live && jlapp_step_stale(&s_app) && t - s_stale_ms >= STEP_STALE_MS) {
+            s_stale_ms = t;
+            due = 1;
+        }
+        if (s_kick_on && (int32_t)(t - s_kick_at) >= 0) {
+            s_kick_on = 0;
+            due = 1;
+        }
+        if (urgent && s_urgent_tries < STEP_URGENT_TRIES && (!s_was_urgent || t - s_page_ms >= STEP_URGENT_MS))
+            due = 1;
+        if (t - s_page_ms >= STEP_READ_MS)
+            due = 1;
+#if JLAPP_RECHOLD && !JLAPP_RECHOLD_UNIT
+        if ((s_app.rh_state == JLAPP_RH_RING || s_app.rh_state == JLAPP_RH_CLEARING) && t - s_page_ms >= 400u)
+            due = 1;                   /* a Record hold's scan of the track's pages (the clear waits for it) */
+#endif
+        s_was_urgent = (uint8_t)urgent;
+        if (live && due) {
+            uint8_t pages[JLST_WANT_MAX];
+            size_t k = jlapp_step_wanted(&s_app, pages);
+            if (urgent)
+                s_urgent_tries++;
+            for (size_t i = 0; i < k; i++) {
+                n = jdl_steps_read(&s_jdl, t, s_app.n.track, pages[i], sx, sizeof sx);
+                g_hostdiag.live_pagereads += n != 0;
                 dn2_send_sysex(sx, n);
             }
-        } else
             s_page_ms = t;
+        }
     }
-    if (jlapp_following(&s_app) && t - s_read_ms >= JLAPP_FOLLOW_MS && jdl_can_send(&s_jdl, t)) {
+    if (jlapp_following(&s_app) && t - s_read_ms >= JLAPP_FOLLOW_MS) {
         n = jdl_track_read(&s_jdl, t, sx, sizeof sx);
-        if (n)
-            s_read_ms = t;
+        s_read_ms = t;
         g_hostdiag.live_reads += n != 0;
         dn2_send_sysex(sx, n);
     }
-    if ((jlapp_mixer_wanted(&s_app) || jlapp_masks_wanted(&s_app)) && t - s_mixer_ms >= JLMX_READ_MS && jdl_can_send(&s_jdl, t)) {   /* the mixer screen is on (or Note / a step mode: Mute and Solo need the masks): the Digitone's values, 106 bytes, every 300 ms */
+    {
+        static uint8_t mixer_was;
+        int want = jlapp_mixer_wanted(&s_app) || jlapp_masks_wanted(&s_app);
+        if (want && !mixer_was)
+            s_mixer_ms = t - JLMX_READ_MS;   /* the screen was just opened: the first read goes at once */
+        mixer_was = (uint8_t)want;
+    }
+    if ((jlapp_mixer_wanted(&s_app) || jlapp_masks_wanted(&s_app)) && t - s_mixer_ms >= JLMX_READ_MS) {   /* the mixer screen is on (or Note / a step mode: Mute and Solo need the masks): the Digitone's values, 106 bytes, every 300 ms */
         n = jdl_mixer_read(&s_jdl, t, sx, sizeof sx);
-        if (n)
-            s_mixer_ms = t;
+        s_mixer_ms = t;
         g_hostdiag.live_mixer_reads += n != 0;
         dn2_send_sysex(sx, n);
     }
-    if (live && jlapp_dn2_leads(&s_app) && !s_jdl.st.p7_valid && t - s_tr_ms >= TR_READ_MS && jdl_can_send(&s_jdl, t)) {   /* the Digitone leads but its status has no transport (protocol 6): read it */
+    if (live && jlapp_dn2_leads(&s_app) && !s_jdl.st.p7_valid && t - s_tr_ms >= TR_READ_MS) {   /* the Digitone leads but its status has no transport (protocol 6): read it */
         n = jdl_transport(&s_jdl, t, JDL_TR_READ, sx, sizeof sx);
-        if (n)
-            s_tr_ms = t;
+        s_tr_ms = t;
         g_hostdiag.tr_sent += n != 0;
         dn2_send_sysex(sx, n);
     }
-    if (live && jdl_can_send(&s_jdl, t)) {   /* the Session page is shown (a request a pass, JDL_GAP_MS apart: jlapp_session_due moves its schedule on when it gives one): every bank once when it opens, then the playing pattern's bank every 500 ms (jank_lpsess.h); closed: nothing */
+    if (live) {                        /* the Session page is shown: every bank once when it opens, then the playing pattern's bank every 500 ms (jank_lpsess.h); closed: nothing */
         struct jlss_req r;
-        if (jlapp_session_due(&s_app, &r)) {
+        for (unsigned k = 0; k < SESSION_REQS_MAX && jlapp_session_due(&s_app, &r); k++) {
             if (r.kind == JLSS_REQ_BANK) {
                 n = jdl_patterns_read(&s_jdl, t, r.bank, sx, sizeof sx);
                 g_hostdiag.live_pat_reads += n != 0;
@@ -622,10 +656,9 @@ static void live_pump(void)
             dn2_send_sysex(sx, n);
         }
     }
-    if (live && (s_app.mode == JLAPP_MODE_NOTE || s_app.mode == JLAPP_MODE_STEP) && t - s_scale_ms >= SCALE_POLL_MS && jdl_can_send(&s_jdl, t)) {   /* the Digitone's scale (and root), only where the pads show it (Note, a step mode): a cheap header-only read, once a second */
+    if (live && (s_app.mode == JLAPP_MODE_NOTE || s_app.mode == JLAPP_MODE_STEP) && t - s_scale_ms >= SCALE_POLL_MS) {   /* (only where the pads show it) */   /* the Digitone's scale (and root): a cheap header-only read, once a second */
         n = jdl_scale_read(&s_jdl, t, sx, sizeof sx);
-        if (n)
-            s_scale_ms = t;
+        s_scale_ms = t;
         g_hostdiag.live_scale_reads += n != 0;
         dn2_send_sysex(sx, n);
     }
