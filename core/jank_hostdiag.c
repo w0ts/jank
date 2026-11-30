@@ -135,6 +135,7 @@ size_t jhd_format(const struct jhd *d, char *out, size_t cap)
         (unsigned long)d->dn2_dropped, (unsigned long)d->dn2_pushmsgs, (unsigned long)d->live_ignored, d->live_ign_len);
     put(out, cap, &n, "hostdiag_mem=heap:%u,heap_min:%u,largest:%lu,client_stack_free:%u,fail_dma:%lu/%lu/%u\n", d->heap_kb, d->heap_min_kb,
         (unsigned long)d->heap_big_b, d->client_stack_free, (unsigned long)d->fail_dma_free, (unsigned long)d->fail_dma_big, d->fail_aligned);
+    put(out, cap, &n, "hostdiag_uac=step:%u,err:%ld,seen:%u,fits:%u,lps:%u,hub:%u\n", d->uac_step, (long)d->uac_err, d->uac_seen, d->uac_fits, d->uac_lps, d->uac_hub);
     for (unsigned i = 0; i < JHD_DEVS; i++) {
         const struct jhd_dev *v = &d->dev[i];
         char name[JHD_NAME_MAX + 2];

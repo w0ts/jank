@@ -12,7 +12,7 @@
 
 #define JHD_DEVS 4u                    /* as many as usb_midi_host.c has slots */
 #define JHD_NAME_MAX 23u               /* as JK_USB_NAME_MAX */
-#define JHD_VERSION 23u             /* the record's layout: a saved record of another version is not read (23: the JANK page and LINK MODE (stage 9); 22: the rt_ counters; 2: the memory numbers; 3: lib_devs; 4: hprt; 5: filter;
+#define JHD_VERSION 24u             /* the record's layout: a saved record of another version is not read (24: the Digitone audio's steps; 23: the JANK page and LINK MODE (stage 9); 22: the rt_ counters; 2: the memory numbers; 3: lib_devs; 4: hprt; 5: filter;
                                           21: the transport and chain counters (stage 8); 20: the Session page's pattern counters; 19: the fail_dma numbers; 18: the mixer counters; 17: the scale sync; 16: live_msgs_sent, live_msg_ok; 15: the playhead's source (head_); 14: the step counters; 13: live_ignored and the dn2_ status; 12: live_reads, live_msgs; 11: the live_ fields; 10: setup_sent; 9: lp_mode, lp_reentered; 8: lights_sent; 7: programmer_acked; 6: heap_big_b, and the endpoint fields of a device: a field that fits into padding changes the layout but not the size,
                                           so the size check does not catch it: bump this with every change to struct jhd or jhd_dev) */
 
@@ -122,6 +122,12 @@ struct jhd {
     uint32_t rt_gated_start, rt_gated_stop;   /* ... and Starts / Stops the clock made while the gate was closed (usb_midi_isr dropped them) */
     uint8_t fail_aligned;              /* at the last failed controller claim: 1 when a 512-byte DMA block aligned to 512 (what each pipe's descriptor list needs) could be had */
     uint32_t fail_dma_free, fail_dma_big;   /* at the last failed controller claim: internal DMA-capable heap free, and its largest block, bytes (0: no failure) */
+    /* the Digitone's audio (usb_uac_host.c add_device): how far the worker got with the last Digitone it was shown, and why it stopped */
+    uint8_t uac_step;                  /* enum jhd_uac: 0 never asked, 1 shown a Digitone, 2 left it to MIDI (no room / a Launchpad), 3 no UAC configuration read, 4 no stream in range,
+                                        * 5 interface claim failed, 6 the stream could not be started, 7 streaming, 8 busy with another stream (waits) */
+    int32_t uac_err;                   /* the esp_err_t of step 5 / 6 */
+    uint16_t uac_seen;                 /* Digitones shown to the audio worker */
+    uint8_t uac_fits, uac_lps, uac_hub;   /* at the last one: the room test passed, Launchpads attached, hub seen */
     struct jhd_dev dev[JHD_DEVS];
 };
 

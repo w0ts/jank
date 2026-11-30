@@ -370,6 +370,7 @@ static void add_device(uint8_t address)
     const struct ju_alt *a;
     esp_err_t e;
     if (s_dev.h) {
+        g_hostdiag.uac_step = 8;         /* busy with another stream */
         wait_for_stream(address);        /* one stream: the first device keeps it; this one is tried when it leaves */
         return;
     }
@@ -377,6 +378,14 @@ static void add_device(uint8_t address)
         return;
     usb_host_product_name(h, name, sizeof name);
 #if JK_DN2_AUDIO
+    if (jlapp_role_from_name(name) == JLAPP_DN2) {      /* the diag's record of what the audio worker did with the Digitone (hostdiag_uac) */
+        g_hostdiag.uac_seen++;
+        g_hostdiag.uac_step = 1;
+        g_hostdiag.uac_err = 0;
+        g_hostdiag.uac_fits = (uint8_t)dn2_audio_fits();
+        g_hostdiag.uac_lps = (uint8_t)usb_midi_host_launchpads();
+        g_hostdiag.uac_hub = g_hostdiag.filter.hub_seen ? 1u : 0u;
+    }
     /* The Digitone II on a full-speed link (the S3's host is full speed only): its USB AUDIO/MIDI configuration is dn2-wishes' full-speed twin
      * (iso IN 392 bytes: a packet that holds a millisecond of 2 x 32 bits at 48 kHz); the high-speed one (56) fits nothing here, ju_choose says so
      * and the Digitone stays a MIDI device. A Launchpad is never opened for audio. */
@@ -389,10 +398,18 @@ static void add_device(uint8_t address)
         /* A Launchpad X and a Digitone are played over MIDI (usb_lp.c): the controller has 8 pipes (usb_hostlib.c), and a hub (2),
          * the Launchpad (control, OUT, IN) and the Digitone (control, OUT, IN) already take all 8: no room for the Digitone's
          * audio. Deterministic: whichever device enumerates first would otherwise win the pipes. */
+#if JK_DN2_AUDIO
+        if (role == JLAPP_DN2)
+            g_hostdiag.uac_step = 2;     /* left to MIDI: no room, or a Launchpad is attached */
+#endif
         close_dev(h);
         return;
     }
     if (usb_host_get_active_config_descriptor(h, &c) != ESP_OK || !ju_parse((const uint8_t *)c, c->wTotalLength, &d)) {
+#if JK_DN2_AUDIO
+        if (dn2)
+            g_hostdiag.uac_step = 3;     /* no UAC configuration read */
+#endif
         close_dev(h);
         return;                          /* no audio out of it: not ours */
     }
@@ -400,6 +417,10 @@ static void add_device(uint8_t address)
         ask_clocks(h, &d);
     if (ju_choose(&d, &pick)) {
         ESP_LOGW(TAG, "device %u: audio, but no 44.1 / 48 kHz stream that fits", address);
+#if JK_DN2_AUDIO
+        if (dn2)
+            g_hostdiag.uac_step = 4;     /* no stream in range */
+#endif
         close_dev(h);
         return;
     }
@@ -431,6 +452,10 @@ static void add_device(uint8_t address)
     }
     if (e != ESP_OK) {
 #if JK_DN2_AUDIO
+        if (s_dev.dn2) {
+            g_hostdiag.uac_step = 6;     /* claim or stream start failed */
+            g_hostdiag.uac_err = (int32_t)e;
+        }
         s_dev.dn2 = 0;
 #endif
         ESP_LOGW(TAG, "device %u: %s", address, esp_err_to_name(e));
@@ -440,6 +465,8 @@ static void add_device(uint8_t address)
     ESP_LOGI(TAG, "device %u '%s': UAC %s, itf %u alt %u, %lu Hz, %u ch, %u bits, mps %u", address, s_dev.name, d.uac2 ? "2.0" : "1.0",
              a->itf, a->alt, (unsigned long)pick.rate, a->channels, a->bits, a->mps);
 #if JK_DN2_AUDIO
+    if (dn2)
+        g_hostdiag.uac_step = 7;         /* streaming */
     if (dn2 && usb_midi_host_launchpads())   /* one came while this was being set up: it wins */
         usb_uac_host_stop_dn2();
 #endif
