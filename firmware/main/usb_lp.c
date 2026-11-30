@@ -278,6 +278,10 @@ static void run_act(const struct jlapp_act *act)
         n = jdl_mute_set(&s_jdl, t, act->op, (uint16_t)(act->note | ((unsigned)act->step << 8)), sx, sizeof sx);
         g_hostdiag.live_mixer_sets += n != 0;
         break;
+    case JLAPP_ACT_CUE:                /* the Mixer overview's cue pad: the one cued track (CUE SET, 70, protocol 13 only: untested on a Digitone; nothing goes to an older one) */
+        n = jdl_cue_set(&s_jdl, t, act->vel, (uint16_t)(act->note | ((unsigned)act->step << 8)), sx, sizeof sx);
+        g_hostdiag.live_mixer_sets += n != 0;
+        break;
     case JLAPP_ACT_RECORD:             /* the Record button: the Digitone's own live record (RECORD, 58) */
         n = jdl_record(&s_jdl, t, act->vel ? 1u : 0u, sx, sizeof sx);
         break;
