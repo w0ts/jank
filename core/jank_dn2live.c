@@ -555,6 +555,33 @@ static void take_chain(struct jdl *d, const struct jd2_reply *r)
     d->chain_fresh = 1;
 }
 
+/* protocol 11: the change signals (bytes 119..123); a counter that differs from the last status's is a change, the first status is the baseline */
+static void take_p11(struct jdl *d, const uint8_t *s, size_t n)
+{
+    struct jdl_live7 *p = &d->st.p7;
+    p->p11_valid = d->st.proto >= 11u && n >= JDL_P11_STATUS_BYTES;
+    if (!p->p11_valid) {
+        d->p11_base = 0;
+        return;
+    }
+    p->edit = s[JDL_EDIT_BYTE];
+    p->active_trk = s[JDL_ACTIVE_BYTE];
+    p->mix = s[JDL_MIXC_BYTE];
+    p->loopc = s[JDL_LOOPC_BYTE];
+    p->pat = s[JDL_PAT_BYTE];
+    if (d->p11_base) {
+        if (p->edit != d->p11_edit || p->pat != d->p11_pat || p->loopc != d->p11_loop)
+            d->p11_chg |= JDL_CHG_STEPS;
+        if (p->mix != d->p11_mix)
+            d->p11_chg |= JDL_CHG_MIX;
+    }
+    d->p11_edit = p->edit;
+    d->p11_pat = p->pat;
+    d->p11_loop = p->loopc;
+    d->p11_mix = p->mix;
+    d->p11_base = 1;
+}
+
 /* the protocol-7 bytes after the 73 of protocol 6 */
 static void take_live7(struct jdl *d, const uint8_t *s, size_t n)
 {
@@ -576,7 +603,19 @@ static void take_live7(struct jdl *d, const uint8_t *s, size_t n)
     p->loop_mask = p->loop_valid ? s[JDL_LOOP_BYTE - JDL_P7_BYTE] : 0u;
     p->loop_start = n >= JDL_LOOP2_STATUS_BYTES ? s[JDL_LOOP_START_BYTE - JDL_P7_BYTE] : 0u;   /* (protocol 9 and older: none) */
     p->loop_len = n >= JDL_LOOP2_STATUS_BYTES ? s[JDL_LOOP_LEN_BYTE - JDL_P7_BYTE] : 0u;
+    take_p11(d, s - JDL_P7_BYTE, n);
     d->live7_fresh = 1;
+}
+
+int jdl_proto11(const struct jdl *d) { return d->st.valid && d->st.p7_valid && d->st.p7.p11_valid; }
+
+uint32_t jdl_fallback_ms(const struct jdl *d, uint32_t old_ms, uint32_t p11_ms) { return jdl_proto11(d) ? p11_ms : old_ms; }
+
+unsigned jdl_take_changes(struct jdl *d)
+{
+    unsigned c = d->p11_chg;
+    d->p11_chg = 0;
+    return c;
 }
 
 int jdl_take_mixer(struct jdl *d, struct jdl_mixer *out)
@@ -917,6 +956,13 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         d->st.rec_valid = s[0] >= RECORD_PROTO && r.n > JDL_REC_BYTE;   /* protocol 6: the record byte at the end */
         d->st.rec_bits = d->st.rec_valid ? s[JDL_REC_BYTE] : 0u;
         take_live7(d, s, r.n);         /* protocol 7: the transport, the patterns, the chain */
+        if (d->st.p7_valid && d->st.p7.p11_valid && d->st.p7.active_trk <= 15u) {   /* protocol 11: the active track comes with the status (FOLLOW sends no TRACK read); a status sent before the last select may carry the old track */
+            unsigned after = (uint16_t)(r.seq - d->select_seq);
+            if (!d->has_select || (after >= 1u && after <= 0x7FFFu)) {
+                d->active = d->st.p7.active_trk;
+                d->fresh = 1;
+            }
+        }
         jdl9_status(d, s, r.n);        /* protocol 8: the JANK page, LINK MODE */
     }
     if (r.status == 0) {

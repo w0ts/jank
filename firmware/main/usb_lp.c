@@ -540,6 +540,7 @@ static uint8_t s_was_urgent;
 #define SESSION_REQS_MAX 5u            /* the Session page's requests in one pass: at most the chain, the playing bank, the PATTERN read and one bank again (jlss_due) */
 #define TR_READ_MS 500u                /* the Digitone's transport is read this often while it leads and its status does not carry it (protocol < 7) */
 static uint32_t s_tr_ms;
+static uint8_t s_chg_mix;              /* protocol 11: the mute / solo counter moved; read MIXER at the next pass the screen needs it */
 
 /* live control is asked for, and kept up, while there is a Digitone: with a Launchpad, and alone too (owner 2026-11-26: Jank's menu and LINK MODE need no Launchpad;
  * alone, LIVE ON asks for no note push). The Launchpad's own requests go only while it is there: once live control answers, the Digitone's active track is made the
@@ -594,6 +595,10 @@ static void live_pump(void)
      * reads at once, at most every STEP_STALE_MS; else STEP_READ_MS is only the slow fallback (the Digitone pushes no step changes) */
     {
         int urgent = jlapp_step_urgent(&s_app), due = 0;
+        unsigned chg = live ? jdl_take_changes(&s_jdl) : 0u;   /* protocol 11: what the last statuses showed changed */
+        s_chg_mix |= (uint8_t)((chg & JDL_CHG_MIX) != 0u);
+        if (chg & JDL_CHG_STEPS)
+            due = 1;                   /* a Digitone-side edit: read at once, no timer */
         if (live && jlapp_step_stale(&s_app) && t - s_stale_ms >= STEP_STALE_MS) {
             s_stale_ms = t;
             due = 1;
@@ -604,7 +609,7 @@ static void live_pump(void)
         }
         if (urgent && s_urgent_tries < STEP_URGENT_TRIES && (!s_was_urgent || t - s_page_ms >= STEP_URGENT_MS))
             due = 1;
-        if (t - s_page_ms >= STEP_READ_MS)
+        if (t - s_page_ms >= jdl_fallback_ms(&s_jdl, STEP_READ_MS, JDL_STEPS_FALLBACK_MS))
             due = 1;
 #if JLAPP_RECHOLD && !JLAPP_RECHOLD_UNIT
         if ((s_app.rh_state == JLAPP_RH_RING || s_app.rh_state == JLAPP_RH_CLEARING) && t - s_page_ms >= 400u)
@@ -624,7 +629,7 @@ static void live_pump(void)
             s_page_ms = t;
         }
     }
-    if (jlapp_following(&s_app) && t - s_read_ms >= JLAPP_FOLLOW_MS) {
+    if (jlapp_following(&s_app) && !jdl_proto11(&s_jdl) && t - s_read_ms >= JLAPP_FOLLOW_MS) {
         n = jdl_track_read(&s_jdl, t, sx, sizeof sx);
         s_read_ms = t;
         g_hostdiag.live_reads += n != 0;
@@ -633,11 +638,14 @@ static void live_pump(void)
     {
         static uint8_t mixer_was;
         int want = jlapp_mixer_wanted(&s_app) || jlapp_masks_wanted(&s_app);
-        if (want && !mixer_was)
+        if (want && !mixer_was) {
             s_mixer_ms = t - JLMX_READ_MS;   /* the screen was just opened: the first read goes at once */
+            s_chg_mix = 1;
+        }
         mixer_was = (uint8_t)want;
     }
-    if ((jlapp_mixer_wanted(&s_app) || jlapp_masks_wanted(&s_app)) && t - s_mixer_ms >= JLMX_READ_MS) {   /* the mixer screen is on (or Note / a step mode: Mute and Solo need the masks): the Digitone's values, 106 bytes, every 300 ms */
+    if ((jlapp_mixer_wanted(&s_app) || jlapp_masks_wanted(&s_app)) && (s_chg_mix || t - s_mixer_ms >= jdl_fallback_ms(&s_jdl, JLMX_READ_MS, JDL_MIXER_FALLBACK_MS))) {   /* (protocol 11: the mute / solo counter, or the 2 s fallback) */
+        s_chg_mix = 0;   /* the mixer screen is on (or Note / a step mode: Mute and Solo need the masks): the Digitone's values, 106 bytes, every 300 ms */
         n = jdl_mixer_read(&s_jdl, t, sx, sizeof sx);
         s_mixer_ms = t;
         g_hostdiag.live_mixer_reads += n != 0;
