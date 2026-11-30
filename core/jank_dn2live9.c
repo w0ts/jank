@@ -20,6 +20,8 @@ static size_t send(struct jdl *d, uint32_t now_ms, uint8_t cmd, const uint8_t *a
     if (n) {
         d->asked = 1;
         d->sent_ms = now_ms;
+        d->req_ms = now_ms;
+        d->req_any = 1;
     }
     return n;
 }
@@ -69,7 +71,7 @@ size_t jdl_jank_page(struct jdl *d, uint32_t now_ms, const struct jot_page *p, u
 size_t jdl_probe_jank(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
 {
     size_t n;
-    if (d->state != JDL_LIVE || !d->jank_ok || d->jank_probed)
+    if (d->state != JDL_LIVE || !d->jank_ok || d->jank_probed || !jdl_can_send(d, now_ms))
         return 0;
     n = send(d, now_ms, JDL_CMD_JANK_OPEN, NULL, 0, out, cap);
     if (n)

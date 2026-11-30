@@ -49,12 +49,42 @@ int jdl_is_live(const struct jdl *d) { return d->state == JDL_LIVE; }
 
 int jdl_can_play(const struct jdl *d) { return d->state == JDL_LIVE && d->play_ok; }
 
+/* the global rate limit (the Digitone's USB MIDI parser runs inside its USB interrupt: every request costs it audio CPU). READS and polls (rsend) wait for JDL_GAP_MS
+ * since the last request of any kind; WRITES (send) are never held back (they are the User's own presses, and a lost one is worse than a late one), but they count */
+int jdl_can_send(const struct jdl *d, uint32_t now_ms) { return !d->req_any || (uint32_t)(now_ms - d->req_ms) >= JDL_GAP_MS; }
+
 static size_t send(struct jdl *d, uint32_t now_ms, uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *out, size_t cap)
 {
     size_t n = jd2_request(++d->seq, cmd, args, nargs, out, cap);
     if (n) {
         d->asked = 1;
         d->sent_ms = now_ms;
+        d->req_ms = now_ms;
+        d->req_any = 1;
+    }
+    return n;
+}
+
+static size_t rsend(struct jdl *d, uint32_t now_ms, uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *out, size_t cap)
+{
+    return jdl_can_send(d, now_ms) ? send(d, now_ms, cmd, args, nargs, out, cap) : 0;
+}
+
+/* LIVE ON again after a "not live" (the lease ran out): at once the first time, then ever later (JDL_GAP_MS doubling up to JDL_ASK_MS) so an answer that says "not live"
+ * to every request cannot make a loop of LIVE ON, request, "not live", LIVE ON ... at the speed of the USB round trip */
+static uint32_t reask_ms(const struct jdl *d)
+{
+    uint32_t ms = JDL_GAP_MS << (d->relive < 6u ? d->relive : 6u);
+    return ms < JDL_ASK_MS ? ms : JDL_ASK_MS;
+}
+
+static size_t send_on(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
+{
+    const uint8_t on[2] = {SUB_ON, d->no_push ? 0u : WHAT_PUSH_NOTES};
+    size_t n = rsend(d, now_ms, JDL_CMD_LIVE, on, sizeof on, out, cap);
+    if (n) {
+        d->on_ms = now_ms;
+        d->on_sent = 1;
     }
     return n;
 }
@@ -63,23 +93,28 @@ size_t jdl_poll(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
 {
     uint32_t since = now_ms - d->sent_ms;
     static const uint8_t status[1] = {SUB_STATUS};
-    const uint8_t on[2] = {SUB_ON, d->no_push ? 0u : WHAT_PUSH_NOTES};
     switch (d->state) {
     case JDL_LIVE:
+        if (d->relive && (uint32_t)(now_ms - d->on_ms) >= JDL_KEEPALIVE_MS)
+            d->relive = 0;             /* it has stayed live: the next lapse is asked again at once */
         if (since >= JDL_KEEPALIVE_MS || (proto7(d) && (uint32_t)(now_ms - d->status_ms) >= JDL_STATUS_FAST_MS)) {
-            d->status_ms = now_ms;
-            return send(d, now_ms, JDL_CMD_LIVE, status, sizeof status, out, cap);
+            size_t n = rsend(d, now_ms, JDL_CMD_LIVE, status, sizeof status, out, cap);
+            if (n)
+                d->status_ms = now_ms;
+            return n;
         }
         return 0;
     case JDL_REMOTE_OFF:
     case JDL_NO_LIVE:
         if (!d->asked || since >= JDL_IDLE_ASK_MS)
-            return send(d, now_ms, JDL_CMD_LIVE, on, sizeof on, out, cap);
+            return send_on(d, now_ms, out, cap);
         return 0;
     default:                           /* down, or asking: until something answers */
-        if (!d->asked || since >= JDL_ASK_MS) {
+        if (d->asked ? since >= JDL_ASK_MS : (!d->on_sent || (uint32_t)(now_ms - d->on_ms) >= reask_ms(d))) {
+            size_t n;
             d->state = JDL_ASKING;
-            return send(d, now_ms, JDL_CMD_LIVE, on, sizeof on, out, cap);
+            n = send_on(d, now_ms, out, cap);
+            return n;
         }
         return 0;
     }
@@ -105,7 +140,7 @@ size_t jdl_steps_read(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t pag
         return 0;
     args[0] = track;
     args[1] = page;
-    return send(d, now_ms, JDL_CMD_STEPS, args, sizeof args, out, cap);
+    return rsend(d, now_ms, JDL_CMD_STEPS, args, sizeof args, out, cap);
 }
 
 size_t jdl_step_edit(struct jdl *d, uint32_t now_ms, uint8_t track, uint8_t step, enum jdl_step_op op, uint8_t note, uint8_t vel, uint8_t len, uint8_t *out, size_t cap)
@@ -132,7 +167,7 @@ size_t jdl_scale_read(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
     static const uint8_t args[3] = {255u, (uint8_t)(JDL_SCALES - 1u), 1u};   /* the active track; the last name only (one short name follows the header); short names */
     if (d->state != JDL_LIVE || !d->scale_ok)
         return 0;
-    return send(d, now_ms, JDL_CMD_SCALE, args, sizeof args, out, cap);
+    return rsend(d, now_ms, JDL_CMD_SCALE, args, sizeof args, out, cap);
 }
 
 size_t jdl_scale_set(struct jdl *d, uint32_t now_ms, uint8_t scale, uint8_t root, uint8_t *out, size_t cap)
@@ -194,7 +229,7 @@ size_t jdl_mixer_read(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
 {
     if (d->state != JDL_LIVE)
         return 0;
-    return send(d, now_ms, JDL_CMD_MIXER, NULL, 0, out, cap);
+    return rsend(d, now_ms, JDL_CMD_MIXER, NULL, 0, out, cap);
 }
 
 size_t jdl_mixer_set(struct jdl *d, uint32_t now_ms, uint8_t track, enum jdl_mix_param param, uint8_t value, uint8_t *out, size_t cap)
@@ -297,7 +332,7 @@ size_t jdl_patterns_read(struct jdl *d, uint32_t now_ms, uint8_t bank, uint8_t *
 {
     if (d->state != JDL_LIVE || !d->patterns_ok || (bank >= JDL_BANKS && bank != JDL_BANK_PLAYING))
         return 0;
-    return send(d, now_ms, JDL_CMD_PATTERNS, &bank, 1, out, cap);
+    return rsend(d, now_ms, JDL_CMD_PATTERNS, &bank, 1, out, cap);
 }
 
 size_t jdl_pattern(struct jdl *d, uint32_t now_ms, uint8_t pattern, uint8_t how, uint8_t *out, size_t cap)
@@ -307,7 +342,7 @@ size_t jdl_pattern(struct jdl *d, uint32_t now_ms, uint8_t pattern, uint8_t how,
         return 0;
     args[0] = how == JDL_PATTERN_READ ? 0u : pattern;
     args[1] = how;
-    return send(d, now_ms, JDL_CMD_PATTERN, args, sizeof args, out, cap);
+    return how == JDL_PATTERN_READ ? rsend(d, now_ms, JDL_CMD_PATTERN, args, sizeof args, out, cap) : send(d, now_ms, JDL_CMD_PATTERN, args, sizeof args, out, cap);
 }
 
 int jdl_take_patterns(struct jdl *d, struct jdl_patterns *out)
@@ -355,13 +390,13 @@ size_t jdl_transport(struct jdl *d, uint32_t now_ms, uint8_t op, uint8_t *out, s
 {
     if (d->state != JDL_LIVE || !d->transport_ok || (op > JDL_TR_PAUSE && op != JDL_TR_READ))
         return 0;
-    return send(d, now_ms, JDL_CMD_TRANSPORT, &op, 1, out, cap);
+    return op == JDL_TR_READ ? rsend(d, now_ms, JDL_CMD_TRANSPORT, &op, 1, out, cap) : send(d, now_ms, JDL_CMD_TRANSPORT, &op, 1, out, cap);
 }
 
 size_t jdl_probe_transport(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
 {
     size_t n;
-    if (d->transport_probed)
+    if (d->transport_probed || !jdl_can_send(d, now_ms))
         return 0;
     n = jdl_transport(d, now_ms, JDL_TR_READ, out, cap);
     if (n)
@@ -405,7 +440,7 @@ size_t jdl_chain_read(struct jdl *d, uint32_t now_ms, uint8_t first, uint8_t *ou
     uint8_t args[2] = {JDL_CHAIN_READ, first};
     if (d->state != JDL_LIVE || !d->chain_ok || first >= JDL_CHAIN_MAX)
         return 0;
-    return send(d, now_ms, JDL_CMD_CHAIN, args, sizeof args, out, cap);
+    return rsend(d, now_ms, JDL_CMD_CHAIN, args, sizeof args, out, cap);
 }
 
 int jdl_take_chain(struct jdl *d, struct jdl_chain *out)
@@ -571,7 +606,7 @@ size_t jdl_message(struct jdl *d, uint32_t now_ms, const char *text, uint8_t ten
 size_t jdl_probe_play(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
 {
     size_t n;
-    if (d->state != JDL_LIVE || d->play_probed)
+    if (d->state != JDL_LIVE || d->play_probed || !jdl_can_send(d, now_ms))
         return 0;
     n = jdl_play(d, now_ms, 255u, JDL_PLAY_ALL_OFF, 0, 0, out, cap);
     if (n)
@@ -586,7 +621,7 @@ size_t jdl_track_read(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
     size_t n;
     if (!jdl_can_read_track(d))
         return 0;
-    n = send(d, now_ms, JDL_CMD_TRACK, NULL, 0, out, cap);
+    n = rsend(d, now_ms, JDL_CMD_TRACK, NULL, 0, out, cap);
     if (n) {
         d->read_seq = d->seq;
         d->has_read = 1;
@@ -823,8 +858,10 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
     } else if (r.status == ST_NOT_UNDERSTOOD) {
         d->state = JDL_NO_LIVE;
     } else if (r.status == ST_NOT_LIVE) {
-        d->state = JDL_ASKING;         /* the lease ran out: LIVE ON again at the next poll */
+        d->state = JDL_ASKING;         /* the lease ran out: LIVE ON again at the next poll (reask_ms) */
         d->asked = 0;
+        if (d->relive < 255u)
+            d->relive++;
     }
     return JDL_IN_REPLY;
 }

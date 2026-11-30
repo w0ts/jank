@@ -45,6 +45,7 @@ enum jdl_mix_param { JDL_MIX_VOL = 0, JDL_MIX_PAN = 1, JDL_MIX_DEL = 2, JDL_MIX_
 #define JDL_NOTES_MAX 16u              /* notes in one push */
 
 #define JDL_KEEPALIVE_MS 4000u         /* a live request at least this often while live (the lease is 10 s) */
+#define JDL_GAP_MS 20u                 /* at least this long between two reads or polls (a write is never held back, but counts): at most 50 requests a second in all */
 #define JDL_ASK_MS 1000u               /* LIVE ON again this often while nothing answers */
 #define JDL_IDLE_ASK_MS 5000u          /* ... and this often once the Digitone has said REMOTE CONTROL is off, or that it has no live control */
 
@@ -323,6 +324,8 @@ struct jdl {
     uint8_t play_ok;                   /* PLAY has not been refused (status 2): 1 until it is */
     uint8_t msg_ok;                    /* MESSAGE has not been refused (status 2: a Digitone build without it): 1 until it is */
     uint8_t asked;                     /* a live request has been sent, at sent_ms */
+    uint32_t req_ms, on_ms;            /* the last request of any kind (the rate limit), the last LIVE ON */
+    uint8_t req_any, on_sent, relive;  /* ... a request has been made; a LIVE ON has; "not live" answers since it stayed live (jdl_poll's back-off) */
     uint32_t sent_ms, status_ms;       /* the last request of any kind (the lease), the last LIVE STATUS asked (the fast status of protocol 7) */
     uint16_t read_seq, select_seq;     /* the last active-track read and the last select sent */
     uint8_t has_read, has_select;
@@ -361,6 +364,7 @@ void jdl_init(struct jdl *d);
 /* LIVE ON asks for the note push (the Launchpad's lights) only while on (jdl_init: on); the Digitone alone (Jank's menu, LINK MODE) needs none. Taken at the next
  * LIVE ON */
 void jdl_want_push(struct jdl *d, int on);
+int jdl_can_send(const struct jdl *d, uint32_t now_ms);   /* a read may go now (JDL_GAP_MS since the last request): ask before taking a request out of a schedule, so a refused read is not lost */
 int jdl_is_live(const struct jdl *d);
 int jdl_can_play(const struct jdl *d);                       /* live, and PLAY has not been refused */
 
