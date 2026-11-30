@@ -644,7 +644,7 @@ static void live_pump(void)
         }
         mixer_was = (uint8_t)want;
     }
-    if ((jlapp_mixer_wanted(&s_app) || jlapp_masks_wanted(&s_app)) && (s_chg_mix || t - s_mixer_ms >= jdl_fallback_ms(&s_jdl, JLMX_READ_MS, JDL_MIXER_FALLBACK_MS))) {   /* (protocol 11: the mute / solo counter, or the 2 s fallback) */
+    if ((jlapp_mixer_wanted(&s_app) || jlapp_masks_wanted(&s_app)) && (s_chg_mix || t - s_mixer_ms >= jdl_mixer_fallback_ms(&s_jdl, JLMX_READ_MS))) {   /* (protocol 11: the mute / solo counter, protocol 12 the mixer counter too; the 2 s / 5 s fallback) */
         s_chg_mix = 0;   /* the mixer screen is on (or Note / a step mode: Mute and Solo need the masks): the Digitone's values, 106 bytes, every 300 ms */
         n = jdl_mixer_read(&s_jdl, t, sx, sizeof sx);
         s_mixer_ms = t;

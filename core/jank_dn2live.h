@@ -104,6 +104,8 @@ struct jdl_live7 {
     uint8_t loop_start, loop_len;      /* protocol 10: the loop in steps (JDL_LOOP_START_BYTE, JDL_LOOP_LEN_BYTE; 0, 0 when the answer is shorter than JDL_LOOP2_STATUS_BYTES) */
     uint8_t p11_valid;                 /* protocol >= 11 and the answer has JDL_P11_STATUS_BYTES (124): the change signals below came */
     uint8_t edit, active_trk, mix, loopc, pat;   /* bytes 119..123: edit counter, active track 0..15, mute/solo counter, loop/length counter, UI pattern (255 none) */
+    uint8_t p12_valid;                 /* protocol >= 12 and the answer has JDL_P12_STATUS_BYTES (125): the mixer counter came */
+    uint8_t fad;                       /* byte 124: the mixer / fader counter (VOL, PAN, DEL, REV, CHR, LEVEL of any track), u8, wraps */
     uint8_t counters;                  /* the two counters below came */
     uint32_t applied, refused;
 };
@@ -221,13 +223,15 @@ struct jdl_chain {
 #define JDL_LOOP_LEN_BYTE 118u
 #define JDL_LOOP2_STATUS_BYTES 119u
 #define JDL_P11_STATUS_BYTES 124u      /* LIVE STATUS protocol 11: the change signals, bytes 119..123 */
+#define JDL_P12_STATUS_BYTES 125u      /* LIVE STATUS protocol 12: the mixer counter, byte 124 */
+#define JDL_FAD_BYTE 124u
 #define JDL_EDIT_BYTE 119u
 #define JDL_ACTIVE_BYTE 120u
 #define JDL_MIXC_BYTE 121u
 #define JDL_LOOPC_BYTE 122u
 #define JDL_PAT_BYTE 123u
 #define JDL_CHG_STEPS 1u               /* jdl_take_changes: the edit counter, the pattern index or the loop counter moved: read STEPS */
-#define JDL_CHG_MIX 2u                 /* the mute / solo counter moved: read MIXER */
+#define JDL_CHG_MIX 2u                 /* the mute / solo counter moved, or (protocol 12) the mixer counter: read MIXER */
 #define JDL_STEPS_LOOP_BYTES 107u      /* STEPS with the loop in steps */
 /* a page line's length byte (dn2-wishes, confirmed 2026-11-26): bits 0..4 the length, bit 5 always 0; bit 6 the line is centred; bit 7 split at the FIRST double space,
  * the left part at the left, the rest right-aligned at the right edge, the two spaces not drawn. Bits 6 and 7 together, or bit 5, are refused (status 2): never sent.
@@ -366,6 +370,7 @@ struct jdl {
     uint8_t play_probed;               /* PLAY has been asked about on this connection (jdl_probe_play) */
     uint8_t p11_base, p11_chg;         /* protocol 11: the counters of the last status are the baseline; the changes since jdl_take_changes (JDL_CHG_*) */
     uint8_t p11_edit, p11_mix, p11_loop, p11_pat;
+    uint8_t p12_base, p12_fad;         /* protocol 12: the mixer counter of the last status, once there is a baseline */
     uint8_t fresh, active;             /* an answer to the last read, not yet taken: the Digitone's active track */
 };
 
@@ -479,6 +484,11 @@ int jdl_proto11(const struct jdl *d);
 #define JDL_STEPS_FALLBACK_MS 5000u
 #define JDL_MIXER_FALLBACK_MS 2000u
 uint32_t jdl_fallback_ms(const struct jdl *d, uint32_t old_ms, uint32_t p11_ms);
+/* protocol 12 (the mixer counter, JDL_CHG_MIX): 1 while the last LIVE STATUS has it */
+int jdl_proto12(const struct jdl *d);
+#define JDL_MIXER_FALLBACK12_MS 5000u
+/* the MIXER poll's safety-net period: `old_ms` without the change signals, JDL_MIXER_FALLBACK_MS on protocol 11, JDL_MIXER_FALLBACK12_MS on protocol 12 */
+uint32_t jdl_mixer_fallback_ms(const struct jdl *d, uint32_t old_ms);
 /* the changes (JDL_CHG_*) the statuses showed since the last call, then cleared; the first status of a connection is only the baseline. Always 0 without protocol 11 */
 unsigned jdl_take_changes(struct jdl *d);
 size_t jdl_track_read(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap);

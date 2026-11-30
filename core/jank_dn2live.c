@@ -580,6 +580,16 @@ static void take_p11(struct jdl *d, const uint8_t *s, size_t n)
     d->p11_loop = p->loopc;
     d->p11_mix = p->mix;
     d->p11_base = 1;
+    p->p12_valid = d->st.proto >= 12u && n >= JDL_P12_STATUS_BYTES;
+    if (!p->p12_valid) {
+        d->p12_base = 0;
+        return;
+    }
+    p->fad = s[JDL_FAD_BYTE];
+    if (d->p12_base && p->fad != d->p12_fad)
+        d->p11_chg |= JDL_CHG_MIX;
+    d->p12_fad = p->fad;
+    d->p12_base = 1;
 }
 
 /* the protocol-7 bytes after the 73 of protocol 6 */
@@ -610,6 +620,13 @@ static void take_live7(struct jdl *d, const uint8_t *s, size_t n)
 int jdl_proto11(const struct jdl *d) { return d->st.valid && d->st.p7_valid && d->st.p7.p11_valid; }
 
 uint32_t jdl_fallback_ms(const struct jdl *d, uint32_t old_ms, uint32_t p11_ms) { return jdl_proto11(d) ? p11_ms : old_ms; }
+
+int jdl_proto12(const struct jdl *d) { return jdl_proto11(d) && d->st.p7.p12_valid; }
+
+uint32_t jdl_mixer_fallback_ms(const struct jdl *d, uint32_t old_ms)
+{
+    return jdl_proto12(d) ? JDL_MIXER_FALLBACK12_MS : jdl_proto11(d) ? JDL_MIXER_FALLBACK_MS : old_ms;
+}
 
 unsigned jdl_take_changes(struct jdl *d)
 {

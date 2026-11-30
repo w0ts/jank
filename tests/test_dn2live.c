@@ -1273,12 +1273,15 @@ static void test_stat_per_second_figures(void)
     CHECK(d.stat.last == 0 && d.stat.peak == 10 && jdl_stat_mean10x10(&d.stat) == 0);
 }
 
-/* ---- protocol 11: the change signals (LIVE STATUS 124 bytes: 119 edit counter, 120 active track, 121 mute / solo counter, 122 loop counter, 123 UI pattern) ---- */
+/* ---- protocol 11: the change signals (LIVE STATUS 124 bytes: 119 edit counter, 120 active track, 121 mute / solo counter, 122 loop counter, 123 UI pattern);
+ * protocol 12 adds byte 124, the mixer counter (125 bytes) ---- */
+
+static uint8_t status11_fad;                                            /* byte 124 of status11's answer (protocol 12) */
 
 /* a LIVE STATUS of `proto`, `len` bytes with the signal bytes set; asked and answered at `t` */
 static void status11(struct jdl *d, uint32_t t, uint8_t proto, size_t len, uint8_t edit, uint8_t trk, uint8_t mix, uint8_t loop, uint8_t pat)
 {
-    uint8_t st[124] = {0};
+    uint8_t st[125] = {0};
     st[0] = proto;
     st[1] = 1;
     st[2] = 10;
@@ -1288,6 +1291,7 @@ static void status11(struct jdl *d, uint32_t t, uint8_t proto, size_t len, uint8
     st[122] = loop;
     st[123] = pat;
     jdl_poll(d, t, (uint8_t[64]){0}, 64);
+    st[124] = status11_fad;
     reply_to(d, d->seq, JDL_CMD_LIVE, 0, st, len);
 }
 
@@ -1357,7 +1361,7 @@ struct sim {
     struct jdl d;
     uint32_t page_ms, mixer_ms, scale_ms, read_ms;
     uint32_t follow_reads, steps_pages;
-    uint8_t proto, edit, mix, answer, chg_mix;
+    uint8_t proto, edit, mix, fad, answer, chg_mix;
     size_t len;
 };
 
@@ -1379,7 +1383,7 @@ static void sim_pass(struct sim *s, uint32_t t)
     unsigned chg;
     int due;
     if (n && s->answer) {                                               /* the Digitone answers every LIVE request: ON and STATUS (the long status) */
-        uint8_t body[16], st[124] = {0};
+        uint8_t body[16], st[125] = {0};
         CHECK(request_body(sx, n, body) > 0);
         st[0] = s->proto;
         st[1] = 1;
@@ -1387,6 +1391,7 @@ static void sim_pass(struct sim *s, uint32_t t)
         st[119] = s->edit;
         st[120] = 4;
         st[121] = s->mix;
+        st[124] = s->fad;
         reply_to(&s->d, s->d.seq, JDL_CMD_LIVE, 0, st, s->len);
     }
     if (!jdl_is_live(&s->d))
@@ -1401,7 +1406,7 @@ static void sim_pass(struct sim *s, uint32_t t)
             s->steps_pages += jdl_steps_read(&s->d, t, 4, p, sx, sizeof sx) != 0;
         s->page_ms = t;
     }
-    if (s->chg_mix || t - s->mixer_ms >= jdl_fallback_ms(&s->d, 300u, JDL_MIXER_FALLBACK_MS)) {
+    if (s->chg_mix || t - s->mixer_ms >= jdl_mixer_fallback_ms(&s->d, 300u)) {
         s->chg_mix = 0;
         jdl_mixer_read(&s->d, t, sx, sizeof sx);
         s->mixer_ms = t;
@@ -1477,6 +1482,75 @@ static void test_protocol_11_a_mute_change_reads_the_mixer_not_the_steps(void)
     sim_run(&s, 12100, 12300);                                          /* the next status is within 250 ms; the fallbacks are 2 s and 5 s away */
     CHECK(s.d.stat.cls[2] == mixer + 1);
     CHECK(s.d.stat.cls[1] == steps);
+}
+
+static void test_protocol_12_reads_the_mixer_counter_and_11_is_unchanged(void)
+{
+    struct jdl d = live(0);
+    status11_fad = 5;
+    status11(&d, 300, 12, 125, 7, 3, 9, 2, 40);
+    CHECK(jdl_proto11(&d) && jdl_proto12(&d) && d.st.p7.p12_valid && d.st.p7.fad == 5);
+    CHECK(jdl_take_changes(&d) == 0);                                   /* the baseline */
+    status11_fad = 6;
+    status11(&d, 600, 12, 125, 7, 3, 9, 2, 40);
+    CHECK(jdl_take_changes(&d) == JDL_CHG_MIX);                         /* the mixer counter: MIXER, not STEPS */
+    CHECK(jdl_take_changes(&d) == 0);
+    status11(&d, 900, 12, 125, 7, 3, 9, 2, 40);
+    CHECK(jdl_take_changes(&d) == 0);                                   /* the same counter */
+    status11_fad = 7;
+    status11(&d, 1200, 12, 125, 8, 3, 10, 2, 40);
+    CHECK(jdl_take_changes(&d) == (JDL_CHG_STEPS | JDL_CHG_MIX));
+    CHECK(jdl_mixer_fallback_ms(&d, 300u) == JDL_MIXER_FALLBACK12_MS);
+    status11_fad = 200;                                                 /* protocol 12 with 124 bytes: no byte 124 */
+    status11(&d, 1500, 12, 124, 8, 3, 10, 2, 40);
+    CHECK(jdl_proto11(&d) && !jdl_proto12(&d) && jdl_take_changes(&d) == 0);
+    CHECK(jdl_mixer_fallback_ms(&d, 300u) == JDL_MIXER_FALLBACK_MS);
+    status11_fad = 1;                                                   /* protocol 11 with 125 bytes: byte 124 is not read */
+    status11(&d, 1800, 11, 125, 8, 3, 10, 2, 40);
+    CHECK(jdl_proto11(&d) && !jdl_proto12(&d) && !d.st.p7.p12_valid);
+    status11_fad = 2;
+    status11(&d, 2100, 11, 125, 8, 3, 10, 2, 40);
+    CHECK(jdl_take_changes(&d) == 0);                                   /* a protocol 11 Digitone: its counter is ignored */
+    status11_fad = 0;
+    status11(&d, 2400, 10, 125, 8, 3, 10, 2, 40);
+    CHECK(!jdl_proto11(&d) && !jdl_proto12(&d) && jdl_mixer_fallback_ms(&d, 300u) == 300u);
+    status11_fad = 3;                                                   /* back on protocol 12: a new baseline, not a change */
+    status11(&d, 2700, 12, 125, 8, 3, 10, 2, 40);
+    CHECK(jdl_take_changes(&d) == 0);
+}
+
+static void test_protocol_12_quiet_reads_the_mixer_only_on_the_5_s_fallback(void)
+{
+    struct sim s;
+    uint32_t c0[JDL_STAT_CLASSES];
+    sim_init(&s, 12, 125, 1);
+    sim_run(&s, 0, 2000);
+    memcpy(c0, s.d.stat.cls, sizeof c0);
+    sim_run(&s, 2000, 62000);                                           /* 60 s, nothing changes */
+    CHECK(s.d.stat.cls[2] - c0[2] >= 11 && s.d.stat.cls[2] - c0[2] <= 13);     /* MIXER every 5 s: 12 in 60 s, no extra read */
+    CHECK(s.d.stat.cls[1] - c0[1] <= 2 * 13);
+    CHECK(s.follow_reads == 0);
+}
+
+static void test_protocol_12_a_counter_change_reads_the_mixer_once_within_a_pass(void)
+{
+    struct sim s;
+    uint32_t steps, mixer;
+    sim_init(&s, 12, 125, 1);
+    sim_run(&s, 0, 10000);
+    sim_run(&s, 10000, 12100);
+    steps = s.d.stat.cls[1];
+    mixer = s.d.stat.cls[2];
+    s.fad++;                                                            /* a fader moved on the Digitone */
+    for (uint32_t t = 12100; t < 12100 + 251; t++) {                    /* within one status period: the answer and the read in the same pass */
+        sim_pass(&s, t);
+        if (s.d.stat.cls[2] != mixer)
+            break;
+    }
+    CHECK(s.d.stat.cls[2] == mixer + 1);
+    sim_run(&s, 12351, 12900);
+    CHECK(s.d.stat.cls[2] == mixer + 1);                                /* once for the change */
+    CHECK(s.d.stat.cls[1] == steps);                                    /* STEPS not read */
 }
 
 static void test_protocol_10_digitone_keeps_the_old_rates(void)
@@ -1576,6 +1650,9 @@ int main(void)
     test_protocol_11_quiet_digitone_drops_to_the_fallback_rates();
     test_protocol_11_an_edit_reads_once_at_the_status_answer();
     test_protocol_11_a_mute_change_reads_the_mixer_not_the_steps();
+    test_protocol_12_reads_the_mixer_counter_and_11_is_unchanged();
+    test_protocol_12_quiet_reads_the_mixer_only_on_the_5_s_fallback();
+    test_protocol_12_a_counter_change_reads_the_mixer_once_within_a_pass();
     test_protocol_10_digitone_keeps_the_old_rates();
     test_protocol_11_unanswered_digitone_sends_only_the_retries();
     printf("test_dn2live: %d checks, %d failed\n", checks, fails);
