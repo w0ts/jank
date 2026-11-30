@@ -42,6 +42,9 @@ void jlapp_init(struct jlapp *a, const struct jln_scale *scale)
     a->minor_idx = JLS_MINOR;
     a->play_ok = 1;
     a->chord_add = 1;
+    a->step_mute_ok = 1;
+    a->grid_ok = 1;
+    a->grid = JLAPP_GRID_OTHER;        /* not known until the unit says (a Digitone's GRID read): the first press goes to 1/16 */
     a->step_kind = JLST_MELODIC;
     jlst_init(&a->step, JLST_MELODIC);
     jlmx_init(&a->mix);
@@ -84,6 +87,10 @@ void jlapp_set_live(struct jlapp *a, int state, int play_ok, int read_ok)
 #if !JLAPP_CLIPS
         jltr_lost(&a->tr);             /* TRANSPORT must answer again */
 #endif
+    }
+    if (state != (int)JDL_LIVE) {
+        a->grid_have = 0;              /* the division is read again when live control is back */
+        a->grid_req = a->n.track;
     }
     if (state != (int)JDL_LIVE)
         a->dn2_seen = 0;               /* the next reading after live control is back is a first one again */
@@ -529,6 +536,7 @@ static struct jlst_ctx step_ctx(const struct jlapp *a, struct jln *n)
     c.recording = a->record_on;
     c.loop_ok = a->loop_ok;
     c.chord_add = a->chord_add;
+    c.step_mute = a->step_mute_ok;
     c.loop_per_track = a->loop_per_track;
     c.loop_whole = a->loop_whole;
     c.loop_extend = a->loop_extend;
@@ -649,9 +657,10 @@ static size_t grid_button(struct jlapp *a, struct jlapp_act *out, size_t max)
         return 0;
     }
     a->grid = (uint8_t)next;
+    a->grid_track = a->n.track;
     a->grid_on = 1;
     a->grid_ms = a->now_ms;
-    jlapp_say(a, "GRID %s", GRID_NAME[next]);
+    jlapp_say(a, a->grid_all ? "GRID %s ALL" : "GRID %s", GRID_NAME[next]);   /* ALL: one speed for the whole pattern (the Digitone's per-pattern mode) */
     return jlapp_act(out, JLAPP_ACT_GRID, a->n.track, (uint8_t)next);
 }
 
@@ -662,6 +671,28 @@ void jlapp_set_masks(struct jlapp *a, uint32_t mute, uint32_t solo)
 }
 
 void jlapp_set_grid(struct jlapp *a, unsigned grid) { a->grid = grid < JLAPP_GRIDS ? (uint8_t)grid : (uint8_t)JLAPP_GRID_OTHER; }
+
+void jlapp_set_grid_ok(struct jlapp *a, int ok) { a->grid_ok = ok != 0; }
+
+void jlapp_on_grid(struct jlapp *a, uint8_t track, uint8_t grid, uint8_t mode)
+{
+    if (track != a->n.track)
+        return;                        /* an answer for a track the pads have left: the next read is for the current one */
+    jlapp_set_grid(a, grid);
+    a->grid_all = mode == 0u;
+    a->grid_have = 1;
+    a->grid_track = track;
+    a->grid_req = track;
+}
+
+int jlapp_grid_due(struct jlapp *a, uint8_t *track)
+{
+    if (!JLAPP_GRID || !a->grid_ok || !a->grid_have || a->grid_all || a->live_state != JDL_LIVE || a->n.track == a->grid_track || a->n.track == a->grid_req)
+        return 0;
+    a->grid_req = a->n.track;          /* once for this track: an answer that never comes is not asked for again */
+    *track = a->n.track;
+    return 1;
+}
 
 int jlapp_masks_wanted(const struct jlapp *a)
 {
@@ -675,7 +706,7 @@ static size_t step_mute_pad(struct jlapp *a, const struct jlx_ev *ev, struct jla
     uint8_t t;
     *taken = 0;
     if (ev->row >= 4u) {
-        if (!JLAPP_STEP_MUTE) {
+        if (!JLAPP_STEP_MUTE || !a->step_mute_ok) {
             *taken = 1;
             if (why_due(a))
                 jlapp_say(a, "NO STEP MUTE");
@@ -1140,7 +1171,7 @@ static size_t side_event(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_
         return ev->value ? lapp_undo_button(a, ev->idx == JLAPP_SIDE_REDO, out, max) : 0;
     if (JLAPP_RECORD && ev->idx == JLAPP_SIDE_RECORD && ev->value && a->mode != JLAPP_MODE_SESSION)
         return record_button(a, out, max);
-    if (JLAPP_GRID && ev->idx == JLAPP_SIDE_GRID && ev->value && a->mode != JLAPP_MODE_SESSION)
+    if (JLAPP_GRID && a->grid_ok && ev->idx == JLAPP_SIDE_GRID && ev->value && a->mode != JLAPP_MODE_SESSION)
         return grid_button(a, out, max);
     if (JLAPP_MUTE && ev->idx == JLAPP_SIDE_MUTE && a->mode != JLAPP_MODE_SESSION) {
         a->mute_on = ev->value != 0;
@@ -1349,6 +1380,29 @@ void jlapp_set_loop_unit(struct jlapp *a, int loop_ok, int per_track, unsigned m
 
 void jlapp_set_chord_add(struct jlapp *a, int ok) { a->chord_add = ok != 0; }
 
+void jlapp_set_step_notes(struct jlapp *a, int ok) { a->step_notes = ok != 0; }
+
+void jlapp_set_step_mute(struct jlapp *a, int ok) { a->step_mute_ok = ok != 0; }
+
+int jlapp_step_notes_due(struct jlapp *a, uint8_t *track, uint8_t *step)
+{
+    int due = a->mode == JLAPP_MODE_STEP && jlst_take_notes_due(&a->step, a->now_ms, step);
+    *track = a->n.track;
+    return due && a->live_state == JDL_LIVE && a->chord_add && a->step_notes;
+}
+
+void jlapp_on_step_notes(struct jlapp *a, const struct jdl_step_notes *sn) { jlst_on_step_notes(&a->step, a->n.track, sn); }
+
+void jlapp_set_chord_refused(struct jlapp *a, uint32_t count)
+{
+    if (count < a->chord_full_seen)    /* the counters restarted (jdl_init) */
+        a->chord_full_seen = count;
+    if (count != a->chord_full_seen) {
+        a->chord_full_seen = count;
+        jlapp_say(a, "CHORD FULL");
+    }
+}
+
 void jlapp_set_loop_whole(struct jlapp *a, int whole) { a->loop_whole = whole != 0; }
 
 void jlapp_on_loop(struct jlapp *a, uint8_t start, uint8_t len) { jlst_set_loop(&a->step, start, len, a->now_ms); }
@@ -1518,7 +1572,7 @@ void jlapp_frame(const struct jlapp *a, struct jlx_frame *f)
             f->led[JLX_SIDE0 + JLAPP_SIDE_UNDO].color = on_off(flash && a->undo_which == 1u, JLAPP_COLOR_UNDO, JLAPP_COLOR_UNDO_DIM);
             f->led[JLX_SIDE0 + JLAPP_SIDE_REDO].color = on_off(flash && a->undo_which == 2u, JLAPP_COLOR_REDO, JLAPP_COLOR_REDO_DIM);
         }
-        if (JLAPP_GRID) {              /* grid speed: dim, bright for a moment after a press */
+        if (JLAPP_GRID && a->grid_ok) {   /* grid speed: dim, bright for a moment after a press */
             int flash = a->grid_on && (uint32_t)(a->now_ms - a->grid_ms) < JLAPP_GRID_FLASH_MS;
             f->led[JLX_SIDE0 + JLAPP_SIDE_GRID].color = on_off(flash, JLAPP_COLOR_GRID, JLAPP_COLOR_GRID_DIM);
         }

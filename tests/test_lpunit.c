@@ -958,6 +958,65 @@ static void test_the_chord_gesture_in_the_melodic_step_mode(void)
     jlapp_set_chord_add(&a, 1);
 }
 
+/* the held step's notes are read (the Digitone's STEP NOTES) only when the unit says it can: once at the start of a hold and once after each key, never otherwise */
+static void test_the_held_steps_notes_are_asked_for_once_and_only_when_the_unit_can_give_them(void)
+{
+    struct jlapp a = t_fresh();
+    struct jlapp_act o[2];
+    struct jdl_step_notes sn;
+    uint8_t tr = 99, st = 99;
+    jlapp_tick(&a, 1000);
+    t_button(&a, JLX_TOP, 6, 127);
+    t_button(&a, JLX_TOP, 6, 0);
+    CHECK(a.mode == JLAPP_MODE_STEP);
+    t_trig_pages(&a);
+    jlapp_set_live(&a, JDL_LIVE, 0, 1);
+    CHECK(!jlapp_step_notes_due(&a, &tr, &st));                /* nothing held */
+    t_pad(&a, 1, 7, 127, o);
+    CHECK(!jlapp_step_notes_due(&a, &tr, &st));                /* a unit that never said it can (the FM-1 lists them itself): no read */
+    t_pad(&a, 1, 7, 0, o);
+    jlapp_set_step_notes(&a, 1);
+    t_pad(&a, 1, 7, 127, o);
+    CHECK(jlapp_step_notes_due(&a, &tr, &st) && tr == a.n.track && st == 1 && !jlapp_step_notes_due(&a, &tr, &st));   /* once, at the start of the hold */
+    memset(&sn, 0, sizeof sn);
+    sn.track = a.n.track;
+    sn.step = 1;
+    sn.n = 2;
+    sn.note[0] = 41;
+    sn.note[1] = 45;
+    sn.vel[0] = sn.vel[1] = sn.len[0] = sn.len[1] = 255;
+    jlapp_on_step_notes(&a, &sn);
+    CHECK(a.step.pg[0].step[1].listed && a.step.pg[0].step[1].notes == 2 && a.step.pg[0].step[1].chord[1] == 45);
+    CHECK(t_pad(&a, 0, 0, 127, o) == 1 && o[0].kind == JLAPP_ACT_STEP);   /* a key writes ... */
+    jlapp_tick(&a, 1000 + JLST_NOTES_AFTER_MS - 1u);
+    CHECK(!jlapp_step_notes_due(&a, &tr, &st));
+    jlapp_tick(&a, 1000 + JLST_NOTES_AFTER_MS);
+    CHECK(jlapp_step_notes_due(&a, &tr, &st) && st == 1 && !jlapp_step_notes_due(&a, &tr, &st));   /* ... and is read back once */
+    t_pad(&a, 0, 0, 0, o);
+    t_pad(&a, 1, 7, 0, o);
+    {                                                          /* the rate: 60 s with no hold are 0 reads, 60 s of one hold and no key are exactly 1 (a pass every ms) */
+        unsigned reads = 0;
+        for (uint32_t t = 2000; t < 62000; t++) {
+            jlapp_tick(&a, t);
+            reads += jlapp_step_notes_due(&a, &tr, &st) != 0;
+        }
+        CHECK(reads == 0);
+        jlapp_tick(&a, 62000);
+        t_pad(&a, 3, 7, 127, o);
+        for (uint32_t t = 62000; t < 122000; t++) {
+            jlapp_tick(&a, t);
+            reads += jlapp_step_notes_due(&a, &tr, &st) != 0;
+        }
+        CHECK(reads == 1);
+        t_pad(&a, 3, 7, 0, o);
+    }
+    jlapp_set_chord_add(&a, 0);                                /* a Digitone without the chord ops (it refused the first): no list to read */
+    t_pad(&a, 2, 7, 127, o);
+    CHECK(!jlapp_step_notes_due(&a, &tr, &st));
+    t_pad(&a, 2, 7, 0, o);
+    jlapp_set_chord_add(&a, 1);
+}
+
 static void test_mute_in_the_step_modes(void)
 {
     struct jlapp a = t_fresh();
@@ -1066,6 +1125,7 @@ int main(void)
     test_grid_speed();
     test_mute_in_note_mode();
     test_solo();
+    test_the_held_steps_notes_are_asked_for_once_and_only_when_the_unit_can_give_them();
     test_mute_in_the_step_modes();
     test_the_chord_gesture_in_the_melodic_step_mode();
     test_the_lanes_layout();
