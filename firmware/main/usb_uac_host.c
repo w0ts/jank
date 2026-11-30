@@ -208,7 +208,16 @@ static void ask_clocks(usb_device_handle_t h, struct ju_dev *d)
             continue;
         asked[n_asked++] = clock;
         ju_req_uac2_range(setup, clock, d->ac_itf);
-        if (control(h, setup, NULL, range, &got) == ESP_OK)
+        memset(range, 0, sizeof range);
+        esp_err_t re = control(h, setup, NULL, range, &got);
+#if JK_DN2_AUDIO
+        if (g_hostdiag.uac_step == 1) {      /* a Digitone is being set up: what its clock answered (hostdiag_uacrange) */
+            g_hostdiag.uac_rng_err = (int32_t)re;
+            g_hostdiag.uac_rng_got = (uint16_t)got;
+            memcpy(g_hostdiag.uac_rng, range, sizeof g_hostdiag.uac_rng);
+        }
+#endif
+        if (re == ESP_OK)
             ESP_LOGI(TAG, "clock %u: %u rates", clock, ju_clock_rates(d, clock, range, got));
         else
             ESP_LOGW(TAG, "clock %u: no RANGE answer", clock);
@@ -416,6 +425,12 @@ static void add_device(uint8_t address)
     if (d.uac2)
         ask_clocks(h, &d);
 #if JK_DN2_AUDIO
+    if (dn2 && d.uac2 && d.n && !d.alt[0].nrates) {   /* the Digitone's clock gave no rate (its RANGE is not answered): the descriptors say a fixed 48 kHz clock */
+        d.alt[0].continuous = 0;
+        d.alt[0].nrates = 1;
+        d.alt[0].rates[0] = 48000u;
+        g_hostdiag.uac_assumed = 1;
+    }
     if (dn2) {                           /* hostdiag_uacparse: what ju_parse / the clock ranges left, for the first alternate setting */
         g_hostdiag.uac_cfglen = c->wTotalLength;
         g_hostdiag.uac_alts = d.n;
