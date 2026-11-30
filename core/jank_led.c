@@ -52,7 +52,7 @@ int jlg_color(const struct jlg_state *s, uint8_t rgb[3])
             return put(rgb, 0, 0, 0);
         if (s->low_conf)
             return put(rgb, JLG_LOWCONF_RGB);
-        if (s->bar_locked && jk_led_bar_one(s->beat_ub, s->quantum))
+        if (jk_led_bar_one(s->beat_ub, s->quantum))   /* the 1 in the LCD's amber, on the LCD's rule: Link's beat on the quantum, lock or not (2026-11-30) */
             return put(rgb, JK_LED_ONE_RGB);
         return put(rgb, JLG_BEAT_RGB);
     }

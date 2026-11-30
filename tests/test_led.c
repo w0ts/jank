@@ -51,7 +51,7 @@ static void test_language(void)
     s.armed = 0;
     s.running = 1;
     s.beat_ub = 4000000 + 50000;                 /* beat 4 = the bar's 1, 25 ms in: lit (150 ms) */
-    CHECK(jlg_color(&s, c) && same(c, JLG_BEAT_RGB), "the 1: green");
+    CHECK(jlg_color(&s, c) && same(c, JK_LED_ONE_RGB), "the 1: the LCD's amber, locked or not");
     s.beat_ub = 4000000 + 250000;                /* 125 ms in */
     CHECK(jlg_color(&s, c), "the 1 is longer");
     s.beat_ub = 5000000 + 250000;                /* beat 2, 125 ms in: the 80 ms flash is over */
@@ -62,6 +62,9 @@ static void test_language(void)
     CHECK(jlg_color(&s, c) && same(c, JLG_BEAT_RGB), "locked: beat 2 stays green");
     s.beat_ub = 8000000;
     CHECK(jlg_color(&s, c) && same(c, JK_LED_ONE_RGB), "locked: the 1 amber");
+    s.bar_locked = 0;
+    CHECK(jlg_color(&s, c) && same(c, JK_LED_ONE_RGB), "unlocked: the 1 amber too (the LCD's rule)");
+    s.bar_locked = 1;
     s.low_conf = 1;
     CHECK(jlg_color(&s, c) && same(c, JLG_LOWCONF_RGB), "low confidence: red on the beat");
     s.beat_ub = 8000000 + 500000;

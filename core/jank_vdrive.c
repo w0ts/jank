@@ -31,12 +31,27 @@ static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1]
 
 static uint32_t clusters_of(uint32_t size) { return (size + JV_SECTOR - 1u) / JV_SECTOR; }
 
+void jv_set_label(struct jv *d, const char *label)
+{
+    size_t n = 0;
+    memset(d->label, ' ', sizeof d->label);
+    for (; label && label[n] && n < sizeof d->label; n++) {
+        char c = label[n];
+        if (c >= 'a' && c <= 'z')
+            c = (char)(c - 'a' + 'A');
+        if (c < 0x20 || c > 0x7E || strchr("\"*+,./:;<=>?[\\]|", c))
+            c = '-';                   /* FAT's short names refuse these */
+        d->label[n] = c;
+    }
+}
+
 void jv_init(struct jv *d, const uint8_t *html, uint32_t html_size, const char *note, const char *panic, const char *readme, uint32_t serial,
              uint32_t slot_size, jv_alloc_fn alloc, void *alloc_ctx)
 {
     uint32_t next = 2;
     memset(d, 0, sizeof *d);
     d->serial = serial;
+    memcpy(d->label, "JANK       ", sizeof d->label);
     d->alloc = alloc;
     d->alloc_ctx = alloc_ctx;
     d->slot_size = slot_size < JV_SLOT_MAX ? slot_size : JV_SLOT_MAX;
@@ -90,7 +105,7 @@ static void boot_sector(const struct jv *d, uint8_t *s)
     s[36] = 0x80;
     s[38] = 0x29;                      /* the next three fields are there */
     put32(s + 39, d->serial);
-    memcpy(s + 43, "JANK       ", 11);
+    memcpy(s + 43, d->label, 11);
     memcpy(s + 54, "FAT16   ", 8);
     s[510] = 0x55;
     s[511] = 0xAA;
@@ -150,7 +165,7 @@ static void plain_entry(uint8_t *e, const char *sfn, uint8_t attr, uint32_t clus
 static void root_first(const struct jv *d, uint8_t *s)
 {
     uint8_t *e = s;
-    plain_entry(e, "JANK       ", ATTR_LABEL, 0, 0);
+    plain_entry(e, d->label, ATTR_LABEL, 0, 0);
     e += DIR_ENTRY;
     for (uint32_t i = 0; i < d->nfiles; i++) {
         const struct jv_file *f = &d->file[i];

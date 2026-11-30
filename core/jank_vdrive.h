@@ -61,6 +61,7 @@ struct jv {
     struct jv_file file[4];
     uint32_t nfiles;
     uint32_t serial;
+    char label[11];                    /* the volume label, 11 space-padded capitals ("JANK" until jv_set_label) */
     /* the cache: what the host wrote outside the image */
     uint32_t cache_lba[JV_CACHE_MAX];
     uint8_t *cache_buf[JV_CACHE_MAX];
@@ -82,6 +83,10 @@ struct jv {
  * (NULL or empty: no such file). serial: the volume's id */
 void jv_init(struct jv *d, const uint8_t *html, uint32_t html_size, const char *note, const char *panic, const char *readme, uint32_t serial,
              uint32_t slot_size, jv_alloc_fn alloc, void *alloc_ctx);
+
+/* the volume label (boot sector and root directory), set after jv_init: at most 11 characters, upper-cased and space-padded; a unit's own
+ * ("JANK-6DE0") so that two disks never look like one to the computer. Characters FAT forbids in a label become '-'. */
+void jv_set_label(struct jv *d, const char *label);
 
 /* a read: the sector at lba into out. -> -1 out of range; 0 done; 1 it is the image's: out is to be read from the slot
  * at *img_offset (a sector of the image not in yet reads as zeros: out is zeroed and 0 returned) */

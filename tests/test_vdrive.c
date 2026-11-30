@@ -145,6 +145,13 @@ static void test_boot_sector(void)
     CHECK(rd16(s + 11) == 512 && s[13] == 1 && rd16(s + 14) == 1 && s[16] == 2 && rd16(s + 17) == 512);
     CHECK(rd16(s + 19) == JV_SECTORS && rd16(s + 22) == JV_FAT_SECTORS && s[21] == 0xF8);
     CHECK(!memcmp(s + 43, "JANK       ", 11) && !memcmp(s + 54, "FAT16   ", 8) && rd32(s + 39) == 0x4A414E4Bu);
+    jv_set_label(&s_d, "jank-6de0");           /* a unit's own label: upper-cased, space-padded, in the boot sector and the root directory */
+    host_read(0, s);
+    CHECK(!memcmp(s + 43, "JANK-6DE0  ", 11));
+    jv_set_label(&s_d, "a/b*c averylongname");  /* FAT's forbidden characters become '-', at most 11 characters */
+    host_read(0, s);
+    CHECK(!memcmp(s + 43, "A-B-C AVERYL", 11));
+    jv_set_label(&s_d, "JANK");
     /* Microsoft's rule for the FAT type: by the count of clusters alone */
     clusters = (rd16(s + 19) - rd16(s + 14) - s[16] * rd16(s + 22) - rd16(s + 17) * 32u / 512u) / s[13];
     CHECK(clusters == JV_CLUSTERS && clusters >= 4085u && clusters < 65525u);
