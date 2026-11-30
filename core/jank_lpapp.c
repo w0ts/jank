@@ -807,6 +807,9 @@ static size_t mix_act(struct jlapp_act *out, const struct jlmx_write *w)
         jlapp_act(out, JLAPP_ACT_MIX, w->track, 0);
         out->vel = w->value;
         out->op = w->param;
+    } else if (w->kind == JLMX_WRITE_CUE) {
+        jlapp_act(out, JLAPP_ACT_CUE, 0, (uint8_t)(w->mask & 0xFFu));
+        out->step = (uint8_t)(w->mask >> 8);
     } else {
         jlapp_act(out, JLAPP_ACT_MUTE, 0, (uint8_t)(w->mask & 0xFFu));
         out->op = w->which;
@@ -829,6 +832,10 @@ static size_t mixer_pad(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_a
     if (jlmx_open(&a->mix, ev->row)) {
         jlapp_say(a, "%s", VIEW_NAME[a->mix.view]);
         return 0;
+    }
+    if (jlmx_cue_press(&a->mix, ev->col, ev->row, a->now_ms, &w)) {   /* the cue is local (no live control needed); the host sends nothing yet (no CUE SET in the Digitone) */
+        jlapp_say(a, "%sCUE TRACK %u", jlmx_cued(&a->mix, a->mix.bank * JLMX_COLUMNS + ev->col) ? "" : "UN", (unsigned)(a->mix.bank * JLMX_COLUMNS + ev->col) + 1u);
+        return max >= 1 ? mix_act(out, &w) : 0;
     }
     if (a->live_state != JDL_LIVE) {
         jlapp_say_why_not(a);

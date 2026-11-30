@@ -39,6 +39,7 @@ void jlmx_init(struct jlmx *s)
 {
     memset(s, 0, sizeof *s);
     s->view = JLMX_OVERVIEW;
+    s->cue_tap_track = JLMX_NO_CUE_TAP;
 }
 
 /* the value a fader view shows for a track, in place */
@@ -198,6 +199,26 @@ int jlmx_press(struct jlmx *s, uint8_t x, uint8_t y, uint32_t now_ms, struct jlm
     return 1;
 }
 
+int jlmx_cued(const struct jlmx *s, unsigned track) { return track < JLN_TRACKS && (s->cue >> track) & 1u; }
+
+int jlmx_cue_press(struct jlmx *s, uint8_t x, uint8_t y, uint32_t now_ms, struct jlmx_write *w)
+{
+    unsigned track = s->bank * JLMX_COLUMNS + x;
+    if (s->view != JLMX_OVERVIEW || x >= JLMX_COLUMNS || y != JLMX_CUE_ROW || JLN_NO_TRACK(track))
+        return 0;
+    if (s->cue_tap_track != track || (uint32_t)(now_ms - s->cue_tap_ms) >= JLMX_CUE_TAP_MS) {   /* the first tap (or a slow one): only remembered */
+        s->cue_tap_track = (uint8_t)track;
+        s->cue_tap_ms = now_ms;
+        return 0;
+    }
+    s->cue_tap_track = JLMX_NO_CUE_TAP;   /* a third tap starts afresh */
+    s->cue ^= 1u << track;
+    memset(w, 0, sizeof *w);
+    w->kind = JLMX_WRITE_CUE;
+    w->mask = (uint16_t)s->cue;
+    return 1;
+}
+
 static void value_write(struct jlmx *s, uint8_t track, uint8_t view, uint8_t v, struct jlmx_write *w)
 {
     *value_ref(&s->m.t[track], view) = v;
@@ -321,6 +342,8 @@ static uint8_t column_colour(const struct jlmx *s, unsigned track, unsigned row,
     if (s->view == JLMX_OVERVIEW) {    /* a value row opens its fader screen, in that fader's colour (Launchpad 95: Mixer.Volume / Pan / Sends, all MINT); then mute, solo */
         if (r <= OVERVIEW_LAST_VALUE_ROW)
             return VIEW_COLOUR[0][r];
+        if (row == JLMX_CUE_ROW)
+            return jlmx_cued(s, track) ? JLMX_COLOR_CUE : JLMX_COLOR_NOCUE;
         return r == OVERVIEW_MUTE_ROW || r == OVERVIEW_SOLO_ROW ? mute_solo_colour(s, track, r == OVERVIEW_SOLO_ROW) : 0;
     }
     if (h->on && h->track == track && h->view == s->view && h->y == row) {   /* the held pad: its hold colour, one more every JLMX_HOLD_STEP_MS */

@@ -90,7 +90,7 @@ static void test_the_overview_has_a_row_per_thing(void)
     for (uint8_t x = 0; x < 8; x++) {
         for (uint8_t y = 3; y < 8; y++)
             CHECK(colour(&s, x, y) == (y == 7 ? JLMX_COLOR_VOL : y == 6 ? JLMX_COLOR_PAN : JLMX_COLOR_SEND));   /* rows 1-5 from the top (pad rows 7 .. 3), each in its fader's colour */
-        CHECK(colour(&s, x, 0) == 0);                              /* row 8 */
+        CHECK(colour(&s, x, 0) == JLMX_COLOR_NOCUE);                      /* row 8: the cue pad, PINK_THIRD */
     }
     CHECK(colour(&s, 0, 2) == JLMX_COLOR_MUTED && colour(&s, 1, 2) == JLMX_COLOR_UNMUTED && colour(&s, 2, 2) == JLMX_COLOR_MUTED && colour(&s, 7, 2) == JLMX_COLOR_UNMUTED);   /* row 6: mute */
     CHECK(colour(&s, 0, 1) == JLMX_COLOR_NOSOLO && colour(&s, 7, 1) == JLMX_COLOR_NOSOLO);   /* row 7: solo (track 16 is in the other bank) */
@@ -134,6 +134,33 @@ static void test_the_overviews_mute_and_solo_rows_toggle_a_track(void)
 }
 
 /* the volume fader: Launchpad 95 lights nothing for 0, else the pads up to the first step the value does not pass */
+static void test_the_overviews_bottom_row_is_a_cue_pad_per_track_toggled_by_a_double_tap(void)
+{
+    struct jlmx s;
+    struct jlmx_write w;
+    jlmx_init(&s);
+    CHECK(!jlmx_cue_press(&s, 0, JLMX_CUE_ROW, 0, &w));                                                 /* nothing known yet: dark, but the pad itself is local */
+    jlmx_on_mixer(&s, &(struct jdl_mixer){0}, 0);
+    for (uint8_t x = 0; x < 8; x++)
+        CHECK(colour(&s, x, 0) == JLMX_COLOR_NOCUE);                                                    /* PINK_THIRD: no track cued */
+    CHECK(JLMX_COLOR_CUE == 53u && JLMX_COLOR_NOCUE == 55u);
+    CHECK(!jlmx_cue_press(&s, 2, 0, 1000, &w) && !jlmx_cued(&s, 2));                                    /* the first tap is only remembered */
+    CHECK(jlmx_cue_press(&s, 2, 0, 1000 + JLMX_CUE_TAP_MS - 1u, &w) && w.kind == JLMX_WRITE_CUE && w.mask == 0x0004u && jlmx_cued(&s, 2));   /* tap, release, tap again */
+    CHECK(colour(&s, 2, 0) == JLMX_COLOR_CUE && colour(&s, 1, 0) == JLMX_COLOR_NOCUE);
+    CHECK(!jlmx_cue_press(&s, 2, 0, 1500, &w) && jlmx_cued(&s, 2));                                     /* a third tap starts afresh */
+    CHECK(jlmx_cue_press(&s, 2, 0, 1600, &w) && w.mask == 0x0000u && !jlmx_cued(&s, 2) && colour(&s, 2, 0) == JLMX_COLOR_NOCUE);   /* ... and the next pair clears it */
+    CHECK(!jlmx_cue_press(&s, 3, 0, 2000, &w) && !jlmx_cue_press(&s, 4, 0, 2100, &w) && !s.cue);        /* two different pads: no double tap */
+    CHECK(!jlmx_cue_press(&s, 5, 0, 3000, &w) && !jlmx_cue_press(&s, 5, 0, 3000 + JLMX_CUE_TAP_MS, &w) && !s.cue);   /* too slow */
+    CHECK(!jlmx_cue_press(&s, 5, 1, 3500, &w) && !jlmx_cue_press(&s, 5, 1, 3600, &w));                  /* only the bottom row */
+    CHECK(!jlmx_press(&s, 0, 0, 0, &w));                                                                /* jlmx_press itself still has no job there */
+    jlmx_bank_step(&s, 1);                                                                              /* the second bank: tracks 9-16 */
+    CHECK(!jlmx_cue_press(&s, 0, 0, 4000, &w) && jlmx_cue_press(&s, 0, 0, 4100, &w) && w.mask == 0x0100u && colour(&s, 0, 0) == JLMX_COLOR_CUE);
+    jlmx_bank_step(&s, -1);
+    CHECK(colour(&s, 0, 0) == JLMX_COLOR_NOCUE);                                                        /* track 1 is not cued */
+    jlmx_open(&s, 7);                                                                                   /* in a sub mode the cue row is not there */
+    CHECK(!jlmx_cue_press(&s, 0, 0, 5000, &w) && !jlmx_cue_press(&s, 0, 0, 5100, &w));
+}
+
 static void test_volume_faders_light_up_to_the_first_step_not_passed(void)
 {
     struct jdl_mixer m = mixer();
@@ -482,6 +509,7 @@ int main(void)
     test_the_overview_has_a_row_per_thing();
     test_the_overviews_value_rows_open_their_sub_mode();
     test_the_overviews_mute_and_solo_rows_toggle_a_track();
+    test_the_overviews_bottom_row_is_a_cue_pad_per_track_toggled_by_a_double_tap();
     test_volume_faders_light_up_to_the_first_step_not_passed();
     test_the_sends_use_their_own_steps();
     test_pan_is_a_bar_from_the_centre();

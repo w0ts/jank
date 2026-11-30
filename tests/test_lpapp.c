@@ -1647,7 +1647,7 @@ static void test_the_mixer_opens_on_the_overview(void)
             CHECK(f.led[JLX_PAD0 + y * 8 + x].color == (y == 7 ? JLMX_COLOR_VOL : y == 6 ? JLMX_COLOR_PAN : JLMX_COLOR_SEND));
         CHECK(f.led[JLX_PAD0 + 2 * 8 + x].color == (x == 0 ? JLMX_COLOR_MUTED : JLMX_COLOR_UNMUTED));   /* row 6: mute */
         CHECK(f.led[JLX_PAD0 + 1 * 8 + x].color == JLMX_COLOR_NOSOLO);                                  /* row 7: solo */
-        CHECK(f.led[JLX_PAD0 + 0 * 8 + x].color == 0);                                                  /* row 8: nothing */
+        CHECK(f.led[JLX_PAD0 + 0 * 8 + x].color == JLMX_COLOR_NOCUE);                                   /* row 8: the cue pad, PINK_THIRD */
     }
     for (uint8_t i = 0; i < 5; i++) {                              /* a press on a value row opens its sub mode: no write */
         acts(&a, top(CAPTURE, 127), &o);
@@ -1675,6 +1675,7 @@ static void test_the_overviews_mute_and_solo_rows_toggle_tracks_and_row_8_does_n
     CHECK(acts(&a, pad(2, 2, 100), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 0 && o.note == 0x05 && a.mix.view == JLMX_OVERVIEW);   /* row 6: track 3 muted too */
     CHECK(acts(&a, pad(0, 2, 100), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 0 && o.note == 0x04);                                  /* and track 1 unmuted */
     CHECK(acts(&a, pad(1, 1, 100), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 1 && o.note == 0x02);                                  /* row 7: track 2 soloed */
+    CHECK(acts(&a, pad(3, 0, 100), &o) == 0 && acts(&a, pad(3, 0, 0), &o) == 0 && acts(&a, pad(3, 0, 100), &o) == 1 && o.kind == JLAPP_ACT_CUE && o.note == 0x08 && o.step == 0 && strcmp(msg(&a), "CUE TRACK 4") == 0);   /* row 8: tap, release, tap again cues track 4 (the host sends nothing yet) */
     CHECK(acts(&a, pad(1, 0, 100), &o) == 0 && a.mix.view == JLMX_OVERVIEW);                                                              /* row 8: nothing */
     jlapp_set_mixer_writes(&a, 0);
     say_nothing_yet(&a);
