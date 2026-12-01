@@ -433,7 +433,7 @@ size_t jdl_record(struct jdl *d, uint32_t now_ms, uint8_t on, uint8_t *out, size
 
 size_t jdl_pages(struct jdl *d, uint32_t now_ms, uint8_t mask, uint8_t *out, size_t cap)
 {
-    if (d->state != JDL_LIVE || !d->pages_ok || mask > JDL_PAGES_MASK_MAX)
+    if (d->state != JDL_LIVE || !d->pages_ok)   /* (a u8 mask is always in range: JDL_PAGES_MASK_MAX is its whole range) */
         return 0;
     return send(d, now_ms, JDL_CMD_PAGES, &mask, 1, out, cap);
 }
@@ -685,8 +685,11 @@ static void take_p11(struct jdl *d, const uint8_t *s, size_t n)
     d->p12_base = 1;
     p->p14_valid = d->st.proto >= 14u && n >= JDL_P14_STATUS_BYTES;   /* protocol 14: the track cue (a protocol 13 status has none: the cue stays local) */
     if (p->p14_valid) {
+        p->cue_active = s[JDL_CUE_ACTIVE_BYTE];
         p->cue_mode = s[JDL_CUE_MODE_BYTE];
         p->cue_mask = u16be(s + JDL_CUE_MODE_BYTE + 1);
+        p->cue_vol = s[JDL_CUE_MODE_BYTE + 3];
+        p->cue_bal = s[JDL_CUE_MODE_BYTE + 4];
         p->cue_ack = 0;
     }
 }
@@ -1040,10 +1043,13 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
             return JDL_IN_REPLY;
         }
     }
-    if (r.cmd == JDL_CMD_CUE_SET) {    /* 0: the state after (mode, mask); 2 (a bad argument), 5: that request only, live control is fine, nothing is sent again; 4 (not live) takes the generic way below: LIVE ON again */
-        if (r.status == 0 && r.n >= 3u && r.data[0] <= JDL_CUE_BRIGHT && d->st.p7_valid && d->st.p7.p14_valid) {
-            d->st.p7.cue_mode = r.data[0];
-            d->st.p7.cue_mask = u16be(r.data + 1);
+    if (r.cmd == JDL_CMD_CUE_SET) {    /* 0: the state after (cue mode on, mode, mask, A, B); 2 (a bad argument), 5: that request only, live control is fine, nothing is sent again; 4 (not live) takes the generic way below: LIVE ON again */
+        if (r.status == 0 && r.n >= 6u && r.data[1] <= JDL_CUE_BRIGHT && d->st.p7_valid && d->st.p7.p14_valid) {   /* u8 cue mode on, u8 mode, u16 mask, u8 A, u8 B */
+            d->st.p7.cue_active = r.data[0];
+            d->st.p7.cue_mode = r.data[1];
+            d->st.p7.cue_mask = u16be(r.data + 2);
+            d->st.p7.cue_vol = r.data[4];
+            d->st.p7.cue_bal = r.data[5];
             d->st.p7.cue_ack = 1;
             d->live7_fresh = 1;
         } else if (r.status == ST_NOT_UNDERSTOOD || r.status == ST_BUSY) {

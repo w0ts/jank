@@ -21,7 +21,7 @@ static const uint8_t HEADER[6] = {0xF0, 0x00, 0x20, 0x3C, 0x7D, 0x01};
 /* a frame from the Digitone: F0 .. header, pack7(u16 seq, cmd byte, status, data), F7 */
 static size_t frame(uint8_t *out, uint16_t seq, uint8_t cmd_byte, uint8_t status, const uint8_t *data, size_t n)
 {
-    uint8_t body[4 + 128];
+    uint8_t body[4 + 160];
     size_t k;
     body[0] = (uint8_t)(seq >> 8);
     body[1] = (uint8_t)seq;
@@ -1791,18 +1791,21 @@ static void test_protocol_11_unanswered_digitone_sends_only_the_retries(void)
 }
 
 
-/* ---- protocol 14: the track cue (LIVE STATUS 128 bytes: 125 mode, 126..127 the mask, big-endian) and CUE SET (76) ---- */
+/* ---- protocol 14: the track cue (LIVE STATUS 131 bytes: 125 cue mode on, 126 mode, 127..128 the mask, big-endian, 129 knob A, 130 knob B) and CUE SET (76) ---- */
 
-/* a LIVE STATUS of `proto`, `len` bytes (up to 128) with the cue bytes set; asked and answered at `t` */
+/* a LIVE STATUS of `proto`, `len` bytes (up to 131) with the cue bytes set; asked and answered at `t` */
 static void status14(struct jdl *d, uint32_t t, uint8_t proto, size_t len, uint8_t mode, uint16_t mask)
 {
-    uint8_t st[128] = {0};
+    uint8_t st[131] = {0};
     st[0] = proto;
     st[1] = 1;
     st[2] = 10;
-    st[125] = mode;
-    st[126] = (uint8_t)(mask >> 8);
-    st[127] = (uint8_t)mask;
+    st[125] = mode != 0;
+    st[126] = mode;
+    st[127] = (uint8_t)(mask >> 8);
+    st[128] = (uint8_t)mask;
+    st[129] = 100;
+    st[130] = 64;
     jdl_poll(d, t, (uint8_t[64]){0}, 64);
     reply_to(d, d->seq, JDL_CMD_LIVE, 0, st, len);
 }
@@ -1810,13 +1813,13 @@ static void status14(struct jdl *d, uint32_t t, uint8_t proto, size_t len, uint8
 static void test_protocol_14_reads_the_cue_from_byte_125(void)
 {
     struct jdl d = live(0);
-    status14(&d, 300, 14, 128, 1, 0x0204u);                              /* (a mask of two bits is read as it comes) */
+    status14(&d, 300, 14, 131, 1, 0x0204u);                              /* (a mask of two bits is read as it comes) */
     CHECK(jdl_proto14(&d) && d.st.p7.p14_valid && d.st.p7.cue_mode == JDL_CUE_DIM && d.st.p7.cue_mask == 0x0204u && !d.st.p7.cue_ack);
-    status14(&d, 600, 14, 128, 2, 0x8000u);
+    status14(&d, 600, 14, 131, 2, 0x8000u);
     CHECK(d.st.p7.cue_mode == JDL_CUE_BRIGHT && d.st.p7.cue_mask == 0x8000u);
-    status14(&d, 900, 14, 128, 0, 0);
+    status14(&d, 900, 14, 131, 0, 0);
     CHECK(jdl_proto14(&d) && d.st.p7.cue_mode == JDL_CUE_OFF && d.st.p7.cue_mask == 0);
-    status14(&d, 1200, 14, 127, 2, 0x0001u);                             /* protocol 14 with 127 bytes: not read */
+    status14(&d, 1200, 14, 130, 2, 0x0001u);                             /* protocol 14 with 127 bytes: not read */
     CHECK(!jdl_proto14(&d) && d.st.p7.p12_valid);
 }
 
@@ -1824,12 +1827,12 @@ static void test_protocol_12_has_no_cue_and_nothing_is_sent(void)
 {
     struct jdl d = live(0);
     uint8_t out[64];
-    status14(&d, 300, 13, 128, 2, 0x0001u);                              /* protocol 12 with the bytes there anyway: not read */
+    status14(&d, 300, 13, 131, 2, 0x0001u);                              /* protocol 12 with the bytes there anyway: not read */
     CHECK(jdl_proto12(&d) && !jdl_proto14(&d) && !d.st.p7.p14_valid);
     CHECK(jdl_cue_set(&d, 400, JDL_CUE_DIM, 0x0001u, out, sizeof out) == 0);
-    status14(&d, 700, 11, 128, 2, 0x0001u);
+    status14(&d, 700, 11, 131, 2, 0x0001u);
     CHECK(!jdl_proto14(&d) && jdl_cue_set(&d, 800, JDL_CUE_DIM, 1, out, sizeof out) == 0);
-    status14(&d, 1000, 14, 128, 1, 1);
+    status14(&d, 1000, 14, 131, 1, 1);
     CHECK(jdl_proto14(&d));
     status14(&d, 1300, 13, 125, 0, 0);                                   /* the Digitone falls back to 12: the cue is gone */
     CHECK(!jdl_proto14(&d) && jdl_cue_set(&d, 1400, JDL_CUE_OFF, 0, out, sizeof out) == 0);
@@ -1842,7 +1845,7 @@ static void test_cue_set_request_bytes_and_one_request_per_call(void)
     unsigned before;
     size_t n;
     CHECK(jdl_cue_set(&d, 5, JDL_CUE_DIM, 0x0001u, out, sizeof out) == 0);    /* no status yet: no protocol 14 known */
-    status14(&d, 300, 14, 128, 0, 0);
+    status14(&d, 300, 14, 131, 0, 0);
     before = d.stat.cls[6];
     n = jdl_cue_set(&d, 400, JDL_CUE_DIM, 0x0400u, out, sizeof out);
     CHECK(n > 0 && request_body(out, n, body) == 6 && body[2] == JDL_CMD_CUE_SET && body[2] == 76 && body[3] == 1 && body[4] == 0x04 && body[5] == 0x00);   /* DIM, track 11 */
@@ -1863,19 +1866,19 @@ static void test_cue_set_reply_is_the_state_after_and_marks_an_ack(void)
 {
     struct jdl d = live(0);
     struct jdl_live7 l7;
-    uint8_t out[64], rep[3] = {2, 0x00, 0x08};
-    status14(&d, 300, 14, 128, 0, 0);
+    uint8_t out[64], rep[6] = {1, 2, 0x00, 0x08, 90, 50};
+    status14(&d, 300, 14, 131, 0, 0);
     CHECK(jdl_take_live7(&d, &l7));                                       /* the status's own */
     CHECK(jdl_cue_set(&d, 400, JDL_CUE_BRIGHT, 0x0008u, out, sizeof out) > 0);
-    reply_to(&d, d.seq, JDL_CMD_CUE_SET, 0, rep, 3);
-    CHECK(jdl_take_live7(&d, &l7) && l7.p14_valid && l7.cue_ack && l7.cue_mode == JDL_CUE_BRIGHT && l7.cue_mask == 0x0008u);
+    reply_to(&d, d.seq, JDL_CMD_CUE_SET, 0, rep, 6);
+    CHECK(jdl_take_live7(&d, &l7) && l7.p14_valid && l7.cue_ack && l7.cue_active == 1 && l7.cue_mode == JDL_CUE_BRIGHT && l7.cue_mask == 0x0008u && l7.cue_vol == 90 && l7.cue_bal == 50);
     CHECK(!jdl_take_live7(&d, &l7) && d.cue_set_refused == 0 && jdl_is_live(&d));
-    status14(&d, 700, 14, 128, 2, 0x0008u);                               /* the next status: not an ack again */
+    status14(&d, 700, 14, 131, 2, 0x0008u);                               /* the next status: not an ack again */
     CHECK(jdl_take_live7(&d, &l7) && !l7.cue_ack && l7.cue_mask == 0x0008u);
-    reply_to(&d, d.seq, JDL_CMD_CUE_SET, 0, rep, 2);                      /* a short reply is not taken */
+    reply_to(&d, d.seq, JDL_CMD_CUE_SET, 0, rep, 5);                      /* a short reply is not taken */
     CHECK(!jdl_take_live7(&d, &l7));
-    rep[0] = 3;
-    reply_to(&d, d.seq, JDL_CMD_CUE_SET, 0, rep, 3);                      /* a mode over 2 is not taken */
+    rep[1] = 3;
+    reply_to(&d, d.seq, JDL_CMD_CUE_SET, 0, rep, 6);                      /* a mode over 2 is not taken */
     CHECK(!jdl_take_live7(&d, &l7));
 }
 
@@ -1884,7 +1887,7 @@ static void test_cue_set_status_2_4_5_are_not_retried(void)
     struct jdl d = live(0);
     uint8_t out[64], body[32];
     unsigned sent;
-    status14(&d, 300, 14, 128, 0, 0);
+    status14(&d, 300, 14, 131, 0, 0);
     CHECK(jdl_cue_set(&d, 400, JDL_CUE_DIM, 1, out, sizeof out) > 0);
     reply_to(&d, d.seq, JDL_CMD_CUE_SET, 2, NULL, 0);                     /* bad argument: that request only, live control is fine */
     CHECK(d.cue_set_refused == 1 && jdl_is_live(&d) && jdl_proto14(&d));
@@ -1913,7 +1916,7 @@ static void test_cue_set_reply_to_a_digitone_that_answers_2_does_not_stop_the_mi
 {
     struct jdl d = live(0);
     uint8_t out[64];
-    status14(&d, 300, 14, 128, 0, 0);
+    status14(&d, 300, 14, 131, 0, 0);
     CHECK(jdl_cue_set(&d, 400, JDL_CUE_DIM, 1, out, sizeof out) > 0);
     reply_to(&d, d.seq, JDL_CMD_CUE_SET, 2, NULL, 0);
     CHECK(d.mix_set_ok && d.state == JDL_LIVE && jdl_mute_set(&d, 410, 0, 1, out, sizeof out) > 0);
