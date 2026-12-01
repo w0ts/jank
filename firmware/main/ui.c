@@ -85,6 +85,8 @@ static void led_show_host(int flip, uint8_t r, uint8_t g, uint8_t b)
         led_show(JLG_HOST_RGB);
 }
 
+static int no_pressed(void);
+
 /* the colour of the host flashes: blue a device is attached, yellow none yet (scanning: a hub with nothing behind it), purple the Digitone's audio streams */
 static uint8_t host_look(void)
 {
@@ -111,6 +113,10 @@ static void led_step(uint32_t now)
     if (now - last < LED_EVERY_MS)
         return;
     last = now;
+    if (BOARD_LED_RGB_GPIO >= 0 && no_pressed()) {   /* the board's button is down: white, so one knows it is the right button and not RESET */
+        led_show(30, 30, 30);
+        return;
+    }
     if (jl_pattern(s_event, s_event_group, now - s_event_at, c)) {
         led_show(c[0], c[1], c[2]);
         return;
