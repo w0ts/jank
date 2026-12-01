@@ -185,6 +185,24 @@ static void test_host_background(void)
     CHECK(jlg_color(&s, c) && same(c, JLG_BATT_RGB), "low battery over the host background");
 }
 
+/* just after a start (a long press switches the network and restarts) the mode shows for 2 s, over everything */
+static void test_net_show(void)
+{
+    struct jlg_state s = base();
+    uint8_t c[3];
+    s.net_show = 1;
+    CHECK(jlg_color(&s, c) && same(c, JLG_NET_JANK_RGB), "MODE JANK: purple");
+    s.net_show = 2;
+    CHECK(jlg_color(&s, c) && same(c, JLG_NET_WIFI_RGB), "MODE WIFI: cyan");
+    s.joined = 1;
+    s.running = 1;
+    s.armed = 1;
+    s.host = JLG_HOST_ON;
+    CHECK(jlg_color(&s, c) && same(c, JLG_NET_WIFI_RGB), "over the beat, armed and the host background");
+    s.net_show = 0;
+    CHECK(!same(c, 1, 1, 1) && (jlg_color(&s, c), !same(c, JLG_NET_WIFI_RGB)), "after the 2 s: as before");
+}
+
 /* A one-colour LED rests lit in MODE WIFI (short offs for the beat) and dark otherwise: the host flash must show against either, so inside
  * its two windows the LED is the opposite of what it would be. */
 static void test_host_overlay(void)
@@ -204,6 +222,7 @@ int main(void)
     test_language();
     test_firmware_flags();
     test_host_background();
+    test_net_show();
     test_host_overlay();
     if (s_fail) {
         fprintf(stderr, "test_led: %d of %d checks failed\n", s_fail, s_checks);

@@ -126,7 +126,8 @@ static void led_step(uint32_t now)
     joined = bridge_beat(&beat, &mpb);
     if (BOARD_LED_RGB_GPIO >= 0) {
         struct jlg_state s = {now, s_led.batt_pct, s_led.on_usb, (uint8_t)joined, s_led.running, s_led.armed, s_led.low_conf,
-                              s_led.bar_locked, beat, mpb, cfg.quantum, host_look()};
+                              s_led.bar_locked, beat, mpb, cfg.quantum,
+                              (uint8_t)(now < JLG_NET_SHOW_MS ? (cfg.net == JK_NET_WIFI ? 2u : 1u) : 0u), host_look()};
         if (!s_led.valid)
             s.batt_pct = -1;
         jlg_color(&s, c);
