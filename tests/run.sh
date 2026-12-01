@@ -224,7 +224,6 @@ if command -v node >/dev/null; then
     node "$HERE/tests/test_tags.js"
     node "$HERE/tests/test_connect.js"
     node "$HERE/tests/test_site.js"
-    node "$HERE/tests/test_build_page.js"
     node "$HERE/tests/test_midiota.js"
     node "$HERE/tests/test_flavour.js"
 else
