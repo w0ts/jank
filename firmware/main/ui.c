@@ -259,6 +259,8 @@ esp_err_t ui_scan_table(struct js_table *out)
     return ESP_OK;
 }
 
+static volatile uint8_t s_btn_toggle;    /* host mode: the button's click asks for start / stop, done in ui_task with the Launchpad's (below) */
+
 static void on_button(enum jb_event e)
 {
     if (uis_has_screen()) {              /* the click, double click and long hold are the menus' (GROUP, NETWORK) */
@@ -271,7 +273,9 @@ static void on_button(enum jb_event e)
     }
     switch (e) {
     case JB_CLICK:
-        if (bridge_user_stopped())
+        if (usb_is_host())               /* hosting: start / stop, with the clock reaching the Digitone even with no peers (as the Launchpad's scene button) */
+            s_btn_toggle = 1;
+        else if (bridge_user_stopped())
             bridge_play(1);              /* M2h: power-on is stopped; this is the screenless unit's Start */
         else
             midi_resync();
@@ -377,6 +381,10 @@ static void ui_task(void *arg)
         }
         if (usb_is_host()) {
             int req = usb_lp_transport_request();
+            if (s_btn_toggle) {
+                s_btn_toggle = 0;
+                req = USB_LP_REQ_TOGGLE;
+            }
             if (req == USB_LP_REQ_TOGGLE) {   /* the Launchpad's start / stop scene button while Link leads, or before the Digitone's TRANSPORT (usb_lp.c asks; this task does the bridge's work) */
                 int start = !bridge_is_playing();
                 if (start)
