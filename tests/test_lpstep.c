@@ -709,12 +709,15 @@ static void test_loop_the_pads_are_blocks_of_8_steps(void)
         CHECK(lcol(&r, i) == JLST_COLOR_SECTION);
     for (unsigned i = 8; i < 16; i++)
         CHECK(lcol(&r, i) == 0);
-    /* a plain press on a block moves nothing and changes nothing (the User 2026-11-29): not the view, not the lights, not the loop */
+    /* a plain press on a block changes no light and no loop and asks nothing of the unit; a clip longer than the pads pages the view to the window that holds the block (the User 2026-12-01) */
     CHECK(lp(&r, 5, 100, o) == 0 && lcol(&r, 5) == JLST_COLOR_SECTION && lcol(&r, 0) == JLST_COLOR_SECTION && r.s.loop_len == 0);
     CHECK(lp(&r, 5, 0, o) == 0);
     refresh(&r, 4);
-    CHECK(step_at(&r, 0, 7) == 0);
-    CHECK(lp(&r, 3, 100, o) == 0 && lp(&r, 3, 0, o) == 0 && step_at(&r, 0, 7) == 0);
+    CHECK(step_at(&r, 0, 7) == 32);                               /* block 5 = steps 41-48: the window of steps 33-64 */
+    r.c.now_ms += 1000;
+    CHECK(lp(&r, 3, 100, o) == 0 && lp(&r, 3, 0, o) == 0);
+    refresh(&r, 4);
+    CHECK(step_at(&r, 0, 7) == 0);                                /* block 3 = steps 25-32: the first window */
 }
 
 static void test_loop_a_default_16_step_pattern_is_two_pads(void)
@@ -1120,7 +1123,9 @@ static void test_loop_the_view_is_the_loop_not_a_press(void)
     CHECK(step_at(&r, 0, 7) == 16);                               /* the view is the section's first step */
     CHECK(lp(&r, 0, 100, o) == 0 && lp(&r, 0, 0, o) == 0 && step_at(&r, 0, 7) == 16);   /* a press on a block outside the loop: nothing */
     r.c.now_ms += 1000;
-    CHECK(lp(&r, 7, 100, o) == 0 && lp(&r, 7, 0, o) == 0 && step_at(&r, 0, 7) == 16);  /* nor one inside it: no paging */
+    CHECK(lp(&r, 7, 100, o) == 0 && lp(&r, 7, 0, o) == 0);       /* one inside it (steps 57-64): the window that holds it, counted from the loop's first step */
+    refresh(&r, 4);
+    CHECK(step_at(&r, 0, 7) == 48);
     jlst_set_loop(&r.s, 0, 32, r.c.now_ms);
     refresh(&r, 4);
     CHECK(step_at(&r, 0, 7) == 0);
@@ -1444,6 +1449,29 @@ static void test_section_the_quadrant_shows_only_the_active_section_in_white(voi
     CHECK(!strcmp(wmap(&r), ".....WWW........"));
 }
 
+/* the User 2026-12-01: a clip longer than the 32 steps of the pads: a single press on a block pad (pad 6 = block 5, steps 41-48) shows the window that holds it */
+static void test_section_a_block_pad_pages_the_window_in_a_long_clip(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    fm1_rig(&r, 4);
+    refresh(&r, 4);
+    CHECK(step_at(&r, 0, 7) == 0 && step_at(&r, 7, 4) == 31);     /* steps 1-32 */
+    CHECK(lp(&r, 5, 100, o) == 0);                                /* pad 6: nothing is asked of the unit */
+    lp(&r, 5, 0, o);
+    refresh(&r, 4);
+    CHECK(step_at(&r, 0, 7) == 32 && step_at(&r, 7, 4) == 63);    /* steps 33-64 */
+    r.c.now_ms += 1000;
+    CHECK(lp(&r, 1, 100, o) == 0);                                /* pad 2: back to the first window */
+    lp(&r, 1, 0, o);
+    refresh(&r, 4);
+    CHECK(step_at(&r, 0, 7) == 0 && step_at(&r, 7, 4) == 31);
+    r.c.now_ms += 1000;
+    CHECK(range(&r, 4, 7, o) == 1);                               /* a loop of blocks 5-8: the window starts at its first step */
+    refresh(&r, 4);
+    CHECK(step_at(&r, 0, 7) == 32);
+}
+
 static void test_section_the_top_left_pad_is_the_first_step_of_the_section(void)
 {
     struct rig r;
@@ -1493,9 +1521,11 @@ static void test_section_a_single_short_press_changes_nothing(void)
             r.c.now_ms += 80;
             CHECK(lp(&r, i, 0, o) == 0);
             refresh(&r, 4);
-            CHECK(!strcmp(wmap(&r), before_q) && !strcmp(smap(&r), before_s));
+            if (looped) {                                         /* a section that fits the pads: nothing moves (a longer one pages, see the window test) */
+                CHECK(!strcmp(wmap(&r), before_q) && !strcmp(smap(&r), before_s));
+                CHECK(step_at(&r, 0, 7) == 8);
+            }
             CHECK(r.s.loop_start == (looped ? 8 : 0) && r.s.loop_len == (looped ? 16 : 0));
-            CHECK(step_at(&r, 0, 7) == (looped ? 8 : 0));
         }
     }
 }
@@ -1893,6 +1923,7 @@ int main(void)
     test_loop_the_colours();
     test_section_the_quadrant_shows_only_the_active_section_in_white();
     test_section_the_top_left_pad_is_the_first_step_of_the_section();
+    test_section_a_block_pad_pages_the_window_in_a_long_clip();
     test_section_a_single_short_press_changes_nothing();
     test_section_longer_than_the_window_shows_its_first_32_steps();
     test_section_an_unaligned_window_reads_and_edits_three_pages();
