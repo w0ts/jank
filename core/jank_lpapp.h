@@ -380,7 +380,7 @@ void jlapp_set_loop_unit(struct jlapp *a, int loop_ok, int per_track, unsigned m
 void jlapp_set_chord_add(struct jlapp *a, int ok);
 /* every pass: how often the Digitone refused a chord op as a full chord (jdl.chord_full: a Digitone that has the ops answered 2); a count that grew says CHORD FULL (the pads showed the key as in, the next read corrects it) */
 void jlapp_set_chord_refused(struct jlapp *a, uint32_t count);
-/* The chord gesture's read of the held step's notes (the Digitone's STEP NOTES, 71, dn2-wishes lpcmd): jlapp_set_step_notes(ok) every pass (jdl.notes_ok; a unit that never calls it is never asked); jlapp_step_notes_due:
+/* The chord gesture's read of the held step's notes (the Digitone's STEP NOTES, 74, dn2-wishes lpcmd): jlapp_set_step_notes(ok) every pass (jdl.notes_ok; a unit that never calls it is never asked); jlapp_step_notes_due:
  * 1 once when the firmware is to send the read (*track, *step) now (at the start of a hold, and 80 ms after each key of it; never periodic), else 0; jlapp_on_step_notes: its answer */
 void jlapp_set_step_notes(struct jlapp *a, int ok);
 /* every pass: the unit can mute a step (JLAPP_STEP_MUTE; the Digitone's STEP MUTE, jdl.mute_ok); 0: Mute held + a step pad says NO STEP MUTE and writes nothing */

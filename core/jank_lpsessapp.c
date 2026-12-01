@@ -140,7 +140,7 @@ int jlapp_on_dn2_transport(struct jlapp *a, int state)
 int jlapp_on_live7(struct jlapp *a, const struct jdl_live7 *s)
 {
     a->live7 = 1;
-    if (s->p13_valid)
+    if (s->p14_valid)
         jlmx_set_cue_unit(&a->mix, s->cue_mode, s->cue_mask, a->now_ms, s->cue_ack);
     else
         jlmx_cue_unit_off(&a->mix);

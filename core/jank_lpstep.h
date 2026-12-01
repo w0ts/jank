@@ -186,7 +186,7 @@ int jlst_take_stale(struct jlst *s);   /* 1 once after a pushed note showed the 
 /* a page the Digitone answered (jdl_take_page); `track` is the current track: a page of another track is dropped. The steps on the pads are the previous track's until
  * its pages come (jlst_frame draws them for JLST_STALE_MS), but a press only acts on pages of the current track */
 void jlst_on_page(struct jlst *s, uint8_t track, const struct jdl_page *pg, uint32_t now_ms);
-/* The chord gesture's own read (STEP NOTES, 71): 1 once when the held step's notes are to be read now (at the start of the hold, and JLST_NOTES_AFTER_MS after each key; *step = the step, absolute),
+/* The chord gesture's own read (STEP NOTES, 74): 1 once when the held step's notes are to be read now (at the start of the hold, and JLST_NOTES_AFTER_MS after each key; *step = the step, absolute),
  * else 0; never periodic. jlst_on_step_notes: the Digitone's answer for `track` (the current one): all of the held step's notes (the pads then light every one PINK, and a key edits that list). An answer
  * for another step, after the hold ended, or while a newer read is due (it is older than the last key) is dropped */
 struct jdl_step_notes;

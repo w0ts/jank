@@ -79,7 +79,7 @@ struct jlmx {
     uint8_t masks;                     /* the mute and solo masks are known (a MIXER answer, or jlmx_set_masks): a toggle writes the whole mask, so it needs them */
     uint8_t held;                      /* a press changed the local copy at hold_ms */
     uint32_t hold_ms;
-    uint32_t cue;                      /* the cued tracks (bit t = track t): local until the Digitone says its own (protocol 13, cue_unit), then its one track */
+    uint32_t cue;                      /* the cued tracks (bit t = track t): local until the Digitone says its own (protocol 14, cue_unit), then its one track */
     uint8_t cue_unit;                  /* the Digitone has the track cue (jlmx_set_cue_unit): one track at a time, written as CUE SET */
     uint8_t cue_mode;                  /* its mode: 0 off, 1 dim, 2 bright */
     uint8_t cue_held;                  /* a press changed the cue at cue_hold_ms: a status before JLMX_CUE_HOLD_MS is older than the press and is not taken */
@@ -122,7 +122,7 @@ int jlmx_press(struct jlmx *s, uint8_t x, uint8_t y, uint32_t now_ms, struct jlm
 /* The overview's cue row (JLMX_CUE_ROW, a pad per track; needs no answer from the Digitone: the cue is local): a pad pressed and, within JLMX_CUE_TAP_MS of the same pad's
  * last press, pressed again toggles that track's cue: 1 and *w filled (JLMX_WRITE_CUE, the whole new cue mask), else 0 (the first tap is only remembered). 0 for any other pad or view */
 int jlmx_cue_press(struct jlmx *s, uint8_t x, uint8_t y, uint32_t now_ms, struct jlmx_write *w);
-/* The Digitone's track cue (protocol 13: LIVE STATUS bytes 125..127, or CUE SET's answer with `ack`): mode 0 off, 1 dim, 2 bright, mask = the one cued track (bit t = track t). From
+/* The Digitone's track cue (protocol 14: LIVE STATUS bytes 125..127, or CUE SET's answer with `ack`): mode 0 off, 1 dim, 2 bright, mask = the one cued track (bit t = track t). From
  * then on a cue press is one track at a time (a press on the cued track switches it off, on another moves the cue: JLMX_WRITE_CUE with mask the whole new state, value the mode, 1 dim)
  * and the pads show the Digitone's cue. A status (not ack) within JLMX_CUE_HOLD_MS of a press is older than the press: not taken. jlmx_cue_unit_off: the Digitone has no cue
  * (an older protocol): the cue is local again as it was */
