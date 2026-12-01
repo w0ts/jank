@@ -40,16 +40,25 @@ int jlg_host_overlay(int lit, uint32_t now_ms, int host)
     return host && jlg_host_lit(now_ms) ? !lit : lit;
 }
 
+static int background(const struct jlg_state *s, uint8_t rgb[3])
+{
+    if (s->host == JLG_HOST_STREAMING)
+        return put(rgb, JLG_HOST_AUDIO_RGB);
+    if (s->host == JLG_HOST_SCANNING)
+        return put(rgb, JLG_HOST_SCAN_RGB);
+    if (s->host)
+        return put(rgb, JLG_HOST_RGB);
+    return put(rgb, 0, 0, 0);
+}
+
 int jlg_color(const struct jlg_state *s, uint8_t rgb[3])
 {
     if (!s->on_usb && s->batt_pct >= 0 && s->batt_pct < JLG_BATT_LOW_PCT &&
         s->now_ms % jlg_batt_period_ms(s->batt_pct) < JLG_BATT_FLASH_MS)
         return put(rgb, JLG_BATT_RGB);
-    if (s->host && jlg_host_lit(s->now_ms))
-        return s->host == JLG_HOST_STREAMING ? put(rgb, JLG_HOST_AUDIO_RGB) : s->host == JLG_HOST_SCANNING ? put(rgb, JLG_HOST_SCAN_RGB) : put(rgb, JLG_HOST_RGB);
     if (s->running && s->joined) {
         if (!jk_led_lit(JK_NET_JANK, 1, s->beat_ub, s->mpb, s->quantum))
-            return put(rgb, 0, 0, 0);
+            return background(s, rgb);
         if (s->low_conf)
             return put(rgb, JLG_LOWCONF_RGB);
         if (jk_led_bar_one(s->beat_ub, s->quantum))   /* the 1 in the LCD's amber, on the LCD's rule: Link's beat on the quantum, lock or not (2026-11-30) */
@@ -58,7 +67,10 @@ int jlg_color(const struct jlg_state *s, uint8_t rgb[3])
     }
     if (s->armed)
         return put(rgb, JLG_ARMED_RGB);
-    if (s->joined)
-        return put(rgb, 0, breath(s->now_ms), 0);
-    return put(rgb, 0, 0, 0);
+    if (s->joined) {                                 /* the green breath rides on the host's background colour */
+        int lit = background(s, rgb);
+        rgb[1] = (uint8_t)(rgb[1] + breath(s->now_ms));
+        return lit || rgb[1] != 0;
+    }
+    return background(s, rgb);
 }

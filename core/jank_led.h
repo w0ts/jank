@@ -6,7 +6,7 @@
  *                              amber on the 1 while AUTO BAR is locked; red instead of green under the confidence threshold
  *   yellow, steady             armed: a start asked for, not reached yet (the next bar line, the tracker locking)
  *   green breathing, slow      stopped, in a session (a 4 s rise and fall)
- *   dark                       stopped, nobody there
+ *   dark                       stopped, nobody there (in USB host mode: the host's background colour instead, below)
  * The event patterns (scan, joined, no group: jank_ui.h jl_pattern) come before all of it. */
 #ifndef JANK_LED_H
 #define JANK_LED_H
@@ -23,14 +23,15 @@
 #define JLG_BEAT_RGB 0, 30, 0
 #define JLG_LOWCONF_RGB 40, 0, 0
 #define JLG_BATT_RGB 40, 0, 0
-/* USB host mode: two short flashes every JLG_HOST_PERIOD_MS, over everything but the low battery's blink (a unit in host mode has
- * no control line and no log: this is how one tells it is hosting; a one-colour LED just lights) */
+/* USB host mode, an RGB LED: its colour (blue a device attached, yellow scanning, purple the Digitone's audio streams) is the BACKGROUND: steady, dim,
+ * shown whenever nothing else needs the LED (between the beat's flashes, stopped, no session). The beat, the armed yellow, the breathing and the low
+ * battery's blink come over it. A one-colour LED has no colour: it keeps two short flashes every JLG_HOST_PERIOD_MS (jlg_host_overlay) */
 #define JLG_HOST_PERIOD_MS 2400u
 #define JLG_HOST_FLASH_MS 70u
 #define JLG_HOST_GAP_MS 90u
-#define JLG_HOST_RGB 0, 0, 40               /* host, a device attached: blue */
-#define JLG_HOST_SCAN_RGB 40, 28, 0         /* host, no device found yet (scanning): yellow */
-#define JLG_HOST_AUDIO_RGB 28, 0, 40        /* host, the Digitone's audio streams: purple */
+#define JLG_HOST_RGB 0, 0, 10               /* host, a device attached: blue (the background: dimmer than the beat's green) */
+#define JLG_HOST_SCAN_RGB 12, 8, 0          /* host, no device found yet (scanning): yellow */
+#define JLG_HOST_AUDIO_RGB 8, 0, 12         /* host, the Digitone's audio streams: purple */
 #define JLG_HOST_ON 1u                      /* jlg_state.host: hosting, a device attached */
 #define JLG_HOST_SCANNING 2u                /* ... hosting, no device yet */
 #define JLG_HOST_STREAMING 3u               /* ... hosting, the Digitone's audio streams */
