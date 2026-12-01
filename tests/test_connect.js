@@ -667,14 +667,14 @@ const tap = (page, k) => { page.clock.t += 60; page.key('keydown', k); page.cloc
     let c = await open(['Digitone Audio+MIDI Elektron Digitone II', 'FM1-E040'], false);
     eq([c.frames(), c.midi.sent.length, c.page.box.S.line], [0, 0, null], '(a) no jank port: no byte sent to any port, nothing attached');
     eq(c.page.el('msg').textContent, "No MIDI port named \"jank\". Plug the Jank in (USB). MIDI ports I see: Digitone Audio+MIDI Elektron Digitone II, FM1-E040", '(a) the line names what the browser sees');
-    eq([c.page.el('msg').classList.contains('bad'), shown(c.page, 'c-ports-box'), shown(c.page, 'live'), pressed(c.page), c.page.el('c-midi').disabled], [true, false, false, ['false'], false], '(a) an error, no chooser, no face, the connection button usable');
+    eq([c.page.el('msg').classList.contains('bad'), shown(c.page, 'live'), pressed(c.page), c.page.el('c-midi').disabled], [true, false, ['false'], false], '(a) an error, no face, the connection button usable');
     eq(c.page.timeouts().length, 1, '(a) one wait timer (the 15 s) is running');
     c.page.box.disconnected();
     eq([c.page.timers.size, c.access.onstatechange], [0, null], '(a) a disconnect releases the wait: no timer, no listener');
 
     // (b) Digitone + jank: jank only
     c = await open(['Digitone Audio+MIDI Elektron Digitone II'], true);
-    eq([c.frames(), gets(c) > 0, c.page.box.S.line !== null, shown(c.page, 'c-ports-box')], [0, true, true, false], '(b) jank attached and spoken to, the Digitone never');
+    eq([c.frames(), gets(c) > 0, c.page.box.S.line !== null, c.page.el('c-ports').children.map(o => o.text)], [0, true, true, ['jank']], '(b) the gear lists the jank only; jank attached and spoken to, the Digitone never');
     c.page.box.disconnected();
 
     // (c) jank appears later: connects once; the input alone (output not yet there) is not enough
@@ -707,7 +707,7 @@ const tap = (page, k) => { page.clock.t += 60; page.key('keydown', k); page.cloc
     // (e) two janks: the chooser lists those two, never the Digitone
     c = await open(['Digitone Audio+MIDI Elektron Digitone II'], true, ['jank 2']);
     eq(c.page.el('c-ports').children.map(o => o.text), ['jank', 'jank 2'], '(e) the chooser: the plain name first, no other device');
-    eq([shown(c.page, 'c-ports-box'), c.frames()], [true, 0], '(e) shown, and the Digitone untouched');
+    eq(c.frames(), 0, '(e) the Digitone untouched');
     c.page.box.disconnected();
 
     // polled commands that time out: the message once per episode, cleared when answers come again

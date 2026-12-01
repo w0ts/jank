@@ -48,7 +48,7 @@ ok(html.indexOf('id="dev-bar"') > html.indexOf('id="face"') && !/id="c-advanced|
   ok(inSet.includes('id="c-name"') && inSet.includes('id="net-apply"') && !/id="scan"|id="groups"|id="scan-result"|Scan the groups/.test(html), "Settings keeps the name and the Wi-Fi; the groups block is gone");
 }
 ok(/id="c-midi"[^>]*aria-pressed="false"/.test(html), "Connect: the MIDI port button, not pressed before a connection");
-ok(/id="c-midi"[^>]*><span class="connect-text">Connect<\/span><svg class="eject"/.test(html) && !/MIDI port \(USB, iPhone app\)/.test(html), "the button says Connect, and shows an eject icon while connected");
+ok(/id="c-midi"[^>]*><svg class="plug"[^>]*>.*?<\/svg><svg class="eject"/.test(html) && !/MIDI port \(USB, iPhone app\)/.test(html), "the button shows a plug icon, and an eject icon while connected");
 ok(!/bluetooth|gatt|\bble\b|\bble[-_]/i.test(html), "no Bluetooth, BLE or GATT anywhere in the page");
 ok(!/id="c-sim"|>Demo<|>Simulator<|Sim\.|const Sim|sim\.js|\?sim=/.test(html), "no Demo / simulator mode left");
 ok(!/face-stick|face-sim|face-bar|face-tag|<h[23]>Device|<h[23]>Connect|link-state|id="c-off"/.test(html), "no Device or Connect heading, no tag, no status text, no Disconnect button");
