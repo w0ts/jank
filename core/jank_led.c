@@ -65,8 +65,8 @@ int jlg_color(const struct jlg_state *s, uint8_t rgb[3])
             return put(rgb, JK_LED_ONE_RGB);
         return put(rgb, JLG_BEAT_RGB);
     }
-    if (s->armed)
-        return put(rgb, JLG_ARMED_RGB);
+    if (s->armed)                                    /* waiting to start: green, fast; the off half shows the background */
+        return s->now_ms / JLG_ARMED_HALF_MS % 2u == 0u ? put(rgb, JLG_ARMED_RGB) : background(s, rgb);
     if (s->joined) {                                 /* the green breath rides on the host's background colour */
         int lit = background(s, rgb);
         rgb[1] = (uint8_t)(rgb[1] + breath(s->now_ms));

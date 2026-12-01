@@ -4,7 +4,7 @@
  *                              over whatever else shows (the emulator's battery blink)
  *   green flash each beat      the transport runs: 80 ms, the bar's 1 150 ms (no longer than a third of a beat);
  *                              amber on the 1 while AUTO BAR is locked; red instead of green under the confidence threshold
- *   yellow, steady             armed: a start asked for, not reached yet (the next bar line, the tracker locking)
+ *   green, fast flashing       armed: a start asked for, waiting (the count is done, the next bar line, the tracker locking): 100 ms on, 100 ms off
  *   green breathing, slow      stopped, in a session (a 4 s rise and fall)
  *   dark                       stopped, nobody there (in USB host mode: the host's background colour instead, below)
  * The event patterns (scan, joined, no group: jank_ui.h jl_pattern) come before all of it. */
@@ -19,12 +19,13 @@
 #define JLG_BATT_FLASH_MS 100u
 #define JLG_BREATH_MS 4000u
 #define JLG_BREATH_MAX 12u               /* the green at the breath's top (of 255) */
-#define JLG_ARMED_RGB 30, 20, 0
+#define JLG_ARMED_RGB 0, 40, 0
+#define JLG_ARMED_HALF_MS 100u           /* armed: on this long, off this long (5 flashes a second, well apart from a beat) */
 #define JLG_BEAT_RGB 0, 30, 0
 #define JLG_LOWCONF_RGB 40, 0, 0
 #define JLG_BATT_RGB 40, 0, 0
 /* USB host mode, an RGB LED: its colour (blue a device attached, yellow scanning, purple the Digitone's audio streams) is the BACKGROUND: steady, dim,
- * shown whenever nothing else needs the LED (between the beat's flashes, stopped, no session). The beat, the armed yellow, the breathing and the low
+ * shown whenever nothing else needs the LED (between the beat's flashes, stopped, no session). The beat, the armed green flashing, the breathing and the low
  * battery's blink come over it. A one-colour LED has no colour: it keeps two short flashes every JLG_HOST_PERIOD_MS (jlg_host_overlay) */
 #define JLG_HOST_PERIOD_MS 2400u
 #define JLG_HOST_FLASH_MS 70u

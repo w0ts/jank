@@ -47,7 +47,12 @@ static void test_language(void)
     s.now_ms = 1000;
     CHECK(jlg_color(&s, c) && same(c, 0, JLG_BREATH_MAX / 2, 0), "breath half way");
     s.armed = 1;
-    CHECK(jlg_color(&s, c) && same(c, JLG_ARMED_RGB), "armed: yellow");
+    s.now_ms = 0;
+    CHECK(jlg_color(&s, c) && same(c, JLG_ARMED_RGB), "armed: green, on");
+    s.now_ms = JLG_ARMED_HALF_MS;
+    CHECK(!jlg_color(&s, c), "armed: off in the second half");
+    s.now_ms = 2u * JLG_ARMED_HALF_MS;
+    CHECK(jlg_color(&s, c) && same(c, JLG_ARMED_RGB), "armed: on again 200 ms later (5 flashes a second)");
     s.armed = 0;
     s.running = 1;
     s.beat_ub = 4000000 + 50000;                 /* beat 4 = the bar's 1, 25 ms in: lit (150 ms) */
@@ -164,7 +169,10 @@ static void test_host_background(void)
     /* armed comes over it; stopped in a session: the green breath rides on it */
     s.running = 0;
     s.armed = 1;
-    CHECK(jlg_color(&s, c) && same(c, JLG_ARMED_RGB), "host, armed: the armed yellow");
+    s.now_ms = 0;
+    CHECK(jlg_color(&s, c) && same(c, JLG_ARMED_RGB), "host, armed: the green flash");
+    s.now_ms = JLG_ARMED_HALF_MS;
+    CHECK(jlg_color(&s, c) && same(c, JLG_HOST_RGB), "host, armed, off half: the background");
     s.armed = 0;
     s.now_ms = 0;                                                /* the breath's bottom */
     CHECK(jlg_color(&s, c) && same(c, JLG_HOST_RGB), "host, stopped in a session, breath at 0: the background");
