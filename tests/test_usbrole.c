@@ -49,18 +49,19 @@ static void test_boot(void)
     CHECK(jur_boot_stack(&b) == JUR_STACK_DEVICE);              /* outside power with no CC role */
     b.has_port = 0;
     b.vbus = 0;
-    CHECK(jur_boot_stack(&b) == JUR_STACK_DEVICE);              /* the XIAO: the device first ... */
+    b.hint = 0;
+    CHECK(jur_boot_stack(&b) == JUR_STACK_HOST);                /* no port chip (the XIAO, the N16R8): the host first, from the first moment ... */
     b.hint = 1u + JUR_STACK_HOST;
-    CHECK(jur_boot_stack(&b) == JUR_STACK_HOST);                /* ... host after a start that found no computer */
+    CHECK(jur_boot_stack(&b) == JUR_STACK_HOST);                /* ... and again after a device window that found no computer ... */
     b.hint = 1u + JUR_STACK_DEVICE;
-    CHECK(jur_boot_stack(&b) == JUR_STACK_DEVICE);
+    CHECK(jur_boot_stack(&b) == JUR_STACK_DEVICE);              /* ... the device window itself, when a host run found nothing */
 }
 
 /* the setting DEVICE: never 5 V, never host, the CC chip a sink and writable at once */
 static void test_device_setting(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_DEVICE, 1, JUR_CC_DEVICE, 0, 0, 1000, 0};
+    struct jur_in in = {JUR_USB_DEVICE, 1, JUR_CC_DEVICE, 0, 0, 1000, 0, 0};
     int restarted = 0, sourced = 0;
     struct jur_out o;
     jur_init(&r, JUR_STACK_DEVICE, JUR_TEST_PREP_MS, 1000);
@@ -73,7 +74,7 @@ static void test_device_setting(void)
 static void test_host_device_attach(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_NONE, 0, 0, 1000, 0};
+    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_NONE, 0, 0, 1000, 0, 0};
     struct jur_out o;
     int restarted = 0;
     jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 1000);
@@ -103,7 +104,7 @@ static void test_host_device_attach(void)
 static void test_host_then_charger(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 1000, 0};
+    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 1000, 0, 0};
     struct jur_out o;
     jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 1000);
     o = run(&r, &in, 4000, NULL, NULL);
@@ -118,7 +119,7 @@ static void test_host_then_charger(void)
 static void test_min_run(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_HOST, 0, 0, 500, 0};
+    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_HOST, 0, 0, 500, 0, 0};
     struct jur_out o;
     jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 500);
     jur_step(&r, &in, &o);
@@ -135,7 +136,7 @@ static void test_min_run(void)
 static void test_computer_unplugged(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_HOST, 1, 1, 1000, 0};
+    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_HOST, 1, 1, 1000, 0, 0};
     struct jur_out o;
     int restarted = 0;
     jur_init(&r, JUR_STACK_DEVICE, JUR_TEST_PREP_MS, 1000);
@@ -158,7 +159,7 @@ static void test_computer_unplugged(void)
 static void test_no_source_onto_power(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 1, 0, 1000, 0};
+    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 1, 0, 1000, 0, 0};
     int sourced = 0;
     jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 1000);
     run(&r, &in, 5000, NULL, &sourced);
@@ -172,33 +173,61 @@ static void test_no_source_onto_power(void)
     CHECK(!sourced);
 }
 
-/* the XIAO (no CC chip): HOST means the device first, then the host when no computer came; DEVICE never restarts */
+/* no CC chip (the XIAO, the N16R8): HOST means the host first. A host run with no device on the port by JUR_HOST_TRY_MS goes to a short device window (a computer
+ * may be what is on the cable); a window with no computer by JUR_COMPUTER_WAIT_MS goes back to the host; after JUR_TRIES_MAX such rounds the host stays.
+ * A device seen on the host port, or a computer that configured the device stack, stays. DEVICE never restarts. */
 static void test_no_cc(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_HOST, 0, JUR_CC_NONE, 0, 0, 200, 0};
+    struct jur_in in = {JUR_USB_HOST, 0, JUR_CC_NONE, 0, 0, 200, 0, 0};
     struct jur_out o;
     int restarted = 0, sourced = 0;
+    /* a host run with nothing on the port: stays host until JUR_HOST_TRY_MS, then asks for the device window */
+    jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 200);
+    in.now_ms = 200u + JUR_HOST_TRY_MS - 10u;
+    jur_step(&r, &in, &o);
+    CHECK(!o.restart && o.want == JUR_STACK_HOST && !o.port_write);
+    in.now_ms += 10u;
+    jur_step(&r, &in, &o);
+    CHECK(o.restart && o.want == JUR_STACK_DEVICE && !o.vbus_on && !o.vbus_prep);
+    /* the device window: no computer by JUR_COMPUTER_WAIT_MS -> back to the host */
     jur_init(&r, JUR_STACK_DEVICE, JUR_TEST_PREP_MS, 200);
     in.now_ms = 200u + JUR_COMPUTER_WAIT_MS - 10u;
     jur_step(&r, &in, &o);
-    CHECK(!o.restart && o.want == JUR_STACK_DEVICE && !o.port_write);
+    CHECK(!o.restart && o.want == JUR_STACK_DEVICE);
     in.now_ms += 10u;
     jur_step(&r, &in, &o);
-    CHECK(o.restart && o.want == JUR_STACK_HOST && !o.vbus_on && !o.vbus_prep);
-    /* a computer configured it in time: stays a device */
+    CHECK(o.restart && o.want == JUR_STACK_HOST);
+    /* a computer configured the device stack in time: stays a device */
     jur_init(&r, JUR_STACK_DEVICE, JUR_TEST_PREP_MS, 0);
     in.now_ms = 0;
     in.computer = 1;
     o = run(&r, &in, 20000, &restarted, &sourced);
     CHECK(!restarted && !sourced && o.want == JUR_STACK_DEVICE);
-    /* started as host: stays host (no computer can show up on a host port) */
+    in.computer = 0;
+    /* a device on the host port: stays host for good, even if it is gone again (a hub being replugged) */
     jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 0);
     in.now_ms = 0;
-    in.computer = 0;
-    o = run(&r, &in, 20000, &restarted, &sourced);
+    in.host_dev = 1;
+    jur_step(&r, &in, &o);
+    in.host_dev = 0;
+    o = run(&r, &in, 4u * JUR_HOST_TRY_MS, &restarted, &sourced);
     CHECK(!restarted && !sourced && o.want == JUR_STACK_HOST);
+    /* the rounds are used up: a host run with nothing stays host (a unit with nothing on USB must not restart for ever) */
+    jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 0);
+    r.tries = JUR_TRIES_MAX;
+    in.now_ms = 0;
+    o = run(&r, &in, 4u * JUR_HOST_TRY_MS, &restarted, &sourced);
+    CHECK(!restarted && o.want == JUR_STACK_HOST);
+    /* ... and the last device window with no computer still goes back to the host */
+    jur_init(&r, JUR_STACK_DEVICE, JUR_TEST_PREP_MS, 0);
+    r.tries = JUR_TRIES_MAX;
+    in.now_ms = 0;
+    o = run(&r, &in, 2u * JUR_COMPUTER_WAIT_MS, &restarted, &sourced);
+    CHECK(restarted && o.want == JUR_STACK_HOST);
     /* the setting back to DEVICE: a restart as device */
+    jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 0);
+    in.now_ms = JUR_MIN_RUN_MS;
     in.setting = JUR_USB_DEVICE;
     jur_step(&r, &in, &o);
     CHECK(o.restart && o.want == JUR_STACK_DEVICE);
@@ -208,7 +237,7 @@ static void test_no_cc(void)
 static void test_setting_to_device(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 1000, 0};
+    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 1000, 0, 0};
     struct jur_out o;
     jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 1000);
     o = run(&r, &in, 4000, NULL, NULL);
@@ -309,7 +338,7 @@ static void test_names(void)
 static void test_other_hal(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 1000, 0};
+    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 1000, 0, 0};
     struct jur_out o;
     jur_init(&r, JUR_STACK_HOST, 0, 1000);
     jur_step(&r, &in, &o);
@@ -323,7 +352,7 @@ static void test_other_hal(void)
 static void test_vbus_holdoff(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 1000, 0};
+    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 1000, 0, 0};
     struct jur_out o;
     int restarted = 0;
     jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 1000);
@@ -346,7 +375,7 @@ static void test_vbus_holdoff(void)
 static void test_prep_failed(void)
 {
     struct jur r;
-    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 1000, 1};
+    struct jur_in in = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 1000, 1, 0};
     struct jur_out o;
     int sourced = 0;
     jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 1000);

@@ -126,11 +126,14 @@ The setting `usb` (`set usb device|host`, the menu's USB: DEVICE / HOST later; s
   `nochip` on the XIAO), `usb_dev=<name>,midi+audio` for each device, `usb_audio=<rate>/<channels>/<bits>`.
 
 Where the role comes from (`core/jank_usbrole.c`, host-tested):
-- **XIAO** (no CC chip): with HOST it starts as a device; when no computer configured it within 3 s it restarts once as
-  host (as before), so a clock on a charger starts about 3 s late. `set usb device` from a computer brings it back.
+- **XIAO, N16R8** (no CC chip): with HOST it starts as host at once (a hub gets its first attempt from the first moment). A host run with no
+  device on the port after 10 s restarts into a short device window (3 s): a computer on the cable configures the device stack and keeps it,
+  otherwise it goes back to the host and tries again. After 3 such rounds the host stays, so a unit with nothing on USB does not restart for
+  ever. A device seen on the host port keeps the host stack. The first computer connection after a power-on can therefore take up to about
+  10 s. The rounds wait while a new image is not confirmed yet (a restart rolls it back). `set usb device` from a computer brings it back.
   **Until the role has been chosen** (`set usb device|host`, `scripts/ctl.py`, or the menu on a board that has one) **a XIAO acts as
   HOST**: it has no menu and the control page cannot change the role (it restarts the device), so otherwise no one could host with it.
-  A computer on the cable still wins (it configures the device within the 3 s), and a power cycle always starts as a device first. The
+  A computer on the cable still wins (it configures the device in a device window), and a power cycle always starts as a host first. The
   choice is stored apart (key `usbset`, `usb_set` in `core/jank_core.h`); `get` still says `usb=device` until then and `status` says
   what runs (`usb_role`). `set usb device` is a choice: never host. Boards with a port chip (the mini 2.2, the moaudius) keep it
   explicit, since HOST there also drives their host port (`jur_effective_setting`, `core/jank_usbrole.c`).

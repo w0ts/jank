@@ -11,8 +11,11 @@
  * - HOST, with a port chip: the port a dual-role port (preferring the sink against another dual role, below). A device attached (jank the source) ->
  *   the host stack, then the 5 V source prepared, then VBUS on. A host or a charger (jank the sink) -> VBUS off at once and
  *   the device stack: 5 V never goes onto a charger. Nothing attached -> the host stack, ready for a device.
- * - HOST, with no port chip (the XIAO): the device stack first; no computer within JUR_COMPUTER_WAIT_MS -> the host stack
- *   (no 5 V of jank's own: the gear powers itself, through an OTG adapter or a powered hub).
+ * - HOST, with no port chip (the XIAO, the N16R8): the host stack first, from the first moment (no 5 V of jank's own: the gear powers
+ *   itself, through an OTG adapter or a powered hub). A host run that sees no device on the port within JUR_HOST_TRY_MS goes to a short
+ *   device window (JUR_COMPUTER_WAIT_MS): a computer on the cable configures the device stack and keeps it; none -> the host again.
+ *   After JUR_TRIES_MAX such rounds the host stays (a unit with nothing on USB does not restart for ever). A device seen on the host
+ *   port keeps the host stack. A hub that does not answer the first attempt gets another.
  * The stack is chosen at a start (jur_boot_stack); changing it means a restart into the other stack (jur_out.restart),
  * which the firmware does with the wanted stack kept in RTC memory across it.
  *
@@ -42,7 +45,9 @@ enum jur_cc {
  * "device", with no way back to `set usb device` until the menu exists). */
 enum jur_port_mode { JUR_PORT_SINK = 0, JUR_PORT_DUAL = 1 };
 
-#define JUR_COMPUTER_WAIT_MS 3000u     /* no port chip, HOST: a computer that has not configured the device by then is none */
+#define JUR_COMPUTER_WAIT_MS 3000u     /* no port chip, HOST: a device window ends with the host when no computer has configured the device by then */
+#define JUR_HOST_TRY_MS 10000u         /* no port chip, HOST: a host run with no device on the port by then ends in a device window */
+#define JUR_TRIES_MAX 3u               /* no port chip: host-then-device rounds before the host stays for good */
 #define JUR_SETTLE_MS 1500u            /* nothing on the cable this long before the device stack restarts as host */
 #define JUR_MIN_RUN_MS 3000u           /* a stack runs at least this long before a restart into the other: no restart loop */
 #define JUR_VBUS_HOLDOFF_MS 500u       /* VBUS sense ignored this long after jank's own VBUS went off (mini 2.2: C27 / C91 hold
@@ -62,7 +67,7 @@ struct jur_boot {
  * port chip (its HOST also drives 5 V onto the cable) is taken as it is; a value that is not DEVICE or HOST counts as DEVICE. */
 uint8_t jur_effective_setting(uint8_t setting, uint8_t user_set, uint8_t has_port);
 
-/* the stack to start: the hint when there is one and the setting still allows it, else from the cable */
+/* the stack to start: the hint when there is one and the setting still allows it, else from the cable (no port chip: the host) */
 uint8_t jur_boot_stack(const struct jur_boot *b);
 
 struct jur_in {
@@ -73,6 +78,7 @@ struct jur_in {
     uint8_t computer;                   /* a computer configured the device stack since the start */
     uint32_t now_ms;
     uint8_t prep_failed;                /* the port HAL could not prepare its 5 V source last step: its time starts again */
+    uint8_t host_dev;                   /* host stack, no port chip: a device is connected on the host port (HPRT connect) */
 };
 
 struct jur_out {
@@ -90,6 +96,8 @@ struct jur {
     uint8_t cc_last;
     uint32_t prep_ms;                   /* the port HAL's: how long its 5 V source takes to come up */
     uint32_t t_start, t_cc, t_prep, t_off;
+    uint8_t tries;                      /* no port chip: host-then-device rounds begun so far (the firmware keeps it across restarts; set after jur_init) */
+    uint8_t dev_seen;                   /* no port chip, host stack: a device was on the port at some time in this run */
 };
 
 void jur_init(struct jur *r, uint8_t stack, uint32_t prep_ms, uint32_t now_ms);

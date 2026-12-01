@@ -190,6 +190,7 @@ void ctl_serial_rx(const uint8_t *data, size_t n);           /* text of the cont
 uint32_t ctl_beats(void);                                    /* counts up while the task runs */
 
 /* ota.c: firmware updates over the control line, and the rollback's confirmation */
+bool ota_pending(void);                                      /* ota.c: the running image is not confirmed yet (a restart would roll it back) */
 bool ota_busy(void);                                         /* a transfer over MIDI is running */
 bool ota_line(const char *line);                             /* an "ota ..." line: handled and answered -> true */
 void ota_idle(void);                                         /* called about once a second: drops a silent transfer */

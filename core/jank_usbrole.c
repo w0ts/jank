@@ -25,8 +25,8 @@ uint8_t jur_boot_stack(const struct jur_boot *b)
     int s;
     if (b->setting != JUR_USB_HOST)
         return JUR_STACK_DEVICE;
-    if (!b->has_port)                     /* the XIAO: the device first, unless the last start found no computer */
-        return b->hint == 1u + JUR_STACK_HOST ? JUR_STACK_HOST : JUR_STACK_DEVICE;
+    if (!b->has_port)                     /* no port chip: the host first, the device only for the window a host run asks for */
+        return b->hint == 1u + JUR_STACK_DEVICE ? JUR_STACK_DEVICE : JUR_STACK_HOST;
     s = cable_stack(b->cc, b->vbus);
     return s < 0 ? JUR_STACK_HOST : (uint8_t)s;   /* nothing on the cable: ready for a device */
 }
@@ -55,9 +55,14 @@ static uint8_t want_stack(const struct jur *r, const struct jur_in *in)
     if (in->setting != JUR_USB_HOST)
         return JUR_STACK_DEVICE;
     if (!in->has_port) {
-        if (r->stack == JUR_STACK_HOST || (!in->computer && in->now_ms - r->t_start >= JUR_COMPUTER_WAIT_MS))
-            return JUR_STACK_HOST;
-        return JUR_STACK_DEVICE;
+        if (r->stack == JUR_STACK_HOST) {   /* stays while a device was on the port, or the rounds are used up; else after JUR_HOST_TRY_MS a device window */
+            if (r->dev_seen || r->tries >= JUR_TRIES_MAX || in->now_ms - r->t_start < JUR_HOST_TRY_MS)
+                return JUR_STACK_HOST;
+            return JUR_STACK_DEVICE;
+        }
+        if (in->computer || in->now_ms - r->t_start < JUR_COMPUTER_WAIT_MS)   /* the device window: a computer keeps it */
+            return JUR_STACK_DEVICE;
+        return JUR_STACK_HOST;
     }
     s = cable_stack(in->cc, vbus_seen(r, in));
     if (s >= 0)
@@ -72,6 +77,8 @@ void jur_step(struct jur *r, const struct jur_in *in, struct jur_out *out)
 {
     uint8_t source;
     memset(out, 0, sizeof *out);
+    if (in->host_dev)
+        r->dev_seen = 1;                /* (sticky: a hub replugged keeps the host) */
     if (in->cc != r->cc_last) {
         r->cc_last = in->cc;
         r->t_cc = in->now_ms;

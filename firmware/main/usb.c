@@ -8,8 +8,8 @@
  * Device or host is decided at each start and kept (usbrole.c, core/jank_usbrole.h): the setting USB DEVICE / HOST, and on
  * a board with the CC chip what is on the cable. Host mode is usb_hostlib.c with two clients, usb_midi_host.c (the clock
  * out) and usb_uac_host.c (a device's audio into the tracker). Another role later is a restart into it (usbrole.c): the
- * device and host stacks are never both installed. On the XIAO, HOST means what this file did alone before: a device
- * first, and when no computer configured it within 3 s, a restart as host.
+ * device and host stacks are never both installed. With no port chip (the XIAO, the N16R8), HOST means the host first; a host run that
+ * sees no device goes to a short device window for a computer, and back (a few rounds, core/jank_usbrole.h).
  * The address in the NCM descriptor is the computer's adapter's own address, which is why the stick offers the one
  * its radio has: the bridge then never rewrites an address. */
 #include <string.h>
@@ -410,7 +410,7 @@ esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, 
     if (e == ESP_OK && xTaskCreatePinnedToCore(midi_task, "usb_midi", 4096, NULL, MIDI_TASK_PRIO, &s_task, MIDI_TASK_CORE) != pdPASS)
         e = ESP_ERR_NO_MEM;
     if (e == ESP_OK)
-        e = usbrole_start();             /* the XIAO's HOST: no computer within 3 s -> a restart as host */
+        e = usbrole_start();             /* no port chip, HOST: the host first, the device window and the retries (core/jank_usbrole.h) */
     if (e != ESP_OK)
         ESP_LOGE(TAG, "start: %s", esp_err_to_name(e));
     return e;

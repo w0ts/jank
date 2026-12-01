@@ -362,6 +362,14 @@ static void valid_task(void *arg)
     }
 }
 
+/* the running image has not been confirmed yet: a restart now puts the old image back (usbrole.c holds its role restarts until it is) */
+bool ota_pending(void)
+{
+    esp_ota_img_states_t st;
+    const esp_partition_t *run = esp_ota_get_running_partition();
+    return run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
 void ota_validate_start(void)
 {
     esp_ota_img_states_t st;

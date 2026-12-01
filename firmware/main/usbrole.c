@@ -26,6 +26,7 @@
 #include "jank_usbrole.h"
 #include "tusb.h"
 #include "usb_audio.h"
+#include "soc/usb_dwc_struct.h"
 #include "usb_host_mode.h"
 #include "usbport.h"
 
@@ -39,6 +40,8 @@
 static const char *TAG = "usbrole";
 static RTC_NOINIT_ATTR uint32_t s_hint_magic, s_hint;
 static RTC_NOINIT_ATTR uint32_t s_host_block;
+static RTC_NOINIT_ATTR uint32_t s_tries;             /* no port chip: host-then-device rounds begun (core/jank_usbrole.h), valid with the hint */
+static uint8_t s_tries_run;                          /* the same, for this run */
 static RTC_NOINIT_ATTR uint32_t s_host_inflight;   /* INFLIGHT_MAGIC while a host run is young (see find_host_crash) */
 
 /* A host start failed (a task or buffer that did not fit, the Wi-Fi radio after it): the reason goes to flash, the host stack is off
@@ -147,6 +150,7 @@ uint8_t usbrole_boot(void)
         b.cc = st.cc;
     b.vbus = (uint8_t)pin_level(BOARD_VBUS_SENSE_GPIO);
     b.hint = s_hint_magic == HINT_MAGIC && s_hint <= 2u ? (uint8_t)s_hint : 0u;
+    s_tries_run = s_hint_magic == HINT_MAGIC && s_tries <= JUR_TRIES_MAX ? (uint8_t)s_tries : 0u;   /* a power-on or a crash: the rounds start again */
     s_hint_magic = 0;
     s_stack = jur_boot_stack(&b);
     /* the sink before a device stack starts when the setting says DEVICE (a dual role left from a host start) */
@@ -163,15 +167,15 @@ static void vbus_out(int on)
         s_port->vbus_on(on);
 }
 
-/* An update's restart (ota.c): a unit that runs as host comes back as host at once. A XIAO otherwise starts as a device and restarts into host after
- * 3 s with no computer (jur_boot_stack), and a restart while the new image is on probation puts the old one back: measured 2026-11-24, the first
- * Wi-Fi update of a unit in host mode was rolled back that way, before it could be confirmed (which takes 20 s). */
+/* An update's restart (ota.c): the unit comes back in the stack it ran: a host as host, a device (a computer on the cable, which is what confirms
+ * the new image) as device. A restart while the new image is on probation puts the old one back: measured 2026-11-24, the first Wi-Fi update of
+ * a unit in host mode was rolled back that way, before it could be confirmed (which takes 20 s). So a board with no port chip, which starts as host
+ * and goes to a device window, would roll every update back: its role restarts wait until the image is confirmed (role_task). */
 void usbrole_hint_stay(void)
 {
-    if (s_stack != JUR_STACK_HOST)
-        return;
-    s_hint = 1u + JUR_STACK_HOST;
+    s_hint = 1u + s_stack;
     s_hint_magic = HINT_MAGIC;
+    s_tries = s_tries_run;
     s_host_inflight = 0;               /* a restart of ours, not a crash */
 }
 
@@ -182,6 +186,7 @@ static void restart_into(uint8_t stack)
         s_port->vbus_prep(0);
     s_hint = 1u + stack;
     s_hint_magic = HINT_MAGIC;
+    s_tries = s_tries_run + (uint32_t)(!s_port && stack == JUR_STACK_DEVICE && s_stack == JUR_STACK_HOST);   /* a host run that found nothing: one round used */
     s_host_inflight = 0;               /* a restart of ours (a computer came, or went): not a crash */
     ESP_LOGW(TAG, "restarting as %s", jur_usb_name(stack));
     vTaskDelay(pdMS_TO_TICKS(50));     /* the log out */
@@ -275,9 +280,12 @@ static void role_task(void *arg)
         in.cc = st.cc;
         in.vbus = (uint8_t)pin_level(BOARD_VBUS_SENSE_GPIO);
         in.computer = s_computer;
+        in.host_dev = (uint8_t)(s_stack == JUR_STACK_HOST && !s_port && usb_hostlib_up() && (USB_DWC.hprt_reg.val & 1u));   /* a device (or a hub) on the host port */
         in.now_ms = t;
         in.prep_failed = s_prep_failed;
         jur_step(&s_role, &in, &o);
+        if (o.restart && !s_port && ota_pending())
+            o.restart = 0;             /* no port chip: the host / device rounds wait until the new image is confirmed (a restart rolls it back) */
         apply(&o);
         jur_line_step(&s_line, pin_level(BOARD_LINE_DETECT_GPIO), t);
         audio = jur_source(cfg.source, s_line.level, uac_stream_open());
@@ -294,6 +302,7 @@ esp_err_t usbrole_start(void)
 {
     uint32_t t = now_ms();
     jur_init(&s_role, s_stack, s_port ? s_port->prep_ms : 0u, t);
+    s_role.tries = s_tries_run;
     jur_line_init(&s_line, pin_level(BOARD_LINE_DETECT_GPIO), t);
     return xTaskCreatePinnedToCore(role_task, "usbrole", 4096, NULL, ROLE_PRIO, &s_task, 0) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }
