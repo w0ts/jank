@@ -268,7 +268,7 @@ static void run_act(const struct jlapp_act *act)
             s_kick_on = 1;
         }
         break;
-    case JLAPP_ACT_STEP_MUTE:          /* Mute held + a step pad: that step's trig mute (STEP MUTE, 72, dn2-wishes lpcmd: a build without it refuses once, then none is sent), read back like a STEP write */
+    case JLAPP_ACT_STEP_MUTE:          /* Mute held + a step pad: that step's trig mute (STEP MUTE, 75, dn2-wishes lpcmd: a build without it refuses once, then none is sent), read back like a STEP write */
         n = jdl_step_mute(&s_jdl, t, act->track, act->step, act->op, sx, sizeof sx);
         g_hostdiag.live_edits += n != 0;
         if (n) {
@@ -296,7 +296,7 @@ static void run_act(const struct jlapp_act *act)
         n = jdl_mute_set(&s_jdl, t, act->op, (uint16_t)(act->note | ((unsigned)act->step << 8)), sx, sizeof sx);
         g_hostdiag.live_mixer_sets += n != 0;
         break;
-    case JLAPP_ACT_CUE:                /* the Mixer overview's cue pad: the one cued track (CUE SET, 70, protocol 13 only: untested on a Digitone; nothing goes to an older one) */
+    case JLAPP_ACT_CUE:                /* the Mixer overview's cue pad: the one cued track (CUE SET, 76, protocol 14 only: untested on a Digitone; nothing goes to an older one) */
         n = jdl_cue_set(&s_jdl, t, act->vel, (uint16_t)(act->note | ((unsigned)act->step << 8)), sx, sizeof sx);
         g_hostdiag.live_mixer_sets += n != 0;
         break;
@@ -372,8 +372,8 @@ static void sync_live(void)
     jlapp_set_stage8(&s_app, s_jdl.transport_ok, s_jdl.chain_ok);
     jlapp_set_chord_add(&s_app, s_jdl.chord_ok);   /* (STEP ops 3 / 4, add / remove a note to the chord: a Digitone build without them refuses once, then a hold takes its first key as one note) */
     jlapp_set_grid_ok(&s_app, s_jdl.grid_ok);   /* (GRID SPEED, 73: a build without it leaves scene 3 dark) */
-    jlapp_set_step_mute(&s_app, s_jdl.mute_ok);   /* (STEP MUTE, 72: a build without it says NO STEP MUTE) */
-    jlapp_set_step_notes(&s_app, s_jdl.notes_ok);   /* (STEP NOTES, 71: the chord gesture reads the held step's notes) */
+    jlapp_set_step_mute(&s_app, s_jdl.mute_ok);   /* (STEP MUTE, 75: a build without it says NO STEP MUTE) */
+    jlapp_set_step_notes(&s_app, s_jdl.notes_ok);   /* (STEP NOTES, 74: the chord gesture reads the held step's notes) */
     jlapp_set_chord_refused(&s_app, s_jdl.chord_full);   /* (a Digitone that has them refused one as a full chord: CHORD FULL) */
     jlapp_set_loop_unit(&s_app, s_jdl.loop_ok, 0, JDL_STEPS_MAX, s_jdl.length_ok);   /* (the Digitone's loop is one for the whole pattern; its patterns reach 128 steps, LENGTH lengthens them) */
     jlapp_set_loop_whole(&s_app, 1);                  /* (its page-set routine plays a range wrongly unless the steps divide the length) */
@@ -682,7 +682,7 @@ static void live_pump(void)
             dn2_send_sysex(sx, n);
         }
     }
-    {                                  /* the chord gesture's held step: its notes are read once when the hold starts and once after each key (STEP NOTES, 71; never periodic) */
+    {                                  /* the chord gesture's held step: its notes are read once when the hold starts and once after each key (STEP NOTES, 74; never periodic) */
         uint8_t nt, ns;
         if (live && jlapp_step_notes_due(&s_app, &nt, &ns)) {
             n = jdl_step_notes_read(&s_jdl, t, nt, ns, sx, sizeof sx);

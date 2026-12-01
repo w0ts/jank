@@ -865,7 +865,7 @@ static size_t mixer_pad(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_a
         jlapp_say(a, "%s", VIEW_NAME[a->mix.view]);
         return 0;
     }
-    if (jlmx_cue_press(&a->mix, ev->col, ev->row, a->now_ms, &w)) {   /* the cue pad needs no live control for its light; the host sends CUE SET only to a protocol 13 Digitone that is live */
+    if (jlmx_cue_press(&a->mix, ev->col, ev->row, a->now_ms, &w)) {   /* the cue pad needs no live control for its light; the host sends CUE SET only to a protocol 14 Digitone that is live */
         jlapp_say(a, "%sCUE TRACK %u", jlmx_cued(&a->mix, a->mix.bank * JLMX_COLUMNS + ev->col) ? "" : "UN", (unsigned)(a->mix.bank * JLMX_COLUMNS + ev->col) + 1u);
         return max >= 1 ? mix_act(out, &w) : 0;
     }

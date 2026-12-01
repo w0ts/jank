@@ -1664,7 +1664,7 @@ static void test_the_mixer_opens_on_the_overview(void)
     CHECK(a.mix.view == JLMX_PAN);
 }
 
-/* protocol 13: the pads show the Digitone's cue and a double tap writes one track (vel = the mode) */
+/* protocol 14: the pads show the Digitone's cue and a double tap writes one track (vel = the mode) */
 static void test_the_cue_pads_follow_the_digitones_cue_on_protocol_13(void)
 {
     struct jlapp a = fresh_list();
@@ -1673,7 +1673,7 @@ static void test_the_cue_pads_follow_the_digitones_cue_on_protocol_13(void)
     jlapp_tick(&a, 1000);
     acts(&a, top(CAPTURE, 127), &o);
     memset(&l7, 0, sizeof l7);
-    l7.p13_valid = 1;
+    l7.p14_valid = 1;
     l7.cue_mode = JDL_CUE_DIM;
     l7.cue_mask = 0x0020u;                                         /* the Digitone cues track 6 */
     jlapp_on_live7(&a, &l7);
@@ -1696,7 +1696,7 @@ static void test_the_cue_pads_follow_the_digitones_cue_on_protocol_13(void)
     jlapp_tick(&a, 6000);
     jlapp_on_live7(&a, &l7);
     CHECK(jlmx_cued(&a.mix, 8) && !jlmx_cued(&a.mix, 3));
-    l7.p13_valid = 0;                                              /* a Digitone without the cue: local again */
+    l7.p14_valid = 0;                                              /* a Digitone without the cue: local again */
     jlapp_on_live7(&a, &l7);
     CHECK(!a.mix.cue_unit);
 }
@@ -2157,7 +2157,7 @@ static void test_mute_solo_grid_on_the_digitone(void)
     a.n.track = 2;                                                 /* the current track muted: RED_HALF */
     CHECK(colour(&a, 2, 3) == JLST_COLOR_MUTED_CURRENT);
     a.n.track = 0;
-    /* a step pad on a Digitone without STEP MUTE (72; it refused it, jlapp_set_step_mute 0): said, nothing toggled */
+    /* a step pad on a Digitone without STEP MUTE (75; it refused it, jlapp_set_step_mute 0): said, nothing toggled */
     read_pages(&a, 1, 1);
     jlapp_tick(&a, 12000);
     jlapp_set_step_mute(&a, 0);

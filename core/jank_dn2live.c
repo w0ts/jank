@@ -405,7 +405,7 @@ size_t jdl_mute_set(struct jdl *d, uint32_t now_ms, uint8_t which, uint16_t mask
 size_t jdl_cue_set(struct jdl *d, uint32_t now_ms, uint8_t mode, uint16_t mask, uint8_t *out, size_t cap)
 {
     uint8_t args[3];
-    if (d->state != JDL_LIVE || !jdl_proto13(d) || mode > JDL_CUE_BRIGHT || (mask & (uint16_t)(mask - 1u)) != 0u)
+    if (d->state != JDL_LIVE || !jdl_proto14(d) || mode > JDL_CUE_BRIGHT || (mask & (uint16_t)(mask - 1u)) != 0u)
         return 0;
     args[0] = mode;
     args[1] = (uint8_t)(mask >> 8);
@@ -653,7 +653,7 @@ static void take_p11(struct jdl *d, const uint8_t *s, size_t n)
     p->p11_valid = d->st.proto >= 11u && n >= JDL_P11_STATUS_BYTES;
     if (!p->p11_valid) {
         d->p11_base = 0;
-        p->p12_valid = p->p13_valid = 0;
+        p->p12_valid = p->p14_valid = 0;
         return;
     }
     p->edit = s[JDL_EDIT_BYTE];
@@ -675,7 +675,7 @@ static void take_p11(struct jdl *d, const uint8_t *s, size_t n)
     p->p12_valid = d->st.proto >= 12u && n >= JDL_P12_STATUS_BYTES;
     if (!p->p12_valid) {
         d->p12_base = 0;
-        p->p13_valid = 0;
+        p->p14_valid = 0;
         return;
     }
     p->fad = s[JDL_FAD_BYTE];
@@ -683,8 +683,8 @@ static void take_p11(struct jdl *d, const uint8_t *s, size_t n)
         d->p11_chg |= JDL_CHG_MIX;
     d->p12_fad = p->fad;
     d->p12_base = 1;
-    p->p13_valid = d->st.proto >= 13u && n >= JDL_P13_STATUS_BYTES;   /* protocol 13: the track cue (a protocol 12 status has none: the cue stays local) */
-    if (p->p13_valid) {
+    p->p14_valid = d->st.proto >= 14u && n >= JDL_P14_STATUS_BYTES;   /* protocol 14: the track cue (a protocol 13 status has none: the cue stays local) */
+    if (p->p14_valid) {
         p->cue_mode = s[JDL_CUE_MODE_BYTE];
         p->cue_mask = u16be(s + JDL_CUE_MODE_BYTE + 1);
         p->cue_ack = 0;
@@ -722,7 +722,7 @@ uint32_t jdl_fallback_ms(const struct jdl *d, uint32_t old_ms, uint32_t p11_ms) 
 
 int jdl_proto12(const struct jdl *d) { return jdl_proto11(d) && d->st.p7.p12_valid; }
 
-int jdl_proto13(const struct jdl *d) { return jdl_proto12(d) && d->st.p7.p13_valid; }
+int jdl_proto14(const struct jdl *d) { return jdl_proto12(d) && d->st.p7.p14_valid; }
 
 uint32_t jdl_mixer_fallback_ms(const struct jdl *d, uint32_t old_ms)
 {
@@ -1041,7 +1041,7 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         }
     }
     if (r.cmd == JDL_CMD_CUE_SET) {    /* 0: the state after (mode, mask); 2 (a bad argument), 5: that request only, live control is fine, nothing is sent again; 4 (not live) takes the generic way below: LIVE ON again */
-        if (r.status == 0 && r.n >= 3u && r.data[0] <= JDL_CUE_BRIGHT && d->st.p7_valid && d->st.p7.p13_valid) {
+        if (r.status == 0 && r.n >= 3u && r.data[0] <= JDL_CUE_BRIGHT && d->st.p7_valid && d->st.p7.p14_valid) {
             d->st.p7.cue_mode = r.data[0];
             d->st.p7.cue_mask = u16be(r.data + 1);
             d->st.p7.cue_ack = 1;
