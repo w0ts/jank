@@ -139,6 +139,24 @@ static void test_firmware_flags(void)
 
 /* USB host mode shows as two short flashes every JLG_HOST_PERIOD_MS, over the rest (a unit in host mode has no screen and no
  * control line: the LED is how one tells it is hosting) */
+static void test_host_colours(void)
+{
+    struct jlg_state s;
+    uint8_t c[3];
+    memset(&s, 0, sizeof s);
+    s.batt_pct = -1;
+    s.on_usb = 1;
+    s.now_ms = 10;
+    s.host = JLG_HOST_ON;
+    CHECK(jlg_color(&s, c) && same(c, JLG_HOST_RGB), "host, a device: blue");
+    s.host = JLG_HOST_SCANNING;
+    CHECK(jlg_color(&s, c) && same(c, JLG_HOST_SCAN_RGB), "host, scanning: yellow");
+    s.host = JLG_HOST_STREAMING;
+    CHECK(jlg_color(&s, c) && same(c, JLG_HOST_AUDIO_RGB), "host, the Digitone streams: purple");
+    s.now_ms = 1000;
+    CHECK(!jlg_color(&s, c), "streaming: dark between the flashes");
+}
+
 static void test_host_double_flash(void)
 {
     struct jlg_state s = base();
@@ -196,6 +214,7 @@ int main(void)
 {
     test_language();
     test_firmware_flags();
+    test_host_colours();
     test_host_double_flash();
     test_host_overlay();
     if (s_fail) {

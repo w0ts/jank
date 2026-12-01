@@ -25,6 +25,7 @@
 #endif
 #include "oled.h"
 #include "uiscreen.h"
+#include "usb_host_mode.h"
 
 #define POLL_MS 5u
 /* the screen's state is kept (a snapshot 10 times a second) for a screen, a D-pad or the RGB LEDs' language: not on the
@@ -84,6 +85,21 @@ static void led_show_host(int flip, uint8_t r, uint8_t g, uint8_t b)
         led_show(JLG_HOST_RGB);
 }
 
+/* the colour of the host flashes: blue a device is attached, yellow none yet (scanning: a hub with nothing behind it), purple the Digitone's audio streams */
+static uint8_t host_look(void)
+{
+    static struct jk_usb u;                /* (the UI task's only: not on its small stack) */
+    if (!usb_is_host())
+        return 0;
+#if JK_DN2_AUDIO
+    if (usb_uac_host_dn2_audio())
+        return JLG_HOST_STREAMING;
+#endif
+    memset(&u, 0, sizeof u);
+    usb_midi_host_list(&u);
+    return u.ndev ? JLG_HOST_ON : JLG_HOST_SCANNING;
+}
+
 static void led_step(uint32_t now)
 {
     static uint32_t last;
@@ -104,7 +120,7 @@ static void led_step(uint32_t now)
     joined = bridge_beat(&beat, &mpb);
     if (BOARD_LED_RGB_GPIO >= 0) {
         struct jlg_state s = {now, s_led.batt_pct, s_led.on_usb, (uint8_t)joined, s_led.running, s_led.armed, s_led.low_conf,
-                              s_led.bar_locked, beat, mpb, cfg.quantum, (uint8_t)usb_is_host()};
+                              s_led.bar_locked, beat, mpb, cfg.quantum, host_look()};
         if (!s_led.valid)
             s.batt_pct = -1;
         jlg_color(&s, c);

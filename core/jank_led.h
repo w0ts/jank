@@ -28,7 +28,12 @@
 #define JLG_HOST_PERIOD_MS 2400u
 #define JLG_HOST_FLASH_MS 70u
 #define JLG_HOST_GAP_MS 90u
-#define JLG_HOST_RGB 0, 0, 40
+#define JLG_HOST_RGB 0, 0, 40               /* host, a device attached: blue */
+#define JLG_HOST_SCAN_RGB 40, 28, 0         /* host, no device found yet (scanning): yellow */
+#define JLG_HOST_AUDIO_RGB 28, 0, 40        /* host, the Digitone's audio streams: purple */
+#define JLG_HOST_ON 1u                      /* jlg_state.host: hosting, a device attached */
+#define JLG_HOST_SCANNING 2u                /* ... hosting, no device yet */
+#define JLG_HOST_STREAMING 3u               /* ... hosting, the Digitone's audio streams */
 
 struct jlg_state {
     uint32_t now_ms;
@@ -41,7 +46,7 @@ struct jlg_state {
     int64_t beat_ub;                     /* the session's beat now, micro-beats */
     int32_t mpb;                         /* us a beat */
     uint32_t quantum;
-    uint8_t host;                        /* the USB host stack runs (the last field: the firmware fills the others by position) */
+    uint8_t host;                        /* 0: no host stack; else JLG_HOST_ON / _SCANNING / _STREAMING: the colour of the two flashes (the last field: the firmware fills the others by position) */
 };
 
 /* 1: now_ms is inside one of the two host-mode flashes (the same pattern on a one-colour LED, which has no jlg_color) */

@@ -46,7 +46,7 @@ int jlg_color(const struct jlg_state *s, uint8_t rgb[3])
         s->now_ms % jlg_batt_period_ms(s->batt_pct) < JLG_BATT_FLASH_MS)
         return put(rgb, JLG_BATT_RGB);
     if (s->host && jlg_host_lit(s->now_ms))
-        return put(rgb, JLG_HOST_RGB);
+        return s->host == JLG_HOST_STREAMING ? put(rgb, JLG_HOST_AUDIO_RGB) : s->host == JLG_HOST_SCANNING ? put(rgb, JLG_HOST_SCAN_RGB) : put(rgb, JLG_HOST_RGB);
     if (s->running && s->joined) {
         if (!jk_led_lit(JK_NET_JANK, 1, s->beat_ub, s->mpb, s->quantum))
             return put(rgb, 0, 0, 0);
