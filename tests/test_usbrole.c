@@ -34,7 +34,7 @@ static struct jur_out run(struct jur *r, struct jur_in *in, uint32_t ms, int *re
 
 static void test_boot(void)
 {
-    struct jur_boot b = {JUR_USB_DEVICE, 1, JUR_CC_DEVICE, 0, 0};
+    struct jur_boot b = {JUR_USB_DEVICE, 1, JUR_CC_DEVICE, 0, 0, 0};
     CHECK(jur_boot_stack(&b) == JUR_STACK_DEVICE);              /* DEVICE: always */
     b.hint = 1u + JUR_STACK_HOST;
     CHECK(jur_boot_stack(&b) == JUR_STACK_DEVICE);              /* a stale hint does not beat the setting */
@@ -55,6 +55,12 @@ static void test_boot(void)
     CHECK(jur_boot_stack(&b) == JUR_STACK_HOST);                /* ... and again after a device window that found no computer ... */
     b.hint = 1u + JUR_STACK_DEVICE;
     CHECK(jur_boot_stack(&b) == JUR_STACK_DEVICE);              /* ... the device window itself, when a host run found nothing */
+    b.hint = 0;
+    b.pending = 1;
+    CHECK(jur_boot_stack(&b) == JUR_STACK_DEVICE);              /* a new image not confirmed, no hint (an update from an older image): the device, a computer confirms it */
+    b.hint = 1u + JUR_STACK_HOST;
+    CHECK(jur_boot_stack(&b) == JUR_STACK_HOST);                /* the hint still wins (a unit that ran as host) */
+    b.pending = 0;
 }
 
 /* the setting DEVICE: never 5 V, never host, the CC chip a sink and writable at once */

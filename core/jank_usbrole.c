@@ -25,8 +25,11 @@ uint8_t jur_boot_stack(const struct jur_boot *b)
     int s;
     if (b->setting != JUR_USB_HOST)
         return JUR_STACK_DEVICE;
-    if (!b->has_port)                     /* no port chip: the host first, the device only for the window a host run asks for */
+    if (!b->has_port) {                   /* no port chip: the host first, the device only for the window a host run asks for */
+        if (!b->hint)                     /* no hint: a new image not confirmed yet starts as a device (an update from an older image, which left no hint) */
+            return b->pending ? JUR_STACK_DEVICE : JUR_STACK_HOST;
         return b->hint == 1u + JUR_STACK_DEVICE ? JUR_STACK_DEVICE : JUR_STACK_HOST;
+    }
     s = cable_stack(b->cc, b->vbus);
     return s < 0 ? JUR_STACK_HOST : (uint8_t)s;   /* nothing on the cable: ready for a device */
 }

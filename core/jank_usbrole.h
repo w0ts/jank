@@ -60,6 +60,7 @@ struct jur_boot {
     uint8_t cc;                         /* enum jur_cc, read at the start */
     uint8_t vbus;                       /* the board's VBUS is powered from outside (VBUS sense) */
     uint8_t hint;                       /* 0 none, 1 + enum jur_stack: what the last restart asked for */
+    uint8_t pending;                    /* the running image is a new one, not confirmed yet (only a computer on the device stack, or a signed Wi-Fi request, confirms it) */
 };
 /* The setting the role core is given. With no port chip (the XIAO) and no choice ever made (usb_set 0), HOST: the device stack first,
  * the host stack when no computer has configured the device within JUR_COMPUTER_WAIT_MS. A XIAO has no menu and the control page cannot

@@ -150,6 +150,7 @@ uint8_t usbrole_boot(void)
         b.cc = st.cc;
     b.vbus = (uint8_t)pin_level(BOARD_VBUS_SENSE_GPIO);
     b.hint = s_hint_magic == HINT_MAGIC && s_hint <= 2u ? (uint8_t)s_hint : 0u;
+    b.pending = (uint8_t)ota_pending();
     s_tries_run = s_hint_magic == HINT_MAGIC && s_tries <= JUR_TRIES_MAX ? (uint8_t)s_tries : 0u;   /* a power-on or a crash: the rounds start again */
     s_hint_magic = 0;
     s_stack = jur_boot_stack(&b);
