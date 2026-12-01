@@ -33,6 +33,12 @@
 #include "jank_usbrole.h"
 #include "usb_host_mode.h"
 
+#ifdef CONFIG_JANK_DN2_AUDIO_CLIENT      /* (a bool that is off is not defined at all: the sdkconfig.h has no such line) */
+#define DN2_AUDIO_CLIENT 1
+#else
+#define DN2_AUDIO_CLIENT 0
+#endif
+
 #define RING_SIZE 64u                  /* a power of two; a clock tick is one byte */
 #define TEXT_OUT_SIZE 2048u
 #define PUSH_OUT_SIZE 512u             /* beat reports: ~25 bytes each, at most a few a second */
@@ -349,7 +355,7 @@ esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, 
             step = JHD_STEP_MIDI_TASK;
         }
         if (e == ESP_OK) {
-            esp_err_t a = (BOARD_HOST_AUDIO || CONFIG_JANK_DN2_AUDIO_CLIENT) ? usb_uac_host_start() : ESP_OK;   /* (not on the XIAO unless JANK_DN2_AUDIO_CLIENT: the RAM is the host library's, board.c) */
+            esp_err_t a = (BOARD_HOST_AUDIO || DN2_AUDIO_CLIENT) ? usb_uac_host_start() : ESP_OK;   /* (not on the XIAO unless JANK_DN2_AUDIO_CLIENT: the RAM is the host library's, board.c) */
             if (a != ESP_OK)            /* the clock goes on without the audio */
                 ESP_LOGE(TAG, "host audio: %s", esp_err_to_name(a));
             s_stage = JHD_STEP_ROLE;
