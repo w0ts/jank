@@ -12,7 +12,7 @@
 
 #define JHD_DEVS 4u                    /* as many as usb_midi_host.c has slots */
 #define JHD_NAME_MAX 23u               /* as JK_USB_NAME_MAX */
-#define JHD_VERSION 27u             /* the record's layout: a saved record of another version is not read (27: the clock RANGE answer; 26: what the audio worker parsed; 25: the live-control request rate; 24: the Digitone audio's steps; 23: the JANK page and LINK MODE (stage 9); 22: the rt_ counters; 2: the memory numbers; 3: lib_devs; 4: hprt; 5: filter;
+#define JHD_VERSION 28u             /* the record's layout: a saved record of another version is not read (28: the Digitone stream's sample peak; 27: the clock RANGE answer; 26: what the audio worker parsed; 25: the live-control request rate; 24: the Digitone audio's steps; 23: the JANK page and LINK MODE (stage 9); 22: the rt_ counters; 2: the memory numbers; 3: lib_devs; 4: hprt; 5: filter;
                                           21: the transport and chain counters (stage 8); 20: the Session page's pattern counters; 19: the fail_dma numbers; 18: the mixer counters; 17: the scale sync; 16: live_msgs_sent, live_msg_ok; 15: the playhead's source (head_); 14: the step counters; 13: live_ignored and the dn2_ status; 12: live_reads, live_msgs; 11: the live_ fields; 10: setup_sent; 9: lp_mode, lp_reentered; 8: lights_sent; 7: programmer_acked; 6: heap_big_b, and the endpoint fields of a device: a field that fits into padding changes the layout but not the size,
                                           so the size check does not catch it: bump this with every change to struct jhd or jhd_dev) */
 
@@ -137,6 +137,9 @@ struct jhd {
     int32_t uac_rng_err;               /* the clock RANGE request's esp_err_t */
     uint16_t uac_rng_got;              /* the bytes it answered */
     uint8_t uac_rng[16];               /* the first of them */
+    uint16_t uac_peak;                 /* the largest |sample| (mono, 16 bit) of the Digitone stream since it started: 0 = the stream is silent */
+    uint32_t uac_nz_packets;           /* transfers whose samples were not all zero */
+    uint8_t uac_raw[16];               /* the first bytes of the last packet with sound in it (the stream as it came) */
     uint8_t uac_assumed;               /* 1: no rate came from the Digitone's clock: its fixed 48 kHz was assumed (usb_uac_host.c) */
     struct jhd_dev dev[JHD_DEVS];
 };

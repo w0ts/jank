@@ -126,6 +126,18 @@ static void on_audio(usb_transfer_t *t)
         bad = (uint32_t)t->num_isoc_packets;
     }
     if (mono) {
+        uint16_t tp = 0;
+        for (size_t k = 0; k < mono; k++) {
+            int32_t a = s_w->mono[k] < 0 ? -(int32_t)s_w->mono[k] : s_w->mono[k];
+            if (a > tp)
+                tp = (uint16_t)a;
+        }
+        if (tp) {
+            g_hostdiag.uac_nz_packets++;
+            memcpy(g_hostdiag.uac_raw, t->data_buffer, sizeof g_hostdiag.uac_raw);
+        }
+        if (tp > g_hostdiag.uac_peak)
+            g_hostdiag.uac_peak = tp;
         out = jp_rs_run(&s_w->rs, s_w->mono, mono, s_w->out, OUT_MAX);
         uac_feed(s_w->out, (uint32_t)out, now);
     }
