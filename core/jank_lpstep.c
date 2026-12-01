@@ -158,6 +158,7 @@ static int chord_open(struct jlst *s, const struct jlst_ctx *c, unsigned k, size
     s->hold_k = (uint8_t)k;
     s->hold_step = (uint8_t)step;
     s->hold_keys = 0;
+    s->hold_ms = c->now_ms;
     s->notes_due = 1;                  /* the notes of the step are read once now */
     s->notes_at = c->now_ms;
     return 1;
@@ -168,7 +169,7 @@ static size_t chord_end(struct jlst *s, const struct jlst_ctx *c, struct jlapp_a
 {
     size_t n = 0;
     unsigned k = s->hold_k;
-    int tap = s->hold_on && !s->hold_keys;
+    int tap = s->hold_on && !s->hold_keys && (uint32_t)(c->now_ms - s->hold_ms) < JLST_HOLD_TAP_MS;   /* (a pad held longer only looked at the step's notes: it changes nothing) */
     s->hold_on = 0;
     s->notes_due = 0;
     if (tap)

@@ -1580,6 +1580,25 @@ static void test_chord_a_held_step_lights_its_notes_on_the_keys(void)
     CHECK(colour(&r, 0, 0) != PINK && colour(&r, 2, 0) != PINK && !r.s.hold_on);                /* the lights are back */
 }
 
+/* the User 2026-12-01: a step held longer than JLST_HOLD_TAP_MS with no key only looked at its notes: let go, it must not toggle the step */
+static void test_chord_a_long_hold_with_no_key_changes_nothing(void)
+{
+    struct rig r;
+    struct jlapp_act o[2];
+    const uint8_t ch[3] = {48, 52, 55};
+    rig_init(&r, JLST_MELODIC);
+    r.c.can_play = 0;
+    feed(&r, 0, 4, 0);
+    chord_rig(&r, 2, 3, ch, 1);
+    CHECK(press(&r, 2, 7, 100, o, 2) == 0 && r.s.hold_on);
+    r.c.now_ms += JLST_HOLD_TAP_MS - 1u;
+    CHECK(press(&r, 2, 7, 0, o, 2) == 1 && o[0].op == JDL_STEP_CLEAR && !r.s.hold_on);         /* just under the limit: still the plain press */
+    CHECK(press(&r, 2, 7, 100, o, 2) == 0 && r.s.hold_on);
+    r.c.now_ms += JLST_HOLD_TAP_MS;
+    CHECK(press(&r, 2, 7, 0, o, 2) == 0 && !r.s.hold_on);                                      /* held the limit or longer: nothing is written */
+    CHECK(colour(&r, 0, 0) != PINK && colour(&r, 2, 0) != PINK);                                /* the lights are back */
+}
+
 static void test_chord_a_key_toggles_its_note_one_undo_flag_a_hold(void)
 {
     struct rig r;
@@ -1917,6 +1936,7 @@ int main(void)
     test_release_ends_what_is_held();
     test_pads_off_the_grid_and_no_page_pad_hold();
     test_chord_a_held_step_lights_its_notes_on_the_keys();
+    test_chord_a_long_hold_with_no_key_changes_nothing();
     test_chord_a_key_toggles_its_note_one_undo_flag_a_hold();
     test_chord_removing_the_last_note_clears_the_trig();
     test_chord_notes_outside_the_keyboard_are_not_shown();
