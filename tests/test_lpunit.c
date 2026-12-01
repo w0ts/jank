@@ -206,17 +206,22 @@ static void test_the_mixer(void)
             CHECK(!strcmp(t_msg(&a), ""));                         /* no bank further */
         }
     }
-    t_button(&a, JLX_SIDE, 5, 127);                                /* scene 6: mute and solo, the 4 lower rows: mute 1-8, 9-16, solo 1-8, 9-16 */
+    t_button(&a, JLX_SIDE, 5, 127);                                /* scene 6: mute, solo and cue, the 6 lower rows (y 5 .. 0): mute 1-8, 9-16, solo 1-8, 9-16, cue 1-8, 9-16 */
     CHECK(a.mix.view == JLMX_MUTE);
-    for (uint8_t y = 0; y < 4u; y++)
+    for (uint8_t y = 0; y < 6u; y++)
         for (uint8_t x = 0; x < 8u; x++) {
             unsigned t = (y & 1u ? 0u : 8u) + x;
+            unsigned group = (5u - y) / 2u;                        /* 0 mute, 1 solo, 2 cue */
             size_t n = t_pad(&a, x, y, 100, o);
-            CHECK(n == (t < JLN_TRACKS ? 1u : 0u) && (t < JLN_TRACKS) == (t_colour(&a, x, y) != 0));
-            if (n)
-                CHECK(o[0].kind == JLAPP_ACT_MUTE && o[0].op == (y < 2u) && (unsigned)(o[0].note | o[0].step << 8) == 1u << t);
-            if (n)
-                t_pad(&a, x, y, 100, o);                           /* back */
+            if (group < 2u) {
+                CHECK(n == (t < JLN_TRACKS ? 1u : 0u) && (t < JLN_TRACKS) == (t_colour(&a, x, y) != 0));
+                if (n)
+                    CHECK(o[0].kind == JLAPP_ACT_MUTE && o[0].op == (group == 1u) && (unsigned)(o[0].note | o[0].step << 8) == 1u << t);
+                if (n)
+                    t_pad(&a, x, y, 100, o);                       /* back */
+            } else {
+                CHECK(n == 0 && (t < JLN_TRACKS) == (t_colour(&a, x, y) != 0));   /* a cue pad: the first tap is only remembered */
+            }
         }
 }
 
