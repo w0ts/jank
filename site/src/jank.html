@@ -72,7 +72,7 @@ header.site > nav.site #c-midi { flex: none; }
 .dev-bar { justify-content: space-between; margin-bottom: 8px; }
 .dev-bar #c-ports-box { margin: 0; }
 header #c-gear { min-height: 30px; min-width: 32px; padding: 3px 8px; color: var(--ink); background: transparent; border: 1px solid var(--line); }
-#c-pop { margin: 0; position: fixed; inset: auto; top: 64px; right: 16px; }
+#c-pop { margin: 0; position: fixed; inset: auto; }
 #c-pop label { display: flex; gap: 8px; align-items: center; margin: 0; }
 header #c-midi { min-height: 30px; min-width: 32px; padding: 3px 8px; color: var(--ink); background: transparent; border: 1px solid var(--line); }
 header #c-midi[aria-pressed="true"] { color: #000; background: var(--accent); border-color: var(--accent); }
@@ -838,7 +838,10 @@ function showJankChoice(access, choices, current) {
 }
 /* opening the gear lists the ports, even when nothing is connected (the click also allows the browser's MIDI prompt) */
 $("c-pop").addEventListener("toggle", async (ev) => {
-  if (ev.newState !== "open" || !navigator.requestMIDIAccess) return;
+  if (ev.newState !== "open") return;
+  const box = $("c-gear").getBoundingClientRect ? $("c-gear").getBoundingClientRect() : null;   /* under the gear, its right edge on the gear's */
+  if (box) { $("c-pop").style.top = Math.round(box.bottom + 6) + "px"; $("c-pop").style.right = Math.max(8, Math.round(window.innerWidth - box.right)) + "px"; }
+  if (!navigator.requestMIDIAccess) return;
   try {
     const access = await midiAccess();
     const choices = jankPorts(portList(access.inputs));
