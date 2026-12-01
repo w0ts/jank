@@ -231,7 +231,7 @@ static void sys_init(struct sys *s, int host, int vbus_raw, uint8_t stack)
 static void test_system(void)
 {
     struct sys s;
-    struct jur_boot b = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0};
+    struct jur_boot b = {JUR_USB_HOST, 1, JUR_CC_DEVICE, 0, 0, 0};
     CHECK(jur_boot_stack(&b) == JUR_STACK_HOST);            /* VBUS low at the start, setting HOST: the host stack */
     b.cc = JUR_CC_HOST;
     b.vbus = 1;
@@ -275,7 +275,8 @@ static void test_effective_setting(void)
     CHECK(jur_effective_setting(7, 0, 0) == JUR_USB_HOST && jur_effective_setting(7, 1, 0) == JUR_USB_DEVICE);   /* a stray value: as DEVICE */
 }
 
-/* the whole boot on a XIAO with nothing chosen: a start with no computer ends as host after the wait, one with a computer stays a device */
+/* the whole boot on a board with no port chip and nothing chosen: the host first; a host run with no device goes to a short device window, and a window
+ * with no computer goes back to the host; a computer that did configure the device stack keeps it a device */
 static void test_xiao_default_end_to_end(void)
 {
     struct jur r;
@@ -283,17 +284,26 @@ static void test_xiao_default_end_to_end(void)
     struct jur_out o;
     struct jur_boot b = {0};
     b.setting = jur_effective_setting(JUR_USB_DEVICE, 0, 0);
-    CHECK(jur_boot_stack(&b) == JUR_STACK_DEVICE);                           /* the device first, always */
-    jur_init(&r, JUR_STACK_DEVICE, 0, 0);
+    CHECK(jur_boot_stack(&b) == JUR_STACK_HOST);                             /* the host first, from the first moment */
+    jur_init(&r, JUR_STACK_HOST, 0, 0);
     memset(&in, 0, sizeof in);
     in.setting = jur_effective_setting(JUR_USB_DEVICE, 0, 0);
     in.has_port = 0;
+    in.now_ms = JUR_HOST_TRY_MS - 1u;
+    jur_step(&r, &in, &o);
+    CHECK(o.want == JUR_STACK_HOST && !o.restart);                           /* still trying the host */
+    in.now_ms = JUR_HOST_TRY_MS + 1u;
+    jur_step(&r, &in, &o);
+    CHECK(o.want == JUR_STACK_DEVICE && o.restart);                          /* no device on the port: a device window for a computer */
+    b.hint = 1u + JUR_STACK_DEVICE;
+    CHECK(jur_boot_stack(&b) == JUR_STACK_DEVICE);                           /* ... which is what the restart starts */
+    jur_init(&r, JUR_STACK_DEVICE, 0, 0);
     in.now_ms = JUR_COMPUTER_WAIT_MS - 1u;
     jur_step(&r, &in, &o);
     CHECK(o.want == JUR_STACK_DEVICE && !o.restart);                         /* still waiting for a computer */
     in.now_ms = JUR_COMPUTER_WAIT_MS + 1u;
     jur_step(&r, &in, &o);
-    CHECK(o.want == JUR_STACK_HOST && o.restart);                            /* none came: restart as host */
+    CHECK(o.want == JUR_STACK_HOST && o.restart);                            /* none came: back to the host */
     in.computer = 1;                                                         /* but a computer that did configure it keeps it a device */
     jur_step(&r, &in, &o);
     CHECK(o.want == JUR_STACK_DEVICE && !o.restart);
