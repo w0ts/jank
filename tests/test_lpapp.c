@@ -1602,7 +1602,7 @@ static void test_capture_enters_the_mixer_and_the_buttons_follow(void)
     jlapp_frame(&a, &f);
     CHECK(f.led[JLX_TOP0 + CAPTURE].color == JLMX_COLOR_BUTTON && f.led[JLX_TOP0 + NOTE_BTN].color == JLAPP_COLOR_MODE_DIM);
     CHECK(f.led[JLX_SIDE0 + 0].color == JLMX_COLOR_VOL_DIM && f.led[JLX_SIDE0 + 1].color == JLMX_COLOR_PAN_DIM && f.led[JLX_SIDE0 + 2].color == JLMX_COLOR_SEND_DIM);   /* the overview is on: no sub mode is the one shown */
-    CHECK(f.led[JLX_SIDE0 + 5].color == JLMX_COLOR_MUTED && f.led[JLX_SIDE0 + 6].color == JLMX_COLOR_NOSOLO && f.led[JLX_SIDE0 + 7].color == 0);
+    CHECK(f.led[JLX_SIDE0 + 5].color == JLMX_COLOR_MUTED && f.led[JLX_SIDE0 + 6].color == JLMX_COLOR_NOSOLO && f.led[JLX_SIDE0 + 7].color == JLMX_COLOR_NOCUE);   /* scene 8: the cue button, PINK_THIRD */
     acts(&a, top(NOTE_BTN, 127), &o);                              /* a tap on Note: Note mode */
     jlapp_tick(&a, 100);
     acts(&a, top(NOTE_BTN, 0), &o);
@@ -1618,14 +1618,13 @@ static void test_scene_buttons_pick_the_view_and_say_it(void)
 {
     struct jlapp a = fresh_list();
     struct jlapp_act o;
-    static const char *const NAME[7] = {"VOLUME", "PAN", "DELAY SEND", "REVERB SEND", "CHORUS SEND", "MUTE AND SOLO", "MUTE AND SOLO"};   /* scene buttons 6 and 7: one screen */
+    static const char *const NAME[8] = {"VOLUME", "PAN", "DELAY SEND", "REVERB SEND", "CHORUS SEND", "MUTE SOLO CUE", "MUTE SOLO CUE", "MUTE SOLO CUE"};   /* scene buttons 6, 7 and 8: one screen */
     acts(&a, top(CAPTURE, 127), &o);
     say_nothing_yet(&a);
-    for (uint8_t i = 0; i < 7; i++) {
+    for (uint8_t i = 0; i < 8; i++) {
         CHECK(acts(&a, side(i, 127), &o) == 0 && a.mix.view == i && strcmp(msg(&a), NAME[i]) == 0);
         CHECK(acts(&a, side(i, 0), &o) == 0 && msg(&a)[0] == 0);   /* a release: nothing */
     }
-    CHECK(acts(&a, side(7, 127), &o) == 0 && a.mix.view == JLMX_SOLO && msg(&a)[0] == 0);   /* the eighth has no job */
     CHECK(acts(&a, side(SCENE5, 127), &o) == 0 && a.mix.view == JLMX_CHR);   /* scene 5 is chorus here, not start / stop */
 }
 
@@ -1790,10 +1789,13 @@ static void test_the_faders_follow_the_digitone_and_a_tap_writes(void)
     acts(&a, pad(0, 7, 100), &o);
     CHECK(acts(&a, pad(0, 7, 0), &o) == 1 && o.kind == JLAPP_ACT_MIX && o.op == JDL_MIX_PAN && o.vel == 127 && o.track == 0);
     acts(&a, side(5, 127), &o);                                    /* the mute / solo screen */
-    CHECK(acts(&a, pad(2, 3, 100), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 0 && o.note == 0x05 && o.step == 0);   /* mute 1-8: track 3 muted too: tracks 1 and 3 */
+    CHECK(acts(&a, pad(2, 5, 100), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 0 && o.note == 0x05 && o.step == 0);   /* mute 1-8 (the top row of the screen): track 3 muted too: tracks 1 and 3 */
     acts(&a, side(6, 127), &o);                                    /* the other scene button: the same screen */
-    CHECK(acts(&a, pad(7, 0, 100), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 1 && o.note == 0x00 && o.step == 0x80);   /* solo 9-16: track 16 soloed: 0x8000 */
-    CHECK(acts(&a, pad(0, 4, 100), &o) == 0);                      /* the top four rows have no job */
+    CHECK(acts(&a, pad(7, 2, 100), &o) == 1 && o.kind == JLAPP_ACT_MUTE && o.op == 1 && o.note == 0x00 && o.step == 0x80);   /* solo 9-16: track 16 soloed: 0x8000 */
+    CHECK(acts(&a, pad(0, 6, 100), &o) == 0);                      /* the top two rows have no job */
+    acts(&a, side(7, 127), &o);                                    /* scene 8: the same screen, with the cue rows at the bottom */
+    CHECK(a.mix.view == JLMX_CUE_VIEW && acts(&a, pad(4, 0, 100), &o) == 0 && acts(&a, pad(4, 0, 0), &o) == 0);   /* a cue pad tapped once: only remembered */
+    CHECK(acts(&a, pad(4, 0, 100), &o) == 1 && o.kind == JLAPP_ACT_CUE && o.note == 0x00 && o.step == 0x10 && o.vel == 1);   /* tap, release, tap again: track 13 cued (cue 9-16, column 5) */
 }
 
 static void test_a_mixer_without_writes_or_without_live_control_says_so(void)

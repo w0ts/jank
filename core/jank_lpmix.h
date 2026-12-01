@@ -50,7 +50,7 @@
 #define JLMX_CUE_TAP_MS 400u           /* the cue pad pressed twice within this (press to press) toggles the track's cue (the same window as the step loop pads, JLST_TAP_MS) */
 #define JLMX_CUE_ROW 0u                /* the overview's bottom pad row (row 8 from the top, the one that was dark), one pad per track */
 
-enum jlmx_view { JLMX_VOL, JLMX_PAN, JLMX_DEL, JLMX_REV, JLMX_CHR, JLMX_MUTE, JLMX_SOLO, JLMX_VIEWS };
+enum jlmx_view { JLMX_VOL, JLMX_PAN, JLMX_DEL, JLMX_REV, JLMX_CHR, JLMX_MUTE, JLMX_SOLO, JLMX_CUE_VIEW, JLMX_VIEWS };   /* scene buttons 6, 7 and 8 (JLMX_MUTE, JLMX_SOLO, JLMX_CUE_VIEW) are ONE screen: mute, solo and cue, two pad rows each (the User 2026-12-01) */
 #define JLMX_OVERVIEW JLMX_VIEWS       /* the page the mixer opens on: not a scene button's view */
 
 #define JLMX_HOLD_STEPS 10u            /* Launchpad 95: TDC_MAP's ten sweep times, and the ten colours of a held pad */
@@ -119,9 +119,11 @@ int jlmx_soloed(const struct jlmx *s, unsigned track);
  * changed at once. A fader pad (volume and the sends: the pad's step, the bottom pad 0; pan: the 8 positions, the two middle ones the centre) is only held: 0, the write comes
  * at its release (jlmx_release). 0 too when there is no answer from the Digitone yet, or for an overview pad that opens a view (jlmx_open) */
 int jlmx_press(struct jlmx *s, uint8_t x, uint8_t y, uint32_t now_ms, struct jlmx_write *w);
-/* The overview's cue row (JLMX_CUE_ROW, a pad per track; needs no answer from the Digitone: the cue is local): a pad pressed and, within JLMX_CUE_TAP_MS of the same pad's
+/* The cue pads (the overview's row JLMX_CUE_ROW, and the two pink rows at the bottom of the mute / solo / cue screen; a pad per track; needs no answer from the Digitone: the cue is local): a pad pressed and, within JLMX_CUE_TAP_MS of the same pad's
  * last press, pressed again toggles that track's cue: 1 and *w filled (JLMX_WRITE_CUE, the whole new cue mask), else 0 (the first tap is only remembered). 0 for any other pad or view */
 int jlmx_cue_press(struct jlmx *s, uint8_t x, uint8_t y, uint32_t now_ms, struct jlmx_write *w);
+/* the track a pad of the current screen names: the mute / solo / cue screen's rows (tracks 1-8 above 9-16, whatever the bank), else the bank's column; may be past the unit's last track */
+unsigned jlmx_pad_track(const struct jlmx *s, uint8_t x, uint8_t y);
 /* The Digitone's track cue (protocol 14: LIVE STATUS bytes 126..128, or CUE SET's answer with `ack`): mode 0 off, 1 dim, 2 bright, mask = the one cued track (bit t = track t). From
  * then on a cue press is one track at a time (a press on the cued track switches it off, on another moves the cue: JLMX_WRITE_CUE with mask the whole new state, value the mode, 1 dim)
  * and the pads show the Digitone's cue. A status (not ack) within JLMX_CUE_HOLD_MS of a press is older than the press: not taken. jlmx_cue_unit_off: the Digitone has no cue

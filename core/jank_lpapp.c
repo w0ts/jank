@@ -830,7 +830,7 @@ static size_t button_event(struct jlapp *a, const struct jlx_ev *ev, struct jlap
     return 0;                          /* the rest has no job yet */
 }
 
-static const char *const VIEW_NAME[JLMX_VIEWS] = {"VOLUME", "PAN", "DELAY SEND", "REVERB SEND", "CHORUS SEND", "MUTE AND SOLO", "MUTE AND SOLO"};
+static const char *const VIEW_NAME[JLMX_VIEWS] = {"VOLUME", "PAN", "DELAY SEND", "REVERB SEND", "CHORUS SEND", "MUTE SOLO CUE", "MUTE SOLO CUE", "MUTE SOLO CUE"};
 
 static size_t mix_act(struct jlapp_act *out, const struct jlmx_write *w)
 {
@@ -866,7 +866,7 @@ static size_t mixer_pad(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_a
         return 0;
     }
     if (jlmx_cue_press(&a->mix, ev->col, ev->row, a->now_ms, &w)) {   /* the cue pad needs no live control for its light; the host sends CUE SET only to a protocol 14 Digitone that is live */
-        jlapp_say(a, "%sCUE TRACK %u", jlmx_cued(&a->mix, a->mix.bank * JLMX_COLUMNS + ev->col) ? "" : "UN", (unsigned)(a->mix.bank * JLMX_COLUMNS + ev->col) + 1u);
+        jlapp_say(a, "%sCUE TRACK %u", jlmx_cued(&a->mix, jlmx_pad_track(&a->mix, ev->col, ev->row)) ? "" : "UN", jlmx_pad_track(&a->mix, ev->col, ev->row) + 1u);
         return max >= 1 ? mix_act(out, &w) : 0;
     }
     if (a->live_state != JDL_LIVE) {

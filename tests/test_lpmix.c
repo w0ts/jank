@@ -241,21 +241,24 @@ static void test_pan_is_a_bar_from_the_centre(void)
     CHECK(lit_in_column(&s, 7) == 1 && colour(&s, 7, 4) == JLMX_COLOR_PAN && colour(&s, 7, 5) == JLMX_COLOR_PAN_DIM);                                         /* 65: just right: only the centre pad 4 (the step 84 is above it) */
 }
 
-/* owner 2026-11-24: mute and solo are on / off buttons for all 16 tracks, 4 rows: the lower four pad rows, from the top mute 1-8, mute 9-16, solo 1-8, solo 9-16 */
-static void test_the_mute_and_solo_screen_shows_16_tracks_in_four_rows(void)
+/* owner 2026-11-24 / the User 2026-12-01: mute, solo and cue are on / off buttons for all 16 tracks, two rows each: the lower six pad rows, from the top mute 1-8, mute 9-16,
+ * solo 1-8, solo 9-16, cue 1-8, cue 9-16 (the cue rows PINK) */
+static void test_the_mute_solo_and_cue_screen_shows_16_tracks_in_six_rows(void)
 {
     struct jdl_mixer m = mixer();                                  /* mute: tracks 1 and 3; solo: track 16 */
-    for (uint8_t view = JLMX_MUTE; view <= JLMX_SOLO; view++) {     /* scene buttons 6 and 7 are the same screen */
+    for (uint8_t view = JLMX_MUTE; view <= JLMX_CUE_VIEW; view++) { /* scene buttons 6, 7 and 8 are the same screen */
         struct jlmx s = on_view(&m, view);
         for (unsigned bank = 0; bank < 2; bank++) {                 /* ... whatever the bank */
             s.bank = (uint8_t)bank;
-            for (uint8_t y = 4; y < 8; y++)
+            for (uint8_t y = 6; y < 8; y++)
                 for (uint8_t x = 0; x < 8; x++)
-                    CHECK(colour(&s, x, y) == 0);                   /* the top four rows are dark */
-            CHECK(colour(&s, 0, 3) == JLMX_COLOR_MUTED && colour(&s, 1, 3) == JLMX_COLOR_UNMUTED && colour(&s, 2, 3) == JLMX_COLOR_MUTED && colour(&s, 3, 3) == JLMX_COLOR_UNMUTED);   /* mute 1-8 */
+                    CHECK(colour(&s, x, y) == 0);                   /* the top two rows are dark */
+            CHECK(colour(&s, 0, 5) == JLMX_COLOR_MUTED && colour(&s, 1, 5) == JLMX_COLOR_UNMUTED && colour(&s, 2, 5) == JLMX_COLOR_MUTED && colour(&s, 3, 5) == JLMX_COLOR_UNMUTED);   /* mute 1-8 */
             for (uint8_t x = 0; x < 8; x++)
-                CHECK(colour(&s, x, 2) == JLMX_COLOR_UNMUTED && colour(&s, x, 1) == JLMX_COLOR_NOSOLO);   /* mute 9-16: none; solo 1-8: none */
-            CHECK(colour(&s, 7, 0) == JLMX_COLOR_SOLO && colour(&s, 6, 0) == JLMX_COLOR_NOSOLO && colour(&s, 0, 0) == JLMX_COLOR_NOSOLO);   /* solo 9-16: track 16 */
+                CHECK(colour(&s, x, 4) == JLMX_COLOR_UNMUTED && colour(&s, x, 3) == JLMX_COLOR_NOSOLO);   /* mute 9-16: none; solo 1-8: none */
+            CHECK(colour(&s, 7, 2) == JLMX_COLOR_SOLO && colour(&s, 6, 2) == JLMX_COLOR_NOSOLO && colour(&s, 0, 2) == JLMX_COLOR_NOSOLO);   /* solo 9-16: track 16 */
+            for (uint8_t x = 0; x < 8; x++)
+                CHECK(colour(&s, x, 1) == JLMX_COLOR_NOCUE && colour(&s, x, 0) == JLMX_COLOR_NOCUE);   /* cue 1-8 and 9-16: none cued, PINK_THIRD */
         }
     }
 }
@@ -277,7 +280,8 @@ static void test_scene_buttons(void)
 {
     struct jlmx s;
     jlmx_init(&s);
-    CHECK(!jlmx_scene(&s, 7) && !jlmx_scene(&s, 200) && s.view == JLMX_OVERVIEW);   /* the 8th has no job; a wild index changes nothing */
+    CHECK(!jlmx_scene(&s, 8) && !jlmx_scene(&s, 200) && s.view == JLMX_OVERVIEW);   /* a wild index changes nothing */
+    CHECK(jlmx_scene_colour(&s, 7) == JLMX_COLOR_NOCUE);           /* the 8th is the cue button: PINK_THIRD while its screen is not shown (the User 2026-12-01) */
     CHECK(jlmx_scene_colour(&s, 0) == JLMX_COLOR_VOL_DIM && jlmx_scene_colour(&s, 1) == JLMX_COLOR_PAN_DIM);   /* on the overview no view is shown: each its fader's colour, third */
     for (uint8_t i = 2; i < 5; i++)
         CHECK(jlmx_scene_colour(&s, i) == JLMX_COLOR_SEND_DIM);
@@ -289,10 +293,12 @@ static void test_scene_buttons(void)
     CHECK(jlmx_scene_colour(&s, 4) == JLMX_COLOR_SEND_ON && jlmx_scene_colour(&s, 3) == JLMX_COLOR_SEND_DIM && jlmx_scene_colour(&s, 0) == JLMX_COLOR_VOL_DIM);
     CHECK(jlmx_scene_colour(&s, 5) == JLMX_COLOR_MUTED && jlmx_scene_colour(&s, 6) == JLMX_COLOR_NOSOLO);
     jlmx_scene(&s, 5);                                             /* the mute / solo screen: scene buttons 6 and 7 are both on */
-    CHECK(jlmx_scene_colour(&s, 5) == JLMX_COLOR_UNMUTED && jlmx_scene_colour(&s, 6) == JLMX_COLOR_SOLO && jlmx_scene_colour(&s, 0) == JLMX_COLOR_VOL_DIM);
+    CHECK(jlmx_scene_colour(&s, 5) == JLMX_COLOR_UNMUTED && jlmx_scene_colour(&s, 6) == JLMX_COLOR_SOLO && jlmx_scene_colour(&s, 7) == JLMX_COLOR_CUE && jlmx_scene_colour(&s, 0) == JLMX_COLOR_VOL_DIM);   /* 6, 7 and 8 all on */
     jlmx_scene(&s, 6);
     CHECK(jlmx_scene_colour(&s, 6) == JLMX_COLOR_SOLO && jlmx_scene_colour(&s, 5) == JLMX_COLOR_UNMUTED);
-    CHECK(jlmx_scene_colour(&s, 7) == 0);
+    CHECK(jlmx_scene_colour(&s, 7) == JLMX_COLOR_CUE);
+    CHECK(jlmx_scene(&s, 7) && s.view == JLMX_CUE_VIEW && jlmx_scene_colour(&s, 5) == JLMX_COLOR_UNMUTED && jlmx_scene_colour(&s, 6) == JLMX_COLOR_SOLO && jlmx_scene_colour(&s, 7) == JLMX_COLOR_CUE);   /* scene 8 opens the same screen */
+    CHECK(JLMX_COLOR_CUE == 53 && JLMX_COLOR_NOCUE == 55);         /* the Session colour chart's pink: row 7 column 6 on, column 8 off */
     CHECK(JLMX_COLOR_UNMUTED == 21 && JLMX_COLOR_MUTED == 23 && JLMX_COLOR_SOLO == 45 && JLMX_COLOR_NOSOLO == 47);   /* GREEN, GREEN_THIRD (owner: Elektron's mute colour), BLUE, BLUE_THIRD */
     CHECK(JLMX_COLOR_VOL == 25 && JLMX_COLOR_PAN == 17 && JLMX_COLOR_SEND == 50 && JLMX_COLOR_SEND_ON == 48 && JLMX_COLOR_SEND_DIM == 51);   /* the owner's picks (2026-11-25) */
     CHECK(JLMX_COLOR_VOL_DIM == 27 && JLMX_COLOR_PAN_DIM == 19 && JLMX_COLOR_SEND_DIM == 51 && JLMX_COLOR_BUTTON == 29 && JLMX_COLOR_BUTTON_DIM == 31);   /* the faders' thirds; MINT, MINT_THIRD */
@@ -346,22 +352,42 @@ static void test_a_pan_press_writes_the_step_and_lights_the_bar(void)
     }
 }
 
+/* the User 2026-12-01: the two pink rows at the bottom of the mute / solo / cue screen cue a track: a tap pair, tracks 1-8 above 9-16, whatever the bank */
+static void test_the_cue_rows_of_the_screen_cue_a_track_with_a_tap_pair(void)
+{
+    struct jdl_mixer m = mixer();
+    struct jlmx s = on_view(&m, JLMX_CUE_VIEW);
+    struct jlmx_write w;
+    CHECK(jlmx_pad_track(&s, 3, 1) == 3u && jlmx_pad_track(&s, 3, 0) == 11u && jlmx_pad_track(&s, 3, 5) == 3u && jlmx_pad_track(&s, 3, 4) == 11u);
+    CHECK(!jlmx_cue_press(&s, 3, 1, 1000, &w) && !jlmx_cued(&s, 3));                    /* the first tap is only remembered */
+    CHECK(jlmx_cue_press(&s, 3, 1, 1100, &w) && w.kind == JLMX_WRITE_CUE && w.mask == 0x0008u && w.value == 1u && jlmx_cued(&s, 3));   /* cue 1-8, column 4: track 4 */
+    CHECK(colour(&s, 3, 1) == JLMX_COLOR_CUE && colour(&s, 2, 1) == JLMX_COLOR_NOCUE && colour(&s, 3, 0) == JLMX_COLOR_NOCUE);
+    jlmx_bank_step(&s, 1);                                                              /* the bank does not matter */
+    CHECK(colour(&s, 3, 1) == JLMX_COLOR_CUE);
+    CHECK(!jlmx_cue_press(&s, 5, 0, 2000, &w) && jlmx_cue_press(&s, 5, 0, 2100, &w) && w.mask == 0x2008u && jlmx_cued(&s, 13) && colour(&s, 5, 0) == JLMX_COLOR_CUE);   /* cue 9-16, column 6: track 14 */
+    for (uint8_t y = 2; y < 8; y++)
+        CHECK(!jlmx_cue_press(&s, 3, y, 3000, &w) && !jlmx_cue_press(&s, 3, y, 3100, &w));   /* no other row cues */
+    s = on_view(&m, JLMX_MUTE);                                                          /* scene 6 shows the same screen: its cue rows work too */
+    CHECK(!jlmx_cue_press(&s, 0, 0, 4000, &w) && jlmx_cue_press(&s, 0, 0, 4100, &w) && w.mask == 0x0100u);
+}
+
 static void test_a_mute_or_solo_pad_toggles_its_track(void)
 {
     struct jdl_mixer m = mixer();                                  /* mute: tracks 1 and 3; solo: track 16 */
     struct jlmx s = on_view(&m, JLMX_MUTE);
     struct jlmx_write w;
-    CHECK(jlmx_press(&s, 1, 3, 0, &w) && w.kind == JLMX_WRITE_MASK && w.which == 0 && w.mask == 0x0007u);     /* mute 1-8, column 2: track 2 muted too: 0b111 */
-    CHECK(colour(&s, 1, 3) == JLMX_COLOR_MUTED);
-    CHECK(jlmx_press(&s, 0, 3, 0, &w) && w.mask == 0x0006u && colour(&s, 0, 3) == JLMX_COLOR_UNMUTED);        /* track 1 unmuted */
-    CHECK(jlmx_press(&s, 1, 2, 0, &w) && w.which == 0 && w.mask == 0x0206u && colour(&s, 1, 2) == JLMX_COLOR_MUTED);   /* mute 9-16, column 2: track 10 */
-    CHECK(jlmx_press(&s, 7, 0, 0, &w) && w.which == 1 && w.mask == 0x0000u && colour(&s, 7, 0) == JLMX_COLOR_NOSOLO); /* solo 9-16, column 8: track 16 not soloed any more */
-    CHECK(jlmx_press(&s, 0, 1, 0, &w) && w.which == 1 && w.mask == 0x0001u && colour(&s, 0, 1) == JLMX_COLOR_SOLO);   /* solo 1-8, column 1: track 1 soloed */
+    CHECK(jlmx_press(&s, 1, 5, 0, &w) && w.kind == JLMX_WRITE_MASK && w.which == 0 && w.mask == 0x0007u);     /* mute 1-8, column 2: track 2 muted too: 0b111 */
+    CHECK(colour(&s, 1, 5) == JLMX_COLOR_MUTED);
+    CHECK(jlmx_press(&s, 0, 5, 0, &w) && w.mask == 0x0006u && colour(&s, 0, 5) == JLMX_COLOR_UNMUTED);        /* track 1 unmuted */
+    CHECK(jlmx_press(&s, 1, 4, 0, &w) && w.which == 0 && w.mask == 0x0206u && colour(&s, 1, 4) == JLMX_COLOR_MUTED);   /* mute 9-16, column 2: track 10 */
+    CHECK(jlmx_press(&s, 7, 2, 0, &w) && w.which == 1 && w.mask == 0x0000u && colour(&s, 7, 2) == JLMX_COLOR_NOSOLO); /* solo 9-16, column 8: track 16 not soloed any more */
+    CHECK(jlmx_press(&s, 0, 3, 0, &w) && w.which == 1 && w.mask == 0x0001u && colour(&s, 0, 3) == JLMX_COLOR_SOLO);   /* solo 1-8, column 1: track 1 soloed */
     jlmx_scene(&s, 6);                                             /* the other scene button: the same screen */
     jlmx_bank_step(&s, 1);                                         /* and the bank does not matter */
-    CHECK(jlmx_press(&s, 0, 3, 0, &w) && w.which == 0 && w.mask == 0x0207u);                                  /* still track 1 (muted again) */
-    for (uint8_t y = 4; y < 8; y++)
-        CHECK(!jlmx_press(&s, 0, y, 0, &w));                       /* the top four rows have no job */
+    CHECK(jlmx_press(&s, 0, 5, 0, &w) && w.which == 0 && w.mask == 0x0207u);                                  /* still track 1 (muted again) */
+    for (uint8_t y = 6; y < 8; y++)
+        CHECK(!jlmx_press(&s, 0, y, 0, &w));                       /* the top two rows have no job */
+    CHECK(!jlmx_press(&s, 0, 1, 0, &w) && !jlmx_press(&s, 0, 0, 0, &w));   /* nor have the cue rows here: they are jlmx_cue_press's */
 }
 
 static void test_the_digitones_older_reading_does_not_put_a_fader_back(void)
@@ -536,12 +562,13 @@ int main(void)
     test_volume_faders_light_up_to_the_first_step_not_passed();
     test_the_sends_use_their_own_steps();
     test_pan_is_a_bar_from_the_centre();
-    test_the_mute_and_solo_screen_shows_16_tracks_in_four_rows();
+    test_the_mute_solo_and_cue_screen_shows_16_tracks_in_six_rows();
     test_the_banks();
     test_scene_buttons();
     test_a_fader_tap_writes_its_step_and_the_fader_moves_at_once();
     test_every_fader_step_lights_exactly_the_pads_that_were_pressed();
     test_a_pan_press_writes_the_step_and_lights_the_bar();
+    test_the_cue_rows_of_the_screen_cue_a_track_with_a_tap_pair();
     test_a_mute_or_solo_pad_toggles_its_track();
     test_the_digitones_older_reading_does_not_put_a_fader_back();
     test_a_held_fader_pad_steps_through_ten_colours();
