@@ -154,6 +154,8 @@ size_t jhd_format(const struct jhd *d, char *out, size_t cap)
     put(out, cap, &n, "hostdiag_uacpeak=peak:%u,nz:%lu,raw:%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X\n", d->uac_peak, (unsigned long)d->uac_nz_packets,
         d->uac_raw[0], d->uac_raw[1], d->uac_raw[2], d->uac_raw[3], d->uac_raw[4], d->uac_raw[5], d->uac_raw[6], d->uac_raw[7], d->uac_raw[8], d->uac_raw[9],
         d->uac_raw[10], d->uac_raw[11], d->uac_raw[12], d->uac_raw[13], d->uac_raw[14], d->uac_raw[15]);
+    put(out, cap, &n, "hostdiag_uacring=open:%u,src:%u,stream:%u,packets:%lu,overflows:%lu,resets:%lu\n", d->uac_t_open, d->uac_t_src, d->uac_t_stream, (unsigned long)d->uac_t_packets,
+        (unsigned long)d->uac_t_overflows, (unsigned long)d->uac_t_resets);
     for (unsigned i = 0; i < JHD_DEVS; i++) {
         const struct jhd_dev *v = &d->dev[i];
         char name[JHD_NAME_MAX + 2];

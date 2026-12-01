@@ -140,6 +140,8 @@ struct jhd {
     uint16_t uac_peak;                 /* the largest |sample| (mono, 16 bit) of the Digitone stream since it started: 0 = the stream is silent */
     uint32_t uac_nz_packets;           /* transfers whose samples were not all zero */
     uint8_t uac_raw[16];               /* the first bytes of the last packet with sound in it (the stream as it came) */
+    uint8_t uac_t_open, uac_t_src, uac_t_stream;   /* what the tracker's ring says (usb_audio.c): open, the source it hears (enum jur_audio), the stream flag */
+    uint32_t uac_t_packets, uac_t_overflows, uac_t_resets;   /* the ring's own: packets taken, overflows, restarts */
     uint8_t uac_assumed;               /* 1: no rate came from the Digitone's clock: its fixed 48 kHz was assumed (usb_uac_host.c) */
     struct jhd_dev dev[JHD_DEVS];
 };

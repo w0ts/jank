@@ -140,6 +140,16 @@ static void on_audio(usb_transfer_t *t)
             g_hostdiag.uac_peak = tp;
         out = jp_rs_run(&s_w->rs, s_w->mono, mono, s_w->out, OUT_MAX);
         uac_feed(s_w->out, (uint32_t)out, now);
+        {
+            struct uac_stats us;
+            uac_stats(&us);
+            g_hostdiag.uac_t_open = us.open;
+            g_hostdiag.uac_t_src = uac_source_now();
+            g_hostdiag.uac_t_stream = (uint8_t)uac_stream_open();
+            g_hostdiag.uac_t_packets = us.packets;
+            g_hostdiag.uac_t_overflows = us.overflows;
+            g_hostdiag.uac_t_resets = us.resets;
+        }
     }
     portENTER_CRITICAL(&s_mux);
     s_dev.packets += good;
