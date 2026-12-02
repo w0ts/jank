@@ -114,8 +114,7 @@ async function main() {
   eq(Flavour.search(''), '');
   eq(Flavour.search('nope'), '');
   eq(Flavour.parse(Flavour.search('jank-dn2-launchpadx')), 'jank-dn2-launchpadx');
-  ok(/<select id="fl-pick"/.test(html) && /What it is for/.test(html), 'the picker is on the page');
-  ok(/Flavour\.list\(\)/.test(html) && /Flavour\.search\(pick\.value\)/.test(html), 'it is filled from Flavour.list and opens Flavour.search');
+  ok(!/fl-pick/.test(html) && !/What it is for/.test(html), 'no picker on the page: one firmware for every device (owner 2026-12-02)');
   console.log(`flavour: ${n} checks passed`);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

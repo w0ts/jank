@@ -17,11 +17,6 @@
 <main>
   <!--w0ts:header-->
 
-  <section>
-    <h2>What it is for</h2>
-    <div class="row"><label>Install <select id="fl-pick" title="The same firmware either way: the choice sets the text and the steps after the install"></select></label></div>
-  </section>
-
   <section id="flavour-jank-dn2-launchpadx" hidden>
     <h2>Launchpad X controller for the Digitone II</h2>
     <p>Jank as a small USB host: a Novation Launchpad X plays and drives an Elektron Digitone II running the Wishes firmware, through the Digitone's live control, with Jank as the clock. This page installs the same Jank firmware as the plain Install page; nothing in the image is different. What it adds are the steps after the install: Jank set to USB host, the wiring, and what the Digitone needs. The modes and buttons: <a href="https://github.com/w0ts/jank/blob/main/docs/launchpad.md">docs/launchpad.md</a> and the <a href="https://w0ts.github.io/dn2-wishes/controller.html">Controller page of the Wishes site</a>.</p>
@@ -280,11 +275,7 @@ async function runHost() {
     show();
   }
 }
-// the picker (owner 2026-11-25): the same firmware; a choice opens the page with or without ?flavour=..., so a link and the picker are one path
-const pick = $("fl-pick");
-pick.replaceChildren(new Option("jank", ""), ...Flavour.list().map((f) => new Option(f.label, f.name)));
-pick.value = flavour || "";
-pick.addEventListener("change", () => { location.href = location.pathname + Flavour.search(pick.value); });
+// (no picker on the page: one firmware for every device. A ?flavour=jank-dn2-launchpadx link still opens the Launchpad X next steps; the split comes later)
 if (flavour) {
   $("flavour-" + flavour).hidden = false;
   $("fl-show").addEventListener("click", () => nextSteps(""));
