@@ -938,6 +938,9 @@ uint32_t usb_lp_wait_ticks(void)
     {
         /* ... but live control is asked every second, and the lights fade by the clock; a step mode's playhead moves every sixteenth (125 ms at 120 BPM): 30 ms */
         uint32_t cap = s_app.mode == JLAPP_MODE_STEP && s_app.transport ? STEP_WAKE_MS : LIVE_WAKE_MS;
+        uint32_t fade = jlapp_next_light_ms(&s_app, now_ms());   /* a pushed note's light ends exactly when it should, not at the next poll */
+        if (fade && fade < cap)
+            cap = fade;
         if (left > (int32_t)pdMS_TO_TICKS(cap))
             left = (int32_t)pdMS_TO_TICKS(cap);
     }

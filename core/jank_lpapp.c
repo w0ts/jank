@@ -1316,6 +1316,19 @@ void jlapp_on_push(struct jlapp *a, const struct jdl_note *notes, size_t n)
     }
 }
 
+uint32_t jlapp_next_light_ms(const struct jlapp *a, uint32_t now_ms)
+{
+    uint32_t left = a->push ? jlapp_next_fade_ms(a->recent, JLAPP_RECENT, now_ms) : 0u;
+#if !JLAPP_CLIPS
+    if (a->step.head_on && (uint32_t)(now_ms - a->step.head_ms) < JLST_HEAD_MS) {   /* the step modes' playhead: lit as long as a pushed note */
+        uint32_t h = JLST_HEAD_MS - (uint32_t)(now_ms - a->step.head_ms);
+        if (!left || h < left)
+            left = h;
+    }
+#endif
+    return left;
+}
+
 static void refresh_clock(struct jlapp *a) { jlst_set_clock(&a->step, a->transport && a->beat_ok, a->tick16); }
 
 void jlapp_set_transport(struct jlapp *a, int playing)

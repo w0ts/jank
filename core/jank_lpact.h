@@ -59,6 +59,9 @@ struct jlapp_recent {
 #define JLAPP_RECENT 32u               /* pushed notes remembered for the lights */
 /* a note of `track` (and this pitch, unless note < 0) among the n recent ones that the Digitone played in the last JLAPP_PUSH_LIGHT_MS */
 int jlapp_played(const struct jlapp_recent *r, unsigned n, uint32_t now_ms, uint8_t track, int note);
+/* how many ms until the first of the n recent notes' lights ends (1..JLAPP_PUSH_LIGHT_MS), 0 when none is lit: the task wakes exactly then to take the light off (it
+ * used to sleep up to 100 ms between redraws, so a light meant for 150 ms lasted 150 to 250) */
+uint32_t jlapp_next_fade_ms(const struct jlapp_recent *r, unsigned n, uint32_t now_ms);
 /* a TRACK_OFF act for each bit of *held (track pads that are down), cleared, at most max; returns how many */
 size_t jlapp_tracks_off(uint16_t *held, struct jlapp_act *out, size_t max);
 #endif
