@@ -59,9 +59,23 @@ One radio, one channel at a time. MODE WIFI joins a router (locked to its channe
    stage 2). Safe to merge on its own; jank and FM-1 in parallel, Wishes tests that each screen fits the Digitone's page.
 2. **Both ON** on each device behind the probes' results, then a hardware run: both ON, a group of two units, Link on the router.
 
-## Open decisions for the User
+## Decisions (the User, 2026-12-02)
 
-1. Which Link network runs when both are ON: the router's, the group's, or one peer on each (bridging them is not planned)?
-2. Own-network (AP) and setup excluded from JANK in this version: OK?
-3. A router on another channel: refuse JANK (recommended) or stay silent?
-4. The probes: one jank and one FM-1 flashed with a debug build (a probe image per device, not merged).
+1. **Link: one peer on each network** (the router's and the group's: two sessions that do not see each other, no bridging).
+2. **Own network (AP) and setup are excluded from JANK** in this version: choosing one turns JANK off and says why.
+3. **A router on another channel: the group is forced onto the router's channel**, whatever it is (not only 1, 6, 11), and the unit
+   sends a **LOCK frame**: a special frame with a bit saying "this unit is locked on this channel", so other units come to it (join
+   its session) instead of expecting it to move. This replaces "refuse JANK" in the channel rule above: JANK ON + WI-FI ON always
+   runs, on the router's channel; the group number then names the session, not the channel. **Open and risky:** today's units (the
+   stick, the FM-1) scan 1, 6, 11 only, so a lock on any other channel is not found by them; the LOCK frame's format (an extra frame
+   type that old units drop harmlessly, so no old unit breaks) and a wider scan for units that know it are to be specified by the
+   two device workers together in stage 1, as a short addendum to this file, before any radio code.
+4. **Probes: go.** One jank and one FM-1 with a debug probe image each (never merged). Claude builds them and says which boards
+   and image ids; no board is flashed while another writer may be on it.
+
+## Work split
+
+- jank worker: this branch (`claude/netsplit`, worktree `worktrees/netsplit`): stage 0 probe image, then stage 1.
+- FM-1 worker: Optimist branch `claude/netsplit` in its own worktree: the same two stages.
+- Wishes: tests that each new screen fits the Digitone's page (7 lines, 31 characters); no DN2 change expected.
+- The coordinator (this session) settles wording and keys between the two, flashes the probes, merges only on the User's word.
