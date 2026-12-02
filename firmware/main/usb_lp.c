@@ -753,7 +753,7 @@ void usb_lp_attach(enum jlapp_role r, const char *product)
         g_hostdiag.lpx_up = 1;
         s_programmer_pending = 1;      /* sent by usb_lp_pump, after a wait and when its queue has room */
         s_setup_pending = 0;
-        jdl_init(&s_jdl);              /* live control is only kept up while there is a Launchpad: ask afresh */
+        jdl_restart(&s_jdl);           /* live control is asked afresh with the note push (what the Digitone said of its protocol is kept) */
         lpm_init();                    /* (the JANK page: the Digitone says again whether it is open) */
         lpm_sync(&s_jdl);
         s_was_live = 0;
@@ -765,7 +765,7 @@ void usb_lp_attach(enum jlapp_role r, const char *product)
         g_hostdiag.dn2_up = 1;
         jlapp_set_dn2(&s_app, 1);
         jlo_clear(&s_out);
-        jdl_init(&s_jdl);              /* live control is asked for afresh (usb_lp_pump) */
+        jdl_restart(&s_jdl);           /* live control is asked for afresh (usb_lp_pump) */
         lpm_init();
         lpm_sync(&s_jdl);
         jd2_sx_init(&s_sx);
@@ -782,6 +782,7 @@ void usb_lp_detach(enum jlapp_role r)
         g_hostdiag.lpx_up = 0;
         s_programmer_pending = 0;
         s_setup_pending = 0;
+        jdl_reask(&s_jdl);             /* no Launchpad any more: live control is asked again without the note push (a Digitone of protocol 15 or later: as the DAC's) */
         /* its pads that were down end their notes: nothing stays sounding on the Digitone */
         for (size_t i = 0, n = jlapp_release_acts(&s_app, off, JLAPP_PADS + JLN_TRACKS + 1u); i < n; i++)
             run_act(&off[i]);
