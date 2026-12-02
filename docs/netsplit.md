@@ -73,6 +73,18 @@ One radio, one channel at a time. MODE WIFI joins a router (locked to its channe
 - **Not measured:** a sustained load, unicast acknowledgements while associated, power save, roaming, other group units (the stick),
   the real jank group's Link traffic. So stage 2 can go ahead on the radio side, with those as its hardware checks.
 
+## Stage 2 hardware result (measured 2026-12-02 at home: jank-FB58 on image a61f5b0a, an FM-1 on stage 2 firmware, both WI-FI ON + JANK ON, router `mots`, group 1)
+
+- **Both on, one channel:** both joined the same access point of `mots` (channel 6; the network also has an access point on channel 1, so the
+  channel was checked before the run). The jank reports `radio=both`, `radio_channel=6`, `radio_joined=1`; the FM-1 `jank ch 6 tx 20323 err 0`.
+- **Heard each way:** jank `lock_tx` 690 and `lock_rx` 65 (it hears the FM-1's LOCK frames), `peers=1`; FM-1 `peer ... data 189` with `kept` 25386.
+  Both router links stayed up: the jank at -66 dBm with `wifi=1` and its Link running (`link_peers=2`, `link_no_route=2`), the FM-1 at -57 dBm with `lost 0`.
+- **Found by the run, fixed:** (1) a change of the JANK switch alone was never saved (it lies beyond the 130 stored bytes and `jk_cfg_stored_differs`
+  did not compare it): fixed in `9023f30`, with a test; (2) a unit restarted before its new image is confirmed goes back to the old image (the
+  probation rule): update over Wi-Fi (which confirms) or keep the computer talking to it for 25 s before any restart.
+- **Not measured yet:** Link across the three legs with a Link app on each (Live on the computer over USB, one on the router, the FM-1 on the group),
+  JANK waiting when the router goes away and coming back, a JANK-only unit following a lock to another channel, sustained load, unicast ACK, roaming.
+
 ## Decisions (the User, 2026-12-02)
 
 1. **Link: the legs are JOINED** (the User, 2026-12-02, replaces "one peer on each network, no bridging"). When the three legs are up at
