@@ -23,6 +23,31 @@
 static const uint8_t SNAP[6] = {0xAA, 0xAA, 0x03, 0x00, 0x00, 0x00};
 static const uint8_t LINK_GROUP_MAC[6] = {0x01, 0x00, 0x5E, 0x4C, 0x4E, 0x4B};
 
+size_t jk_unit_name(const struct jk_cfg *c, const uint8_t mac[6], char *out, size_t cap)
+{
+    static const char HEX[] = "0123456789ABCDEF";
+    char s[JK_UNIT_NAME_MAX + 1];
+    size_t n = 0;
+    if (!cap)
+        return 0;
+    memcpy(s, "Jank-", 5);
+    n = 5;
+    if (!c->name[0] || !strcmp(c->name, "Jank")) {
+        s[n++] = HEX[mac[4] >> 4];
+        s[n++] = HEX[mac[4] & 15u];
+        s[n++] = HEX[mac[5] >> 4];
+        s[n++] = HEX[mac[5] & 15u];
+    } else {
+        for (size_t i = 0; c->name[i] && n < JK_UNIT_NAME_MAX; i++)
+            s[n++] = c->name[i];
+    }
+    if (n >= cap)
+        n = cap - 1u;
+    memcpy(out, s, n);
+    out[n] = 0;
+    return n;
+}
+
 uint8_t jk_channel(uint32_t group)
 {
     static const uint8_t ch[3] = {1, 6, 11};

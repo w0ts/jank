@@ -1922,6 +1922,62 @@ static void test_cue_set_reply_to_a_digitone_that_answers_2_does_not_stop_the_mi
     CHECK(d.mix_set_ok && d.state == JDL_LIVE && jdl_mute_set(&d, 410, 0, 1, out, sizeof out) > 0);
 }
 
+/* protocol 15 (dn2-wishes live-control.md, "LIVE ON's role bit"): LIVE ON `44 {1, what}`: bit 0 the note push (jank with a Launchpad), bit 1 jank is the audio DAC
+ * (no Launchpad). The Digitone from protocol 15 on counts live control as on only while what != 0, so jank alone must send 2 there; an older Digitone answers bit 1
+ * with status 2, so it is sent only once a LIVE STATUS has said protocol >= 15. What the Digitone said is kept across jdl_restart (a Launchpad coming or going) and
+ * forgotten when the Digitone goes. */
+static uint8_t live_on_what(struct jdl *d, uint32_t t)
+{
+    uint8_t out[64], body[32];
+    size_t n = jdl_poll(d, t, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) == 5 && body[2] == JDL_CMD_LIVE && body[3] == 1);
+    return body[4];
+}
+
+static void test_the_dac_role_is_declared_from_protocol_15(void)
+{
+    struct jdl d;
+    jdl_init(&d);
+    jdl_want_push(&d, 0);
+    CHECK(live_on_what(&d, 1000) == 0);                          /* the protocol is not known yet: as before (an older Digitone takes no bit 1) */
+    reply(&d, JDL_CMD_LIVE, 0);
+    CHECK(jdl_is_live(&d));
+    status_of_protocol(&d, 15);
+    CHECK(d.dn2_proto == 15);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 2000000) == 2);                       /* protocol 15, no Launchpad: jank is the DAC */
+    jdl_want_push(&d, 1);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 3000000) == 1);                       /* a Launchpad: the note push, no DAC bit */
+    jdl_want_push(&d, 0);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 4000000) == 2);                       /* the Launchpad left: asked again, the DAC role */
+    jdl_restart(&d);                                             /* a Launchpad plugged in: live control afresh, what the Digitone said kept */
+    CHECK(d.dn2_proto == 15 && d.state == JDL_DOWN);
+    jdl_want_push(&d, 0);
+    CHECK(live_on_what(&d, 5000000) == 2);                       /* (no waiting for another status) */
+    jdl_init(&d);                                                /* the Digitone went: forgotten */
+    CHECK(d.dn2_proto == 0);
+    jdl_want_push(&d, 0);
+    CHECK(live_on_what(&d, 6000000) == 0);
+}
+
+static void test_an_older_digitone_gets_no_dac_bit(void)
+{
+    struct jdl d;
+    jdl_init(&d);
+    jdl_want_push(&d, 0);
+    live_on_what(&d, 1000);
+    reply(&d, JDL_CMD_LIVE, 0);
+    status_of_protocol(&d, 14);
+    CHECK(d.dn2_proto == 14);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 2000000) == 0);                       /* protocol 14: bit 1 would be status 2, read as "no live control" */
+    jdl_want_push(&d, 1);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 3000000) == 1);
+}
+
 int main(void)
 {
     test_stat_counts_classes_statuses_and_timeouts();
@@ -1933,6 +1989,8 @@ int main(void)
     test_pages_request_and_answer();
     test_pages_need_live_control();
     test_the_loop_mask_trails_steps_and_an_old_build_sends_none();
+    test_the_dac_role_is_declared_from_protocol_15();
+    test_an_older_digitone_gets_no_dac_bit();
     test_the_loop_mask_in_live_status();
     test_loop_request_and_answer_in_steps();
     test_length_request_and_answer();

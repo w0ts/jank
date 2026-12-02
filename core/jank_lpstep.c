@@ -56,6 +56,20 @@ int jlapp_played(const struct jlapp_recent *r, unsigned n, uint32_t now_ms, uint
     return 0;
 }
 
+uint32_t jlapp_next_fade_ms(const struct jlapp_recent *r, unsigned n, uint32_t now_ms)
+{
+    uint32_t best = 0;
+    for (; n; n--, r++) {
+        uint32_t age = (uint32_t)(now_ms - r->at_ms), left;
+        if (!r->used || age >= JLAPP_PUSH_LIGHT_MS)
+            continue;
+        left = JLAPP_PUSH_LIGHT_MS - age;
+        if (!best || left < best)
+            best = left;
+    }
+    return best;
+}
+
 /* ---- the steps ---- */
 
 static int on_drum(const struct jlst_ctx *c);

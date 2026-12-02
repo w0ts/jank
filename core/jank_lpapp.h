@@ -289,6 +289,8 @@ size_t jlapp_on_lpx_acts(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_
 
 /* the notes the Digitone pushed (jdl_input): they light for JLAPP_PUSH_LIGHT_MS */
 void jlapp_on_push(struct jlapp *a, const struct jdl_note *notes, size_t n);
+/* ms until the next pushed-note light (or the step playhead's) ends, 0 when none: the firmware sleeps no longer than this, so a light ends when it should */
+uint32_t jlapp_next_light_ms(const struct jlapp *a, uint32_t now_ms);
 
 /* FOLLOW is on: the Digitone's active track (jdl_take_active). The Launchpad's current track becomes it, shown on the bottom pads, unless the Launchpad chose
  * a track in the last JLAPP_FOLLOW_HOLD_MS */

@@ -240,6 +240,11 @@ void jk_cfg_set_net(struct jk_cfg *c, int wifi);   /* the old `set net`: exactly
 uint8_t jk_cfg_jank_byte(const struct jk_cfg *c);   /* what store.c writes at stored_pad */
 void jk_cfg_fix_net(struct jk_cfg *c);        /* after a load: jank_on from stored_pad (else the opposite of wifi_on); stored_pad back to 0 */
 int jk_cfg_set_name(struct jk_cfg *c, const char *name);     /* 0 ok, -1 empty, too long or not printable ASCII */
+/* The unit's name on the USB side (the MIDI port, the audio device, the disk's and the network's names): "Jank-" and then the name the User gave it
+ * (`set name`), or, while it is still the default "Jank", the last two octets of the MAC ("Jank-6DE0"). Two units with the same name are two units for the
+ * computer (each has its own serial) but look alike in a list: names are the User's to keep apart. cap >= 1; the result is cut to fit; returns its length. */
+#define JK_UNIT_NAME_MAX (5u + JK_NAME_MAX)
+size_t jk_unit_name(const struct jk_cfg *c, const uint8_t mac[6], char *out, size_t cap);
 /* what store.c keeps: the release's blob (everything up to the bench settings) and, apart, usb and source */
 #define JK_CFG_STORED offsetof(struct jk_cfg, beat)
 #define JK_PAUSE_DB_DEFAULT (-40)

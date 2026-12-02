@@ -763,6 +763,26 @@ static void test_pushed_notes_light_pads(void)
     CHECK(colour(&a, 1, 0) == JLN_COLOR_IN_SCALE);
 }
 
+/* the lights end when they should: the task sleeps exactly until the next one's end (it slept up to 100 ms between redraws: a light of 150 ms lasted 150 to 250) */
+static void test_the_next_fade_is_known_exactly(void)
+{
+    struct jlapp a = fresh();
+    const struct jdl_note n1[1] = {{0, 4, 50, 100, 8, 0}};
+    const struct jdl_note n2[1] = {{0, 5, 52, 100, 8, 0}};
+    jlapp_tick(&a, 1000);
+    CHECK(jlapp_next_light_ms(&a, 1000) == 0);                     /* nothing lit: no wake needed */
+    jlapp_on_push(&a, n1, 1);
+    CHECK(jlapp_next_light_ms(&a, 1000) == JLAPP_PUSH_LIGHT_MS);   /* just pushed: the whole light */
+    CHECK(jlapp_next_light_ms(&a, 1100) == JLAPP_PUSH_LIGHT_MS - 100u);
+    jlapp_tick(&a, 1100);
+    jlapp_on_push(&a, n2, 1);                                      /* a second note 100 ms later: the FIRST light ends first */
+    CHECK(jlapp_next_light_ms(&a, 1100) == JLAPP_PUSH_LIGHT_MS - 100u);
+    CHECK(jlapp_next_light_ms(&a, 1000u + JLAPP_PUSH_LIGHT_MS) == 100u);   /* the first just ended: the second's 100 ms left */
+    CHECK(jlapp_next_light_ms(&a, 1100u + JLAPP_PUSH_LIGHT_MS) == 0);      /* both ended */
+    jlapp_tick(&a, 1000u + JLAPP_PUSH_LIGHT_MS - 1u);
+    CHECK(jlapp_next_light_ms(&a, 1000u + JLAPP_PUSH_LIGHT_MS - 1u) == 1u);   /* a millisecond before: wake in 1 ms, never 0 while still lit */
+}
+
 static void test_pushed_notes_light_the_track_pads(void)
 {
     struct jlapp a = fresh();
@@ -2523,6 +2543,7 @@ int main(void)
     test_the_track_pads_say_why_too();
     test_a_note_down_when_live_goes_still_ends();
     test_pushed_notes_light_pads();
+    test_the_next_fade_is_known_exactly();
     test_pushed_notes_light_the_track_pads();
     test_the_overlay_over_the_track_pads_then_back();
     test_a_push_with_junk_and_the_ring();
