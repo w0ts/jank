@@ -111,6 +111,7 @@ int jk_cfg_stored_differs(const struct jk_cfg *a, const struct jk_cfg *b)
 {
     return memcmp(a, b, JK_CFG_STORED) != 0 || a->usb != b->usb || a->usb_set != b->usb_set || a->source != b->source || a->autobar != b->autobar
            || a->usbmidi != b->usbmidi || a->lowconf != b->lowconf || a->threshold != b->threshold || a->rate != b->rate || a->pause_db != b->pause_db
+           || a->jank_on != b->jank_on   /* (beyond the 130 stored bytes: JANK's switch is saved in stored_pad, so a change of it alone must still count as a change) */
            || !jla_same(&a->lat, &b->lat);
 }
 

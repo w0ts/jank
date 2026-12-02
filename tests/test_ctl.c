@@ -637,6 +637,12 @@ static void test_save(void)
     CHECK(!jk_cfg_stored_differs(&a, &b));
     b.beat_latency_ms = 10;                             /* a bench setting: not stored */
     CHECK(!jk_cfg_stored_differs(&a, &b));
+    b = a;
+    b.jank_on = (uint8_t)!a.jank_on;                    /* JANK's switch alone: beyond the 130 stored bytes, but saved (stored_pad): it MUST count (it was lost at the next start) */
+    CHECK(jk_cfg_stored_differs(&a, &b));
+    b = a;
+    b.beat_latency_ms = 10;
+    CHECK(!jk_cfg_stored_differs(&a, &b));
     b.autobar = JK_AUTOBAR_ALWAYS;                      /* stored apart ("usb1"), as SOURCE */
     CHECK(jk_cfg_stored_differs(&a, &b));
     b = a;
