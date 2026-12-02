@@ -45,6 +45,8 @@
 
   <section>
     <h2>Flash</h2>
+    <div class="row"><label title="The Jank to update over USB MIDI: its name ends with its own 4 characters (Jank-FB58), so two units can be told apart. Pick one when more than one is plugged in.">MIDI port <select id="fw-midiport" disabled><option value="">press Find</option></select></label><button id="fw-findmidi" class="quiet" type="button" disabled>Find Jank ports</button></div>
+    <div class="row"><label title="The serial port of a fresh device in download mode (any USB serial port: the browser lists them all).">Serial port <span id="fw-serialname" class="note">none chosen</span></label><button id="fw-pickserial" class="quiet" type="button" disabled>Choose serial port</button></div>
     <div class="row"><button id="fw-midi" type="button" disabled>Update Jank over USB MIDI</button><button id="fw-flash" class="quiet" type="button" disabled>Install Jank on a fresh device</button><span id="fw-note" class="note">Looking for releases...</span></div>
     <progress id="fw-progress" class="hide" max="1" value="0"></progress>
     <p>The releases and their notes: <a href="https://github.com/w0ts/jank/releases">github.com/w0ts/jank/releases</a>. Building it yourself: <a href="https://github.com/w0ts/jank/blob/main/docs/firmware.md">docs/firmware.md</a>.</p>
@@ -411,6 +413,10 @@ const tag = $("fw-tag"), note = $("fw-note"), flash = $("fw-flash"), midi = $("f
 const canMidi = "requestMIDIAccess" in navigator && window.isSecureContext;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let releases = [], busy = false;
+const midiSel = $("fw-midiport"), findMidiBtn = $("fw-findmidi"), pickSerialBtn = $("fw-pickserial"), serialName = $("fw-serialname");
+let serialPort = null, midiAccess = null;       // the serial port chosen with the button; the Web MIDI access once allowed
+const PORT_KEY = "jank.installport";               // the MIDI port picked last time (its name), remembered in this browser
+const hex4 = (n) => (n === undefined ? "????" : n.toString(16).padStart(4, "0"));
 const chosen = () => { const r = releases.find((x) => x.tag === tag.value); return r && r.boards && r.boards[BOARD]; };
 const say = (t, bad) => { note.textContent = t; note.classList.toggle("bad", !!bad); };
 const canSerial = "serial" in navigator && window.isSecureContext;
@@ -421,6 +427,8 @@ function show() {
   const b = chosen();
   flash.disabled = busy || !b || !canSerial;
   midi.disabled = busy || !b || !canMidi;
+  findMidiBtn.disabled = busy || !canMidi;
+  pickSerialBtn.disabled = busy || !canSerial;
   if (hostBtn) hostBtn.disabled = busy || !canMidi;
   if (busy) return;
   say(!releases.length ? "No release yet." : flavour && !Flavour.releasesFor(flavour, releases, BOARD).length ? Flavour.noneText(flavour)
@@ -449,6 +457,15 @@ async function files(b) {
   }
   return out;
 }
+// the browser's own list of serial ports, all of them (a fresh ESP32-S3 in download mode is 303a:1001, a board with a USB-serial chip is another);
+// the choice is kept for the flash and shown by name
+async function choosePort() {
+  const port = await navigator.serial.requestPort();
+  serialPort = port;
+  const i = port.getInfo ? port.getInfo() : {};
+  serialName.textContent = i.usbVendorId !== undefined ? "USB " + hex4(i.usbVendorId) + ":" + hex4(i.usbProductId) + (i.usbVendorId === 0x303a ? " (Espressif)" : "") : "a serial port";
+  return port;
+}
 async function run() {
   const b = chosen();
   if (!b) return;
@@ -458,8 +475,11 @@ async function run() {
   try {
     say("Downloading the firmware...");
     const fileArray = await files(b);
-    say("Pick the device's port in the browser's list.");
-    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
+    let port = serialPort;
+    if (!port) {
+      say("Pick the device's port in the browser's list.");
+      port = await choosePort();
+    }
     const { ESPLoader, Transport } = await import(ESPTOOL);
     transport = new Transport(port, false);
     const loader = new ESPLoader({ transport, baudrate: 921600 });
@@ -481,13 +501,46 @@ async function run() {
   }
 }
 // ---- a running Jank, over Web MIDI ----
-// the Jank's MIDI ports, once connected (they go away while it restarts); null when none is there
+// the Jank MIDI ports that are connected, by name (input and output both there); two units show as Jank-FB58 and Jank-EF00
+function jankNames(access) {
+  const outs = [], ins = [];
+  access.outputs.forEach((p) => { if (/jank/i.test(p.name) && p.state === "connected") outs.push(p); });
+  access.inputs.forEach((p) => { if (/jank/i.test(p.name) && p.state === "connected") ins.push(p); });
+  return [...new Set(outs.map((p) => p.name))].filter((n) => ins.some((p) => p.name === n)).sort();
+}
+// the chosen unit's ports; after a restart the name can differ (an older firmware is plain "Jank"): then the only Jank there is
 function jankPorts(access) {
+  const names = jankNames(access);
+  const want = midiSel.value && names.includes(midiSel.value) ? midiSel.value : names.length === 1 ? names[0] : null;
+  if (!want) return null;
   let o = null, i = null;
-  access.outputs.forEach((p) => { if (/jank/i.test(p.name) && p.state === "connected") o = p; });
-  access.inputs.forEach((p) => { if (/jank/i.test(p.name) && p.state === "connected") i = p; });
+  access.outputs.forEach((p) => { if (p.name === want && p.state === "connected") o = p; });
+  access.inputs.forEach((p) => { if (p.name === want && p.state === "connected") i = p; });
   return o && i ? { o, i } : null;
 }
+// the list of Jank ports (the Find button, and a change in the ports): the remembered one, or the only one, is selected
+function listMidi() {
+  if (!midiAccess) return;
+  const names = jankNames(midiAccess), keep = midiSel.value;
+  let remembered = null;
+  try { remembered = localStorage.getItem(PORT_KEY); } catch (e) { /* not remembered */ }
+  midiSel.replaceChildren(...(names.length > 1 ? [new Option("choose one...", "")] : []), ...(names.length ? names.map((n) => new Option(n, n)) : [new Option("no Jank port found", "")]));
+  midiSel.disabled = !names.length;
+  midiSel.value = names.includes(keep) ? keep : names.includes(remembered) ? remembered : names.length === 1 ? names[0] : "";
+}
+async function findMidi() {
+  try {
+    if (!midiAccess) {
+      midiAccess = await navigator.requestMIDIAccess({ sysex: true });
+      midiAccess.onstatechange = listMidi;
+    }
+    listMidi();
+  } catch (e) {
+    midiSel.replaceChildren(new Option("MIDI refused by the browser", ""));
+    midiSel.disabled = true;
+  }
+}
+midiSel.addEventListener("change", () => { try { localStorage.setItem(PORT_KEY, midiSel.value); } catch (e) { /* not remembered */ } });
 async function jankLine(access, waitMs) {
   const end = Date.now() + waitMs;
   for (;;) {
@@ -548,7 +601,10 @@ async function runMidi() {
       blob = BeatW.fromMadmom(await bytes(BeatW.MADMOM_URL));
     }
     say("Allow MIDI in the browser's question, then wait.");
-    const access = await navigator.requestMIDIAccess({ sysex: true });
+    await findMidi();
+    const access = midiAccess;
+    if (!access) throw new Error("MIDI was not allowed");
+    if (jankNames(access).length > 1 && !midiSel.value) throw new Error("more than one Jank is plugged in: choose which one in the MIDI port list, then press again");
     dev = await jankLine(access, 3000);
     if (!dev) throw new Error("no running Jank on USB MIDI: plug it in, or use Flash a new device");
     const before = await getInfo(dev);
@@ -592,7 +648,9 @@ async function runHost() {
   let dev = null;
   try {
     hsay("Allow MIDI in the browser's question, then wait.");
-    const access = await navigator.requestMIDIAccess({ sysex: true });
+    await findMidi();
+    const access = midiAccess;
+    if (!access) throw new Error("MIDI was not allowed");
     hsay("Looking for Jank on USB MIDI...");
     dev = await jankLine(access, 20000);
     if (!dev) throw new Error("no Jank on USB MIDI: plug it into this computer (not the hub) and press again");
@@ -614,6 +672,12 @@ if (flavour) {
   hostBtn.addEventListener("click", runHost);
   if (!canMidi) hsay("This browser has no Web MIDI: use Chrome or Edge on a computer, on the https page.", true);
 }
+findMidiBtn.addEventListener("click", findMidi);
+pickSerialBtn.addEventListener("click", async () => {
+  try { await choosePort(); } catch (e) { if (!(e && e.name === "NotFoundError")) say("Serial: " + (e && e.message ? e.message : e), true); }
+});
+// MIDI already allowed on this page's origin: the list is there without a click
+if (canMidi && navigator.permissions) navigator.permissions.query({ name: "midi", sysex: true }).then((st) => { if (st.state === "granted") findMidi(); }).catch(() => { /* not asked */ });
 tag.addEventListener("change", show);
 flash.addEventListener("click", run);
 midi.addEventListener("click", runMidi);
