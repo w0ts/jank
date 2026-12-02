@@ -13,7 +13,7 @@ FAT16 volume of 4 MB that is stored nowhere (`core/jank_vdrive.h`, `main/drive.c
   change is applied by a restart, as the USB role is. With USB ETH off the computer sees MIDI, the audio device and the drive only (their
   interfaces number from 0, the endpoints stay), `tinyusb_net_init` is not called and the bridge sends nothing to the computer's network. The
   USB MIDI, audio and drive interfaces are the same before and after; no switch at run time without a re-enumeration, which is the restart.
-  `status` says `usbnet_state=off|waiting|up|host|restart`: `waiting` until the computer opens the network (TinyUSB's `tud_network_init_cb`),
+  `status` says `usbnet_state=off|waiting|up|host|restart`: `waiting` until a frame comes from the computer (TinyUSB's NCM driver never calls `tud_network_init_cb`: measured),
   `host` when the unit is a USB host (no computer, no adapter), `restart` when the switch was changed and the restart has not happened.
 - **Clock to the computer.** The timer interrupt that writes the UART also queues the bytes for USB; a task hands them
   to TinyUSB, which cannot be called from an interrupt.

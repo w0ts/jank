@@ -72,6 +72,25 @@ const char *jk_usbnet_state_name(uint8_t st)
     return st < sizeof NAME / sizeof NAME[0] ? NAME[st] : "off";
 }
 
+void jk_usbnet_frame(struct jk_usbnet_link *l) { l->open = 1; }
+
+uint8_t jk_usbnet_state(struct jk_usbnet_link *l, int host, int sw_on, int boot_on, int mounted)
+{
+    if (mounted)
+        l->was_mounted = 1;
+    else if (l->was_mounted) {          /* the cable went: the computer has to open the network again */
+        l->was_mounted = 0;
+        l->open = 0;
+    }
+    if (host)
+        return sw_on ? JK_USBNET_HOST : JK_USBNET_OFF;
+    if ((sw_on != 0) != (boot_on != 0))
+        return JK_USBNET_RESTART;
+    if (!boot_on)
+        return JK_USBNET_OFF;
+    return mounted && l->open ? JK_USBNET_UP : JK_USBNET_WAITING;
+}
+
 /* USB ETH is independent of the radio: it can be off whatever the two switches are */
 void jk_cfg_set_usbnet(struct jk_cfg *c, int on) { c->usbnet = on ? 1u : 0u; }
 

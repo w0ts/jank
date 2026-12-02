@@ -671,6 +671,24 @@ static void test_nudge(void)
     CHECK(run("get") == JK_CTL_NONE && strstr(out, "beat_latency=15\nlat_auto=10\nlat_trim=5\nbeat_latency_src=usb\n"));
 }
 
+/* USB ETH's state: UP only after a frame from the computer; a poll before the first mount clears nothing; a lost cable clears it; host / restart / off */
+static void test_usbnet_state(void)
+{
+    struct jk_usbnet_link l = {0, 0};
+    CHECK(jk_usbnet_state(&l, 0, 1, 1, 0) == JK_USBNET_WAITING);          /* not mounted yet */
+    jk_usbnet_frame(&l);                                                   /* (a frame cannot beat the mount, but the latch must survive the poll) */
+    CHECK(jk_usbnet_state(&l, 0, 1, 1, 0) == JK_USBNET_WAITING && l.open);   /* a poll while enumerating clears nothing */
+    CHECK(jk_usbnet_state(&l, 0, 1, 1, 1) == JK_USBNET_UP);
+    CHECK(jk_usbnet_state(&l, 0, 1, 1, 1) == JK_USBNET_UP);
+    CHECK(jk_usbnet_state(&l, 0, 1, 1, 0) == JK_USBNET_WAITING && !l.open);  /* the cable went */
+    CHECK(jk_usbnet_state(&l, 0, 1, 1, 1) == JK_USBNET_WAITING);           /* back: closed until the computer talks again */
+    jk_usbnet_frame(&l);
+    CHECK(jk_usbnet_state(&l, 0, 1, 1, 1) == JK_USBNET_UP);
+    CHECK(jk_usbnet_state(&l, 0, 0, 1, 1) == JK_USBNET_RESTART && jk_usbnet_state(&l, 0, 1, 0, 1) == JK_USBNET_RESTART);
+    CHECK(jk_usbnet_state(&l, 0, 0, 0, 1) == JK_USBNET_OFF);
+    CHECK(jk_usbnet_state(&l, 1, 1, 1, 0) == JK_USBNET_HOST && jk_usbnet_state(&l, 1, 0, 0, 0) == JK_USBNET_OFF);
+}
+
 /* settings saves: never a flash write while playing, unless a restart follows; what counts as a stored change */
 static void test_save(void)
 {
@@ -1050,6 +1068,7 @@ int main(void)
     test_lead();
     test_display();
     test_save();
+    test_usbnet_state();
     test_intr_summary();
     printf("ctl: %d checks, %d failed\n", checks, fails);
     return fails != 0;

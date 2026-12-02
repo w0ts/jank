@@ -246,6 +246,14 @@ void jk_cfg_set_usbnet(struct jk_cfg *c, int on);
  * side is a host: no computer, no card), RESTART (the switch was changed: the USB side restarts, or at the next start while an update is unconfirmed) */
 enum jk_usbnet_state { JK_USBNET_OFF = 0, JK_USBNET_WAITING, JK_USBNET_UP, JK_USBNET_HOST, JK_USBNET_RESTART };
 const char *jk_usbnet_state_name(uint8_t st);
+/* The card's "open" latch. TinyUSB's NCM driver never calls tud_network_init_cb (measured on FB58: usbnet_state stayed waiting while the Mac's en15 was active), so
+ * the network counts as open when a frame came from the computer (jk_usbnet_frame, from the receive callback). A cable that was mounted and is not any more clears
+ * it (jk_usbnet_state sees the mounted -> not mounted change; a poll before the first mount clears nothing, so the enumeration cannot race it). */
+struct jk_usbnet_link {
+    uint8_t was_mounted, open;
+};
+void jk_usbnet_frame(struct jk_usbnet_link *l);
+uint8_t jk_usbnet_state(struct jk_usbnet_link *l, int host, int sw_on, int boot_on, int mounted);
 uint8_t jk_cfg_jank_byte(const struct jk_cfg *c);   /* what store.c writes at stored_pad */
 void jk_cfg_fix_net(struct jk_cfg *c);        /* after a load: jank_on and usbnet from stored_pad (else the opposite of wifi_on, and on); stored_pad back to 0 */
 int jk_cfg_set_name(struct jk_cfg *c, const char *name);     /* 0 ok, -1 empty, too long or not printable ASCII */

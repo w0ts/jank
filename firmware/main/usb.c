@@ -99,19 +99,14 @@ static DRAM_ATTR uint8_t s_ring[RING_SIZE];
 static DRAM_ATTR uint32_t s_head, s_tail, s_dropped;
 static uint8_t s_host;
 static uint8_t s_net_on;                   /* the network card is in the description of this start (USB ETH was on at it) */
-static volatile uint8_t s_net_open;        /* the computer opened the network (tud_network_init_cb): cleared when the cable is gone */
+static struct jk_usbnet_link s_net_link;   /* the computer opened the network: a frame came from it (core/jank_core.h jk_usbnet_link) */
 
 static esp_err_t on_frame(void *buf, uint16_t len, void *ctx)
 {
     (void)ctx;
+    jk_usbnet_frame(&s_net_link);        /* (tud_network_init_cb is never called by the NCM driver: a frame from the computer is the proof) */
     s_rx(buf, len);
     return ESP_OK;
-}
-
-static void on_net_open(void *ctx)
-{
-    (void)ctx;
-    s_net_open = 1;
 }
 
 static void on_tx_done(void *token, void *ctx)
@@ -357,7 +352,7 @@ esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, 
 {
     tinyusb_config_t cfg = TINYUSB_DEFAULT_CONFIG();
     cfg.task.xCoreID = 0;             /* TinyUSB's task and the USB interrupt it installs: off the clock's core 1 */
-    tinyusb_net_config_t net = {.on_recv_callback = on_frame, .on_init_callback = on_net_open, .free_tx_buffer = on_tx_done};
+    tinyusb_net_config_t net = {.on_recv_callback = on_frame, .free_tx_buffer = on_tx_done};
     esp_err_t e;
     s_host = (uint8_t)(usbrole_boot() == JUR_STACK_HOST);
     if (s_host) {
@@ -451,19 +446,11 @@ int usb_up(void) { return !s_host && tud_mounted(); }
 int usb_net_present(void) { return !s_host && s_net_on && tud_mounted(); }
 
 /* what the card does now, with the switch (sw_on) as the settings have it. A host (no computer) has no card; a switch that differs from the description of this
- * start is a change a restart applies. The network is "up" once the computer has opened it (tud_network_init_cb), which a lost cable ends. Not measured on the
+ * start is a change a restart applies. The network is "up" once a frame has come from the computer (the NCM driver never calls tud_network_init_cb), which a lost cable ends. Not measured on the
  * computer's side: whether the computer's interface is configured */
 uint8_t usb_net_state(int sw_on)
 {
-    if (s_host)
-        return sw_on ? JK_USBNET_HOST : JK_USBNET_OFF;
-    if ((sw_on != 0) != (s_net_on != 0))
-        return JK_USBNET_RESTART;
-    if (!s_net_on)
-        return JK_USBNET_OFF;
-    if (!tud_mounted())
-        s_net_open = 0;
-    return s_net_open ? JK_USBNET_UP : JK_USBNET_WAITING;
+    return jk_usbnet_state(&s_net_link, s_host, sw_on, s_net_on, !s_host && tud_mounted());
 }
 
 int usb_host_spoke(void) { return s_host_spoke; }
