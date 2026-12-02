@@ -69,6 +69,8 @@ python3 "$HERE/tests/test_otakey.py"
 if [ -f "$HERE/core/jank_peer.c" ]; then
     "$CC" $FLAGS -I"$HERE/third_party/link" "$HERE/tests/test_peer.c" "$HERE/core/jank_peer.c" "$HERE/core/jank_clock.c" $CORE $LINK -o "$OUT/test_peer"
     "$OUT/test_peer"
+    "$CC" $FLAGS -I"$HERE/third_party/link" "$HERE/tests/test_legs.c" "$HERE/core/jank_peer.c" "$HERE/core/jank_core.c" "$HERE/core/jank_start.c" "$HERE/core/jank_clock.c" "$HERE/third_party/link/link.c" -o "$OUT/test_legs"
+    "$OUT/test_legs"
 fi
 
 # USB host mode: the port's role, the TUSB320 CC chip, a hosted device's audio descriptors and its PCM.
