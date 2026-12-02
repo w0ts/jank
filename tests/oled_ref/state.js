@@ -37,6 +37,9 @@ function dumpState(out, s) {
   for (const k of ['mode', 'prev', 'group', 'apClients']) L('net.' + k, n[k]);
   if (n.jankWait) L('net.jankWait', 1);
   if (n.lockCh) L('net.lockCh', n.lockCh);
+  if (n.usbnetOff) L('net.usbnetOff', 1);                                // only when off / not waiting / with an address, so the older cases are unchanged
+  if (n.usbnetState) L('net.usbnetState', n.usbnetState);
+  if (n.usbnetIp) L('net.usbnetIp', n.usbnetIp);
   if (n.jankOn !== undefined) L('net.jankOn', n.jankOn ? 1 : 0);        // only when given: a case that does not say it has JANK on exactly when WI-FI is OFF
   for (const k of ['ssid', 'pass', 'appass', 'apName', 'status', 'ip', 'setupName']) L('net.' + k, n[k]);
   for (const r of n.scan) L('scan', r.bars + ' ' + r.name);

@@ -44,6 +44,7 @@ static void world_set_field(void *user, enum jo_field f, int v)
                 c->net.mode = JO_NET_CLIENT;
         }
         break;
+    case JO_F_USBNET: c->net.usbnet_off = (uint8_t)!v; break;
     case JO_F_GROUP: c->net.group = (uint8_t)(v + 1); break;
     case JO_F_USBROLE: c->usb_role = (uint8_t)v; break;
     case JO_F_AUTOBAR: c->auto_bar = (uint8_t)v; break;

@@ -230,6 +230,9 @@ struct jk_cfg {
     int8_t line_gain_db;              /* LINE IN gain, JK_LINE_GAIN_MIN_DB..MAX (a bench setting: not stored, 0 at every start) */
     uint8_t jank_on;                  /* JANK on (1) / off (0). Stored in stored_pad as JK_JANK_MARK | on (jk_cfg_jank_byte); an older build reads that
                                          byte as nothing (it keeps 0 there) */
+    uint8_t usbnet;                   /* USB ETH on (1, the default) / off (0): the computer sees the unit's network card, or none (MIDI, audio and the disk stay).
+                                         Stored in stored_pad's bit 1 as OFF (jk_cfg_jank_byte), so every blob written before it reads as on. It is in the USB
+                                         descriptor, so a change is a restart (like USB DEVICE / HOST) */
 };
 void jk_cfg_defaults(struct jk_cfg *c);
 /* WI-FI / JANK switches: independent (both on = the radio on the router's channel with the group on it); the last one off turns the other on */
@@ -237,8 +240,14 @@ void jk_cfg_set_wifi(struct jk_cfg *c, int on);
 void jk_cfg_set_jank(struct jk_cfg *c, int on);
 void jk_cfg_set_net(struct jk_cfg *c, int wifi);   /* the old `set net`: exactly one */
 #define JK_JANK_MARK 0xA0u                    /* stored_pad's high bits when JANK's switch is in it (bit 0) */
+#define JK_USBNET_OFF_BIT 0x02u               /* stored_pad's bit 1: USB ETH is OFF (a blob that never had it reads 0: on) */
+void jk_cfg_set_usbnet(struct jk_cfg *c, int on);
+/* USB ETH as it runs now: OFF (the switch is off and so is the card), WAITING (on, the computer has not opened the network yet), UP, HOST (on, but the USB
+ * side is a host: no computer, no card), RESTART (the switch was changed: the USB side restarts, or at the next start while an update is unconfirmed) */
+enum jk_usbnet_state { JK_USBNET_OFF = 0, JK_USBNET_WAITING, JK_USBNET_UP, JK_USBNET_HOST, JK_USBNET_RESTART };
+const char *jk_usbnet_state_name(uint8_t st);
 uint8_t jk_cfg_jank_byte(const struct jk_cfg *c);   /* what store.c writes at stored_pad */
-void jk_cfg_fix_net(struct jk_cfg *c);        /* after a load: jank_on from stored_pad (else the opposite of wifi_on); stored_pad back to 0 */
+void jk_cfg_fix_net(struct jk_cfg *c);        /* after a load: jank_on and usbnet from stored_pad (else the opposite of wifi_on, and on); stored_pad back to 0 */
 int jk_cfg_set_name(struct jk_cfg *c, const char *name);     /* 0 ok, -1 empty, too long or not printable ASCII */
 /* The unit's name on the USB side (the MIDI port, the audio device, the disk's and the network's names): "Jank-" and then the name the User gave it
  * (`set name`), or, while it is still the default "Jank", the last two octets of the MAC ("Jank-6DE0"). Two units with the same name are two units for the
@@ -425,6 +434,7 @@ struct jk_snapshot {
     int8_t wifi_rssi;
     uint8_t wifi_channel;
     uint8_t jank_wait;                /* WI-FI and JANK both on and the router not joined: the group waits (status jank_wait=) */
+    uint8_t usbnet_state;             /* enum jk_usbnet_state: USB ETH as the unit runs it now (status usbnet_state=) */
     uint8_t lock_ch;                  /* locked on the router's channel (sending LOCK frames), or following one: its channel; 0: none */
     uint32_t lock_tx;                 /* LOCK frames sent */
     char wifi_ssid[JK_SSID_MAX + 1];  /* the saved network joined (`status` wifi_ssid=); empty while none is */

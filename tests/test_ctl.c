@@ -278,6 +278,34 @@ static void test_two_switches(void)
     cfg.stored_pad = JK_JANK_MARK;                        /* both off cannot be: JANK runs */
     jk_cfg_fix_net(&cfg);
     CHECK(cfg.wifi_on == 0 && cfg.jank_on == 1);
+    /* USB ETH: the third switch, default on, independent of the other two; stored in stored_pad's bit 1 as OFF (a marked byte from before it reads as on) */
+    setup();
+    CHECK(run("get") == JK_CTL_NONE && strstr(out, "usbnet=on\n"));
+    CHECK(run("set usbnet off") == JK_CTL_CFG_CHANGED && cfg.usbnet == 0 && cfg.wifi_on == 0 && cfg.jank_on == 1);
+    CHECK(run("get") == JK_CTL_NONE && strstr(out, "usbnet=off\n") && strstr(out, "jank=on\n"));
+    CHECK(run("set usbnet maybe") == JK_CTL_NONE && cfg.usbnet == 0);
+    CHECK(run("set usbnet") == JK_CTL_NONE && cfg.usbnet == 0);
+    CHECK(run("set wifi on") == JK_CTL_CFG_CHANGED && cfg.usbnet == 0);          /* the radio switches leave it alone */
+    CHECK(run("set net jank") == JK_CTL_CFG_CHANGED && cfg.usbnet == 0);
+    CHECK(jk_cfg_jank_byte(&cfg) == (JK_JANK_MARK | 1u | JK_USBNET_OFF_BIT));
+    cfg.stored_pad = jk_cfg_jank_byte(&cfg);
+    cfg.usbnet = 1;
+    jk_cfg_fix_net(&cfg);
+    CHECK(cfg.usbnet == 0 && cfg.jank_on == 1 && cfg.stored_pad == 0);            /* a save and a load keep it off */
+    cfg.stored_pad = JK_JANK_MARK | 1u;                    /* what the netsplit build wrote: marked, no USB ETH bit: on */
+    cfg.usbnet = 0;
+    jk_cfg_fix_net(&cfg);
+    CHECK(cfg.usbnet == 1 && cfg.jank_on == 1);
+    for (unsigned old = 0; old < 2; old++) {               /* an older firmware's blob (pad 0 or 1): on */
+        cfg.usbnet = 0;
+        cfg.stored_pad = (uint8_t)old;
+        jk_cfg_fix_net(&cfg);
+        CHECK(cfg.usbnet == 1);
+    }
+    cfg.stored_pad = 0x03u;                                /* a byte with the bit but no mark is not ours (Bluetooth era garbage): on */
+    cfg.usbnet = 0;
+    jk_cfg_fix_net(&cfg);
+    CHECK(cfg.usbnet == 1);
     /* the saved blob keeps its size and its byte: wifi_on sits where `net` sat */
     CHECK(JK_CFG_STORED == 130u && offsetof(struct jk_cfg, wifi_on) == 4u && offsetof(struct jk_cfg, stored_pad) < JK_CFG_STORED);   /* measured before the change: 130 and 4 */
 }
@@ -655,6 +683,9 @@ static void test_save(void)
     CHECK(!jk_cfg_stored_differs(&a, &b));
     b = a;
     b.jank_on = (uint8_t)!a.jank_on;                    /* JANK's switch alone: beyond the 130 stored bytes, but saved (stored_pad): it MUST count (it was lost at the next start) */
+    CHECK(jk_cfg_stored_differs(&a, &b));
+    b = a;
+    b.usbnet = (uint8_t)!a.usbnet;                      /* USB ETH's switch alone: stored_pad's bit 1, beyond the 130 bytes: it MUST count too */
     CHECK(jk_cfg_stored_differs(&a, &b));
     b = a;
     b.beat_latency_ms = 10;

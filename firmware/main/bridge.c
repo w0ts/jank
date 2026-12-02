@@ -178,7 +178,7 @@ static void to_computer(const uint8_t *eth, size_t len, int64_t at)
     int i;
     struct slot *s;
     uint32_t us;
-    if (!usb_up())
+    if (!usb_net_present())               /* (USB ETH off: no card, nothing to send; MIDI and audio do not use these frames) */
         return;
     s = take_slot(&i);
     if (!s)
@@ -479,6 +479,11 @@ void bridge_snapshot(struct jk_snapshot *s)
      * the bridge's task (frames, Link) must never wait behind a Wi-Fi API call (the timing audit's fix 3) */
     radio_network_info(&rssi, &channel);
     radio_network_ssid(s->wifi_ssid, sizeof s->wifi_ssid);
+    {
+        struct jk_cfg usb_cfg;
+        app_cfg_get(&usb_cfg);                /* USB ETH as the settings have it, outside the bridge's lock as the Wi-Fi calls above */
+        s->usbnet_state = usb_net_state(usb_cfg.usbnet);
+    }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     int64_t now = midi_now_us();
     s->b = s_b;

@@ -108,7 +108,7 @@ int jo_sub_rows(const struct jo_sub *s, int lcd2);                      /* the r
 void jo_sub_value(const struct jo_ctx *c, enum jo_field f, int lcd2, char *out, size_t cap);
 
 /* the NETWORK screen's rows for the network's mode */
-enum jo_net_act { JO_ACT_NONE = 0, JO_ACT_MODE, JO_ACT_GROUP, JO_ACT_SSID, JO_ACT_PASS, JO_ACT_APPASS, JO_ACT_APNAME, JO_ACT_STATUS, JO_ACT_JANK };
+enum jo_net_act { JO_ACT_NONE = 0, JO_ACT_MODE, JO_ACT_GROUP, JO_ACT_SSID, JO_ACT_PASS, JO_ACT_APPASS, JO_ACT_APNAME, JO_ACT_STATUS, JO_ACT_JANK, JO_ACT_USBNET };
 struct jo_net_row {
     const char *name;
     char val[JO_TEXT_MAX + 8];
@@ -117,10 +117,10 @@ struct jo_net_row {
     char h[2][24];                       /* a help line made for the row (the JANK row's reasons) */
 };
 static inline int jo_net_jank(const struct jo_ctx *c) { return c->net.jank_known ? c->net.jank_on != 0 : c->net.mode == JO_NET_JANK; }
-#define JO_NET_PAGES 2                                              /* 0 WI-FI, 1 JANK */
-int jo_net_rows(const struct jo_ctx *c, int page, struct jo_net_row rows[4]);   /* the rows of one of the two screens */
-const char *jo_net_title(int page);                                 /* "WI-FI" / "JANK" */
-const char *jo_net_pageno(int page);                                /* "1/2" / "2/2": the title's right side */
+#define JO_NET_PAGES 3                                              /* 0 WI-FI, 1 JANK, 2 USB ETH */
+int jo_net_rows(const struct jo_ctx *c, int page, struct jo_net_row rows[4]);   /* the rows of one of the three screens */
+const char *jo_net_title(int page);                                 /* "WI-FI" / "JANK" / "USB ETH" */
+const char *jo_net_pageno(int page);                                /* "1/3" .. "3/3": the title's right side */
 
 extern const char *const jo_rates_short[5];
 extern const char *const jo_net_short[4];

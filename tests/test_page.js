@@ -286,6 +286,24 @@ eq(box.netModeOf(true, false), "wifi");
 eq(box.netModeOf(false, true), "jank");
 eq(box.netModeOf(true, true), "both");
 eq(box.networkCommands("both", "Home", "", true), ["set ssid Home", "set wifi on", "set jank on", "reboot"]);
+// USB ETH, the third switch: `set usbnet` goes in before the restart, only for a firmware that has it (get has usbnet=) and only when the choice differs
+eq(box.usbnetSwitch({ usbnet: "on" }), true);
+eq(box.usbnetSwitch({ usbnet: "off" }), false);
+ok(box.usbnetSwitch({ net: "jank" }) === undefined, "no usbnet= in get: no switch");
+eq(box.withUsbnet(["set net jank", "reboot"], "off", { usbnet: "on" }), ["set net jank", "set usbnet off", "reboot"]);
+eq(box.withUsbnet(["set ssid Home", "set wifi on", "set jank on", "reboot"], "on", { usbnet: "off" }), ["set ssid Home", "set wifi on", "set jank on", "set usbnet on", "reboot"]);
+eq(box.withUsbnet(["set net jank", "reboot"], "on", { usbnet: "on" }), ["set net jank", "reboot"]);     // unchanged: nothing sent
+eq(box.withUsbnet(["set net jank", "reboot"], "off", { net: "jank" }), ["set net jank", "reboot"]);      // an older firmware: never a line it does not know
+eq(box.withUsbnet(null, "off", { usbnet: "on" }), null);                                                 // an invalid Network form stays invalid
+eq(box.usbnetLine({ net: "jank" }), "This firmware has no USB ETH setting: the network card is always there.");
+eq(box.usbnetLine({ usbnet: "off", usbnet_state: "off" }), "Off: the computer sees no network card");
+eq(box.usbnetLine({ usbnet: "on" }), "On");
+eq(box.usbnetLine({ usbnet: "on", usbnet_state: "waiting" }), "On, waiting for the computer to open the network");
+eq(box.usbnetLine({ usbnet: "on", usbnet_state: "up", link_ip: "169.254.101.37" }), "On, up, the Jank's address 169.254.101.37");
+eq(box.usbnetLine({ usbnet: "on", usbnet_state: "up", link_ip: "0.0.0.0" }), "On, up");
+eq(box.usbnetLine({ usbnet: "on", usbnet_state: "host" }), "On, but the Jank is a USB host now: no computer, no network card");
+eq(box.usbnetLine({ usbnet: "off", usbnet_state: "restart" }), "Off after the next restart (the card is there until then)");
+eq(box.usbnetLine({ usbnet: "on", usbnet_state: "restart" }), "On after the next restart (the card is not there now)");
 eq(box.wifiLine({ net: "jank", wifi: "off", jank: "on", group: "2" }), "Off");
 eq(box.jankLine({ net: "jank", wifi: "off", jank: "on", group: "2" }), "On, group 2");
 eq(box.jankLine({ net: "wifi", wifi: "on", jank: "off", group: "2" }), "Off");

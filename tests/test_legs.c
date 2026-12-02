@@ -71,7 +71,8 @@ struct plain {
 struct unit {
     struct jank_peer jp;
     int seg_of[5];                     /* by where: JP_TO_AIR 1, JP_TO_USB 2, JP_TO_NET 4 -> its segment, -1 none */
-    uint32_t sent[5];                  /* frames out by where */
+    uint32_t sent[5];                  /* frames out by where, that reached a segment */
+    uint32_t emitted[5];               /* frames the node handed out by where, a leg that is not there (a segment of -1: bridge.c drops them) included */
     uint32_t echoed;                   /* frames of its own that came back to it */
 };
 #define MAXP 8
@@ -145,6 +146,7 @@ static void deliver(const struct wire *w)
 static void unit_out(void *ctx, uint32_t where, const uint8_t *eth, size_t len)
 {
     struct unit *u = ctx;
+    u->emitted[where]++;
     if (u->seg_of[where] < 0)
         return;
     u->sent[where]++;
@@ -353,6 +355,41 @@ static void test_endpoint_per_leg(void)
     (void)wr32;
 }
 
+/* USB ETH off (docs/netsplit.md): the computer has no network card, so the eth leg is not there. The unit's node is the same one with an address on the group
+ * and the router legs: the two stay one session, a change on either reaches the other, the router leg keeps its own address, and a computer on the segment the
+ * card would have been on hears nothing of the unit (and the unit nothing of it). Then the router goes and comes back with the card still absent. */
+static void test_eth_absent(void)
+{
+    reset();
+    add_plain(SEG_ETH, ETH_IP, 450000, 30000000);        /* a computer with a Link app, on a segment the unit is not on */
+    add_plain(SEG_GROUP, GRP_IP, 400000, 20000000);      /* 150 BPM */
+    add_plain(SEG_ROUTER, RTR_IP, 600000, 10000000);     /* 100 BPM, the youngest */
+    add_unit(-1, SEG_GROUP, SEG_ROUTER, UNIT_ROUTER_IP);
+    run_for(40000000);
+    CHECK(un[0].jp.on && jp_joined(&un[0].jp));
+    CHECK(same_session(&pl[1].k, &pl[2].k) && same_session(&pl[1].k, &un[0].jp.k));      /* group and router: one session */
+    CHECK(!same_session(&pl[0].k, &un[0].jp.k) && lk_peers(&pl[0].k) == 0);              /* the computer on the card's segment: nothing heard, nothing joined */
+    CHECK(lk_mpb(&pl[1].k) == 400000 && lk_mpb(&pl[2].k) == 400000 && jp_mpb(&un[0].jp) == 400000);   /* the oldest of the two legs' tempo */
+    CHECK(jp_peers(&un[0].jp) == 2);                      /* it hears the two peers on its legs */
+    CHECK(un[0].sent[JP_TO_USB] == 0 && un[0].sent[JP_TO_AIR] > 0 && un[0].sent[JP_TO_NET] > 0);   /* nothing reaches the card's segment ... */
+    CHECK(un[0].emitted[JP_TO_USB] > 0);                  /* ... because the bridge drops what the node hands to the leg (usb_net_present), the node itself is unchanged */
+    lk_set_tempo(&pl[2].k, 450000, now);                  /* a change on the router leg reaches the group, with nothing relayed */
+    run_for(8000000);
+    CHECK(lk_mpb(&pl[1].k) == 450000 && jp_mpb(&un[0].jp) == 450000);
+    lk_set_playing(&pl[1].k, 1, lk_beat_at(&pl[1].k, now) + 4000000, now);   /* and a start on the group reaches the router */
+    run_for(8000000);
+    CHECK(lk_playing(&pl[2].k));
+    CHECK(pl[2].k.peer[0].used && pl[2].k.peer[0].mip == UNIT_ROUTER_IP);             /* the router's phone still sees the router address */
+    CHECK(un[0].echoed == 0);
+    jp_set_router(&un[0].jp, 0, 0);                       /* the router goes: the group leg goes on alone, no card either */
+    run_for(15000000);
+    CHECK(un[0].jp.on && jp_peers(&un[0].jp) == 1 && lk_peers(&pl[2].k) == 0);
+    jp_set_router(&un[0].jp, UNIT_ROUTER_IP, 0xFFFFFF00u);
+    run_for(25000000);
+    CHECK(jp_peers(&un[0].jp) == 2 && same_session(&pl[2].k, &pl[1].k));
+    CHECK(un[0].sent[JP_TO_USB] == 0);                    /* the card was never there */
+}
+
 int main(void)
 {
     test_three_legs_one_session();
@@ -360,6 +397,7 @@ int main(void)
     test_leg_leaves_and_returns();
     test_two_legs_only();
     test_endpoint_per_leg();
+    test_eth_absent();
     printf("legs: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

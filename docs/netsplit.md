@@ -199,3 +199,22 @@ addr3 is a group BSSID while it is a station with DROP_NOT_MYBSS off (the FM-1 w
 - **Status.** `get`: `wifi=`, `jank=`, `net=`. `status`: `jank_wait=`, `lock_ch=`, `lock_tx=`, `lock_rx=`. The HOME line says `w1j3` (the router's state then
   the group). `diag`: `radio=wifi|jank|both`, `radio_channel`, `radio_joined`, `jank_wait`, `lock_tx`, `lock_rx`, `wait_drop`, `link_leg_net_ip`, `link_tx`,
   `link_rx`, `link_no_route`. The LED shows blue-violet for 2 s at start when both are on; a long press cycles JANK, WI-FI, both.
+
+## USB ETH, the third switch (claude/usbeth; host-tested and built, not flashed)
+
+The User (2026-12-02): the computer's network card (the USB network, the "eth" leg) gets its own switch and page beside WI-FI and JANK. The words are the
+FM-1 side's too: switch `usbnet`, page title `USB ETH`.
+
+- **Setting.** `set usbnet on|off` (default ON: what every unit did before), `get` prints `usbnet=`. Stored in `stored_pad`'s bit 1 as OFF
+  (`JK_USBNET_OFF_BIT`, next to the JANK mark `0xA0 | on`): a blob from before it reads as on, a netsplit build reads a byte with the bit set as unmarked
+  (JANK = the opposite of WI-FI: one step back, never a loss of the 130 bytes). `jk_cfg_stored_differs` compares it (beyond the 130 stored bytes, as `jank_on`),
+  `jk_cfg_fix_net` reads it, `jk_cfg_jank_byte` writes it. It is independent of the radio switches: the last-one-off rule does not touch it.
+- **What it does.** Off: the computer sees no network card; MIDI, audio and the drive are unchanged. The card is in the USB description, which TinyUSB takes
+  once at start-up, so a change is applied by a restart (the Manager's Save and restart, the device menu's own restart), as the USB role is; the page says so.
+- **The Link legs.** `core/jank_peer.c` is unchanged: its node has the same addresses; with no card the bridge drops what the node hands to the eth leg
+  (`usb_net_present`), and the group and router legs stay one session (`tests/test_legs.c` `test_eth_absent`: no eth segment, a tempo or start on either leg reaches the
+  other, the router goes and returns).
+- **Pages.** The device: the third NETWORK screen, `USB ETH 3/3`: the switch row (OFF / ON), STATUS (OFF; WAITING for the computer to open the network; UP;
+  NO CARD when the unit is a USB host; RESTART when the switch was changed and the restart has not happened) with the reason in its two help lines, and ADDR, the
+  unit's address (`link_ip`) when UP. The Digitone's page is the same screen as text (7 lines, 31 characters). The Manager: a box USB ETH beside WI-FI and JANK,
+  its switch sent with Save and restart (`set usbnet`, only when `get` has `usbnet=`).

@@ -52,7 +52,7 @@
                         (`set lowconf stop|run`, `set threshold N`, read back from its status / get)
                 OFFSET: AUDIO IN (-100..+100 ms: the input latency, moves every output; the YES + UP/DOWN nudge
                         changes it), MIDI OUT 1, MIDI OUT 2, CLK OUT in ms (-50..+50, per output)
-     NET      two screens, WI-FI and JANK (DOWN below the last row, UP above the first one cross over). WI-FI: the switch (OFF /
+     NET      three screens, WI-FI, JANK and USB ETH (its switch, STATUS, ADDR) (DOWN below the last row, UP above the first one cross over). WI-FI: the switch (OFF /
               ROUTER / OWN NETWORK / SETUP, applied on YES) and per mode: ROUTER (and OFF): NETWORK (-> SCAN), PASSKEY (-> TEXT),
               STATUS (-> NETINFO); OWN: NAME and PASSKEY (-> TEXT), STATUS (-> NETINFO). JANK: its switch (OFF / ON), GROUP, PEERS.
               Until both can be ON together, WI-FI OFF is JANK ON. NO -> MENU.
@@ -189,6 +189,8 @@ const OLED = (() => {
                help: [['WI-FI OFF', ''], ['JOIN A WIFI ROUTER', 'JANK RUNS ON ITS CH'], ['OWN WIFI NETWORK', 'TURNS JANK OFF'], ['STOPS THE DEVICE', 'TURNS JANK OFF']] },
     jank: { title: 'JANK', opts: ['OFF', 'ON'], get: c => (netJank(c) ? 1 : 0), live: false,         // the JANK screen's switch, beside WI-FI's (an own network or SETUP excludes it)
             help: [['JANK OFF', ''], ['JANK GROUP NETWORK', '']] },
+    usbnet: { title: 'USB ETH', opts: ['OFF', 'ON'], get: c => (c.net.usbnetOff ? 0 : 1), live: false,   // the USB ETH screen's switch: the computer's network card; a change is a restart of the unit
+              help: [['NO NETWORK CARD', 'THE UNIT RESTARTS'], ['A NETWORK CARD', 'THE UNIT RESTARTS']] },
     inoff: { title: 'AUDIO IN', lo: -100, hi: 100, step: 1, unit: ' MS', get: c => c.inOff,     // input latency: moves every output
              help: ['INPUT LATENCY, MOVES', 'ALL OUTPUTS. + LATER'] },
     out0: { title: 'MIDI OUT 1', lo: -50, hi: 50, step: 1, unit: ' MS', get: c => c.offs[0], help: ['MIDI OUT 1 TIMING', LATER] },
@@ -275,13 +277,29 @@ const OLED = (() => {
       }
     } else if (!keep) c.setField(e.field, e.orig);
   }
-  // The two NETWORK screens (docs/netsplit.md): page 0 WI-FI, page 1 JANK. { name, val, act, help } (act = what YES does, null = read-only).
+  // The three NETWORK screens (docs/netsplit.md): page 0 WI-FI, page 1 JANK, page 2 USB ETH. { name, val, act, help } (act = what YES does, null = read-only).
   // WI-FI: its switch row (OFF, ROUTER, OWN NET, SETUP) and the router's NETWORK, PASSKEY, STATUS (or the own network's NAME, PASSKEY, STATUS);
   // JANK: its switch row, GROUP, PEERS. At most 4 rows. Until both can be ON together WI-FI OFF is MODE JANK and JANK OFF is a router client
-  const NET_PAGES = 2;
-  const netTitle = page => (page === 1 ? 'JANK' : 'WI-FI'), netPageNo = page => (page === 1 ? '2/2' : '1/2');
+  const NET_PAGES = 3;
+  const netTitle = page => (page === 2 ? 'USB ETH' : page === 1 ? 'JANK' : 'WI-FI'), netPageNo = page => (page === 2 ? '3/3' : page === 1 ? '2/3' : '1/3');
+  // USB ETH: its switch, STATUS (what the card does now, with the reason when it cannot run) and the unit's address on it (ADDR). usbnetState: 0 WAITING for the
+  // computer, 1 UP, 2 HOST (USB is host: no computer, no card), 3 RESTART (the switch changed, a restart applies it); only read with the switch ON, or RESTART
+  function usbnetRows(c) {
+    const n = c.net, off = !!n.usbnetOff, st = n.usbnetState || 0;
+    let status = 'OFF', help = ['NO NETWORK CARD FOR', 'THE COMPUTER'];
+    if (!off || st === 3) {
+      if (st === 1) { status = 'UP'; help = ['THE COMPUTER OPENED', 'THE NETWORK CARD']; }
+      else if (st === 2) { status = 'NO CARD'; help = ['USB IS HOST: NO', 'COMPUTER, NO CARD']; }
+      else if (st === 3) { status = 'RESTART'; help = ['THE UNIT RESTARTS', 'TO APPLY THE SWITCH']; }
+      else { status = 'WAITING'; help = ['WAITING FOR THE', 'COMPUTER']; }
+    }
+    return [{ name: 'USB ETH', val: off ? 'OFF' : 'ON', act: 'usbnet', help: ['COMPUTER NETWORK CARD', 'A CHANGE RESTARTS'] },
+            { name: 'STATUS', val: status, act: null, help },
+            { name: 'ADDR', val: st === 1 && !off && n.usbnetIp ? n.usbnetIp : '-', act: null, help: ['ADDRESS OF THE UNIT', 'ON THE COMPUTER SIDE'] }];
+  }
   function netRows(c, page) {
     const n = c.net;
+    if (page === 2) return usbnetRows(c);
     if (page === 1) return [{ name: 'JANK', val: !netJank(c) ? 'OFF' : n.jankWait ? 'WAIT' : 'ON', act: 'jank',
                              help: netJank(c) && n.jankWait ? ['WAITING FOR THE ROUTER', '(WI-FI NOT JOINED)'] : netJank(c) && n.lockCh ? ['ON ROUTER CHANNEL ' + n.lockCh, 'GROUP NAMES SESSION'] : ['GROUP NETWORK. WITH', 'A ROUTER: ITS CHANNEL'] },
                             { name: 'GROUP', val: String(n.group), act: 'group', help: ['UNITS ON THE SAME', 'GROUP PLAY TOGETHER'] },
@@ -363,6 +381,7 @@ const OLED = (() => {
         const act = rows[ui.ncur].act;
         if (act === 'mode') startEdit(ui, 'netmode', c);
         else if (act === 'jank') startEdit(ui, 'jank', c);
+        else if (act === 'usbnet') startEdit(ui, 'usbnet', c);
         else if (act === 'ssid') { ui.screen = 'scan'; ui.scur = 0; ui.stop = 0; }
         else if (act === 'group') startEdit(ui, 'group', c);
         else if (act === 'pass' || act === 'appass' || act === 'apname') startText(ui, c, act);

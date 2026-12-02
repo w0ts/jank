@@ -203,6 +203,8 @@ static void press_net(struct jo_ui *ui, enum jo_btn b, int d, const struct jo_ct
             start_edit(ui, JO_F_NETMODE, c);
         else if (act == JO_ACT_JANK)
             start_edit(ui, JO_F_JANK, c);
+        else if (act == JO_ACT_USBNET)
+            start_edit(ui, JO_F_USBNET, c);
         else if (act == JO_ACT_SSID) {
             ui->screen = JO_SCAN;
             ui->scur = 0;

@@ -241,6 +241,13 @@ static void net_ctx(struct jo_ctx *c, const struct jk_cfg *cfg, uint32_t now)
     n->prev = n->mode;
     n->jank_known = 1;
     n->jank_on = cfg->jank_on != 0;
+    n->usbnet_off = cfg->usbnet == 0;           /* USB ETH: the switch, and what the card does (the RESTART state says a change is not applied yet) */
+    n->usbnet_state = s_snap.usbnet_state == JK_USBNET_UP ? JO_USBNET_UP : s_snap.usbnet_state == JK_USBNET_HOST ? JO_USBNET_HOST
+                      : s_snap.usbnet_state == JK_USBNET_RESTART ? JO_USBNET_RESTART : JO_USBNET_WAITING;
+    if (s_snap.usbnet_state == JK_USBNET_UP && s_snap.link_ip)
+        ip_text(s_snap.link_ip, n->usbnet_ip, sizeof n->usbnet_ip);
+    else
+        n->usbnet_ip[0] = 0;
     n->jank_wait = s_snap.jank_wait;
     n->lock_ch = s_snap.lock_ch;
     n->group = cfg->group;
@@ -521,6 +528,20 @@ static void set_switch(int is_wifi, int on)
     }
 }
 
+/* the USB ETH switch: the network card is in the USB description, so a change is a restart (the computer sees the unit leave and come back) */
+static void set_usbnet(int on)
+{
+    struct jk_cfg cfg;
+    app_cfg_get(&cfg);
+    if ((cfg.usbnet != 0) == (on != 0))
+        return;
+    if (ctl_set("set usbnet %s", on ? "on" : "off") == 0) {
+        say(on ? "USB ETH ON" : "USB ETH OFF", "RESTART");
+        s_reboot = 1;
+        s_reboot_at = bridge_ms() + REBOOT_MS;
+    }
+}
+
 /* the WI-FI row: 0 OFF, 1 ROUTER (a client of the saved network); own network and SETUP are not in this firmware */
 static void set_network(int v)
 {
@@ -539,6 +560,7 @@ static void set_field(void *user, enum jo_field f, int v)
     switch (f) {
     case JO_F_NETMODE: set_network(v); break;
     case JO_F_JANK: set_switch(0, v); break;
+    case JO_F_USBNET: set_usbnet(v); break;
     case JO_F_INOFF: ctl_set("set beat_latency %d", v); break;
     case JO_F_OUT0: ctl_set("set offset %d", v); break;
     case JO_F_LTMODE:                   /* IGNORE: transport auto; FOLLOW / FOLLOW+LEAD: transport link, and the lead kept here */

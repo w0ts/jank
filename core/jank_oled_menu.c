@@ -25,6 +25,7 @@ static const char *const INSRC_LCD2[] = {"AUTO", "LINE IN", "USB AUDIO", "LINK"}
 static const char *const AUTOBAR_LCD2[] = {"OFF", "AT START", "ALWAYS"};
 
 static const char *const H_JANK[][2] = {{"JANK OFF", ""}, {"JANK GROUP NETWORK", ""}};
+static const char *const H_USBNET[][2] = {{"NO NETWORK CARD", "THE UNIT RESTARTS"}, {"A NETWORK CARD", "THE UNIT RESTARTS"}};
 static const char *const H_NETMODE[][2] = {{"WI-FI OFF", ""}, {"JOIN A WIFI ROUTER", "JANK RUNS ON ITS CH"},
                                            {"OWN WIFI NETWORK", "TURNS JANK OFF"}, {"STOPS THE DEVICE", "TURNS JANK OFF"}};
 static const char *const H_INOFF[][2] = {{"INPUT LATENCY, MOVES", "ALL OUTPUTS. + LATER"}};
@@ -77,6 +78,7 @@ static const struct jo_spec SPECS[JO_F_EDITS] = {
     [JO_F_AUTOBAR] = {"AUTO BAR", OPTS(OFF_ON), 0, 0, 0, "", 0, 1, H_AUTOBAR},
     [JO_F_PAUSE] = {"PAUSE LEVEL", NULL, 0, -70, -20, 1, " dB", 1, 0, H_PAUSE},
     [JO_F_JANK] = {"JANK", OPTS(OFF_ON), 0, 0, 0, "", 0, 0, H_JANK},
+    [JO_F_USBNET] = {"USB ETH", OPTS(OFF_ON), 0, 0, 0, "", 0, 0, H_USBNET},
 };
 
 /* the lcd2 layout's choices that differ from the OLED's, and the one it adds */
@@ -102,6 +104,7 @@ int jo_spec_get(enum jo_field f, const struct jo_ctx *c)
     switch (f) {
     case JO_F_NETMODE: return c->net.mode;
     case JO_F_JANK: return jo_net_jank(c);
+    case JO_F_USBNET: return !c->net.usbnet_off;
     case JO_F_INOFF: return c->in_off;
     case JO_F_OUT0: return c->offs[0];
     case JO_F_OUT1: return c->offs[1];
@@ -258,8 +261,30 @@ static void stars(char *out, size_t len)
     out[n] = 0;
 }
 
-const char *jo_net_title(int page) { return page == 1 ? "JANK" : "WI-FI"; }
-const char *jo_net_pageno(int page) { return page == 1 ? "2/2" : "1/2"; }
+const char *jo_net_title(int page) { return page == 2 ? "USB ETH" : page == 1 ? "JANK" : "WI-FI"; }
+const char *jo_net_pageno(int page) { return page == 2 ? "3/3" : page == 1 ? "2/3" : "1/3"; }
+
+/* The USB ETH screen: its switch (OFF / ON), STATUS (what the card does now, with the reason when it cannot run) and the unit's address on it (ADDR). The card is in
+ * the USB descriptor, so a change is a restart of the unit; the MIDI, audio and disk interfaces are the same before and after. Help lines are 21 characters at most */
+static int usbnet_rows(const struct jo_ctx *c, struct jo_net_row rows[4])
+{
+    const struct jo_net *n = &c->net;
+    const char *st = "OFF", *h0 = "NO NETWORK CARD FOR", *h1 = "THE COMPUTER";
+    if (!n->usbnet_off || n->usbnet_state == JO_USBNET_RESTART)
+        switch (n->usbnet_state) {
+        case JO_USBNET_UP: st = "UP", h0 = "THE COMPUTER OPENED", h1 = "THE NETWORK CARD"; break;
+        case JO_USBNET_HOST: st = "NO CARD", h0 = "USB IS HOST: NO", h1 = "COMPUTER, NO CARD"; break;
+        case JO_USBNET_RESTART: st = "RESTART", h0 = "THE UNIT RESTARTS", h1 = "TO APPLY THE SWITCH"; break;
+        default: st = "WAITING", h0 = "WAITING FOR THE", h1 = "COMPUTER"; break;
+        }
+    rows[0] = (struct jo_net_row){"USB ETH", "", JO_ACT_USBNET, {"COMPUTER NETWORK CARD", "A CHANGE RESTARTS"}, {{0}}};
+    snprintf(rows[0].val, sizeof rows[0].val, "%s", n->usbnet_off ? "OFF" : "ON");
+    rows[1] = (struct jo_net_row){"STATUS", "", JO_ACT_NONE, {h0, h1}, {{0}}};
+    snprintf(rows[1].val, sizeof rows[1].val, "%s", st);
+    rows[2] = (struct jo_net_row){"ADDR", "", JO_ACT_NONE, {"ADDRESS OF THE UNIT", "ON THE COMPUTER SIDE"}, {{0}}};
+    snprintf(rows[2].val, sizeof rows[2].val, "%s", n->usbnet_state == JO_USBNET_UP && !n->usbnet_off && n->usbnet_ip[0] ? n->usbnet_ip : "-");
+    return 3;
+}
 
 /* The two NETWORK screens (docs/netsplit.md). WI-FI: its switch row (OFF, ROUTER, OWN NET, SETUP) and the router's NETWORK, PASSKEY, STATUS
  * (or the own network's NAME, PASSKEY, STATUS). JANK: its switch row, GROUP, PEERS. Until both can be ON together the radio is exclusive:
@@ -268,6 +293,8 @@ int jo_net_rows(const struct jo_ctx *c, int page, struct jo_net_row rows[4])
 {
     const struct jo_net *n = &c->net;
     memset(rows, 0, 4 * sizeof rows[0]);
+    if (page == 2)
+        return usbnet_rows(c, rows);
     if (page == 1) {
         rows[0] = (struct jo_net_row){"JANK", "", JO_ACT_JANK, {"GROUP NETWORK. WITH", "A ROUTER: ITS CHANNEL"}, {{0}}};
         snprintf(rows[0].val, sizeof rows[0].val, "%s", !jo_net_jank(c) ? "OFF" : n->jank_wait ? "WAIT" : "ON");

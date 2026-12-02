@@ -462,7 +462,7 @@ header #c-midi[aria-pressed="true"] { color: #000; background: var(--accent); bo
       </div>
 
       <h3>Network</h3>
-      <p class="note" id="net-intro">WI-FI and JANK are two settings. Both can be on: the group then runs on the router's channel (it waits while the router is not joined). An own network or SETUP (on the device) excludes JANK. Nothing changes until Save and restart.</p>
+      <p class="note" id="net-intro">WI-FI, JANK and USB ETH are three settings. WI-FI and JANK can both be on: the group then runs on the router's channel (it waits while the router is not joined). An own network or SETUP (on the device) excludes JANK. USB ETH is the network card the computer sees over the USB cable. Nothing changes until Save and restart.</p>
       <div class="netboxes">
         <div class="netbox" id="box-wifi">
           <h4>WI-FI</h4>
@@ -486,9 +486,17 @@ header #c-midi[aria-pressed="true"] { color: #000; background: var(--accent); bo
           </div>
           <p class="note">The group is set on the device (its JANK screen).</p>
         </div>
+        <div class="netbox" id="box-usbnet">
+          <h4>USB ETH</h4>
+          <p id="usbnet-state" class="note">-</p>
+          <div class="grid">
+            <label title="The network card the computer sees over the USB cable. Off: no network card; MIDI, audio and the drive stay. A change is applied by the restart (the computer sees the Jank leave and come back). Nothing changes until Save and restart.">Switch <select id="usbnet-on"><option value="off">OFF</option><option value="on">ON</option></select></label>
+          </div>
+          <p class="note">Applied by the restart: the Jank leaves the USB cable and comes back without (or with) the card. MIDI, audio and the drive are the same.</p>
+        </div>
       </div>
       <div class="buttons">
-        <button id="net-apply" disabled title="Sends the two switches (and the Wi-Fi name and password) to the device and restarts it; give it a few seconds. Kept after the restart.">Save and restart</button>
+        <button id="net-apply" disabled title="Sends the three switches (and the Wi-Fi name and password) to the device and restarts it; give it a few seconds. Kept after the restart.">Save and restart</button>
       </div>
     </section>
 
@@ -637,6 +645,19 @@ function netSwitches(v) {
   return { wifi, jank };
 }
 
+/* the USB ETH switch from get: usbnet= (on / off) of a firmware that has it, else undefined (an older firmware: the card is always there) */
+function usbnetSwitch(v) { return v.usbnet === "on" || v.usbnet === "off" ? v.usbnet === "on" : undefined; }
+
+/* the Network form's commands with USB ETH's switch: `set usbnet` goes in before the restart, only when the firmware has the switch (get has usbnet=) and the
+ * choice differs from what it has now, so an older firmware never gets a line it does not know. want: "on" / "off" */
+function withUsbnet(commands, want, v) {
+  const have = usbnetSwitch(v);
+  if (!commands || have === undefined || (want === "on") === have) return commands;
+  const at = commands.lastIndexOf("reboot");
+  const line = "set usbnet " + (want === "on" ? "on" : "off");
+  return at < 0 ? [...commands, line] : [...commands.slice(0, at), line, ...commands.slice(at)];
+}
+
 /* the commands for the Network form; null: not valid. An empty password leaves the stored one */
 function networkCommands(mode, ssid, pass, passStored) {
   const printable = (s) => /^[\x20-\x7e]*$/.test(s);
@@ -673,6 +694,18 @@ function jankLine(v) {
   if (v.jank_wait === "1" || v.wifi === "0") return "Waiting for the router: the group runs on its channel";
   if (v.wifi === "1") return "On, group " + v.group + ", on the router's channel" + (v.wifi_channel ? " " + v.wifi_channel : "") + (v.lock_ch && v.lock_ch !== "0" ? ", locked" : "");
   return "On, group " + v.group + ", on the router's channel";
+}
+
+/* USB ETH's box: the switch, and what the card does now (status usbnet_state: off, waiting for the computer, up, host, restart; link_ip is the unit's address) */
+function usbnetLine(v) {
+  const sw = usbnetSwitch(v);
+  if (sw === undefined) return "This firmware has no USB ETH setting: the network card is always there.";
+  if (v.usbnet_state === "restart") return sw ? "On after the next restart (the card is not there now)" : "Off after the next restart (the card is there until then)";
+  if (!sw) return "Off: the computer sees no network card";
+  if (v.usbnet_state === "host") return "On, but the Jank is a USB host now: no computer, no network card";
+  if (v.usbnet_state === "up") return "On, up" + (v.link_ip && v.link_ip !== "0.0.0.0" ? ", the Jank's address " + v.link_ip : "");
+  if (v.usbnet_state === "waiting") return "On, waiting for the computer to open the network";
+  return "On";
 }
 
 /* the saved Wi-Fi networks' names, from get (nets=<n>, net_1= .. net_<n>=); none from a firmware without the list */
@@ -951,6 +984,7 @@ async function forgetNetwork(name) {
 function showNetLines(v) {
   $("wifi-state").textContent = wifiLine(v);
   $("jank-state").textContent = jankLine(v);
+  $("usbnet-state").textContent = usbnetLine(v);
 }
 
 function showSettings({ values: v }) {
@@ -958,6 +992,9 @@ function showSettings({ values: v }) {
   const sw = netSwitches(v);
   if (document.activeElement !== $("wifi-on") && v.net) $("wifi-on").value = sw.wifi ? "on" : "off";
   if (document.activeElement !== $("jank-on") && v.net) $("jank-on").value = sw.jank ? "on" : "off";
+  const usb = usbnetSwitch(v);
+  $("usbnet-on").disabled = usb === undefined;
+  if (document.activeElement !== $("usbnet-on") && usb !== undefined) $("usbnet-on").value = usb ? "on" : "off";
   if (document.activeElement !== $("net-ssid") && v.ssid !== undefined) $("net-ssid").value = v.ssid;
   for (const key of SETTINGS) {
     const el = $("c-" + key);
@@ -1311,7 +1348,7 @@ for (const [id, other] of [["wifi-on", "jank-on"], ["jank-on", "wifi-on"]])
     if ($(id).value === "off" && $(other).value === "off") $(other).value = "on";
   });
 $("net-apply").addEventListener("click", async () => {
-  const commands = networkCommands(netModeOf($("wifi-on").value === "on", $("jank-on").value === "on"), $("net-ssid").value, $("net-pass").value, S.lastGet.pass === "set");
+  const commands = withUsbnet(networkCommands(netModeOf($("wifi-on").value === "on", $("jank-on").value === "on"), $("net-ssid").value, $("net-pass").value, S.lastGet.pass === "set"), $("usbnet-on").value, S.lastGet);
   if (!commands) {
     say("Check the Wi-Fi name, and that the password is 8 to 63 characters.", true);
     return;
@@ -1472,7 +1509,7 @@ const BigFont = (() => {
                         (`set lowconf stop|run`, `set threshold N`, read back from its status / get)
                 OFFSET: AUDIO IN (-100..+100 ms: the input latency, moves every output; the YES + UP/DOWN nudge
                         changes it), MIDI OUT 1, MIDI OUT 2, CLK OUT in ms (-50..+50, per output)
-     NET      two screens, WI-FI and JANK (DOWN below the last row, UP above the first one cross over). WI-FI: the switch (OFF /
+     NET      three screens, WI-FI, JANK and USB ETH (its switch, STATUS, ADDR) (DOWN below the last row, UP above the first one cross over). WI-FI: the switch (OFF /
               ROUTER / OWN NETWORK / SETUP, applied on YES) and per mode: ROUTER (and OFF): NETWORK (-> SCAN), PASSKEY (-> TEXT),
               STATUS (-> NETINFO); OWN: NAME and PASSKEY (-> TEXT), STATUS (-> NETINFO). JANK: its switch (OFF / ON), GROUP, PEERS.
               Until both can be ON together, WI-FI OFF is JANK ON. NO -> MENU.
@@ -1609,6 +1646,8 @@ const OLED = (() => {
                help: [['WI-FI OFF', ''], ['JOIN A WIFI ROUTER', 'JANK RUNS ON ITS CH'], ['OWN WIFI NETWORK', 'TURNS JANK OFF'], ['STOPS THE DEVICE', 'TURNS JANK OFF']] },
     jank: { title: 'JANK', opts: ['OFF', 'ON'], get: c => (netJank(c) ? 1 : 0), live: false,         // the JANK screen's switch, beside WI-FI's (an own network or SETUP excludes it)
             help: [['JANK OFF', ''], ['JANK GROUP NETWORK', '']] },
+    usbnet: { title: 'USB ETH', opts: ['OFF', 'ON'], get: c => (c.net.usbnetOff ? 0 : 1), live: false,   // the USB ETH screen's switch: the computer's network card; a change is a restart of the unit
+              help: [['NO NETWORK CARD', 'THE UNIT RESTARTS'], ['A NETWORK CARD', 'THE UNIT RESTARTS']] },
     inoff: { title: 'AUDIO IN', lo: -100, hi: 100, step: 1, unit: ' MS', get: c => c.inOff,     // input latency: moves every output
              help: ['INPUT LATENCY, MOVES', 'ALL OUTPUTS. + LATER'] },
     out0: { title: 'MIDI OUT 1', lo: -50, hi: 50, step: 1, unit: ' MS', get: c => c.offs[0], help: ['MIDI OUT 1 TIMING', LATER] },
@@ -1695,13 +1734,29 @@ const OLED = (() => {
       }
     } else if (!keep) c.setField(e.field, e.orig);
   }
-  // The two NETWORK screens (docs/netsplit.md): page 0 WI-FI, page 1 JANK. { name, val, act, help } (act = what YES does, null = read-only).
+  // The three NETWORK screens (docs/netsplit.md): page 0 WI-FI, page 1 JANK, page 2 USB ETH. { name, val, act, help } (act = what YES does, null = read-only).
   // WI-FI: its switch row (OFF, ROUTER, OWN NET, SETUP) and the router's NETWORK, PASSKEY, STATUS (or the own network's NAME, PASSKEY, STATUS);
   // JANK: its switch row, GROUP, PEERS. At most 4 rows. Until both can be ON together WI-FI OFF is MODE JANK and JANK OFF is a router client
-  const NET_PAGES = 2;
-  const netTitle = page => (page === 1 ? 'JANK' : 'WI-FI'), netPageNo = page => (page === 1 ? '2/2' : '1/2');
+  const NET_PAGES = 3;
+  const netTitle = page => (page === 2 ? 'USB ETH' : page === 1 ? 'JANK' : 'WI-FI'), netPageNo = page => (page === 2 ? '3/3' : page === 1 ? '2/3' : '1/3');
+  // USB ETH: its switch, STATUS (what the card does now, with the reason when it cannot run) and the unit's address on it (ADDR). usbnetState: 0 WAITING for the
+  // computer, 1 UP, 2 HOST (USB is host: no computer, no card), 3 RESTART (the switch changed, a restart applies it); only read with the switch ON, or RESTART
+  function usbnetRows(c) {
+    const n = c.net, off = !!n.usbnetOff, st = n.usbnetState || 0;
+    let status = 'OFF', help = ['NO NETWORK CARD FOR', 'THE COMPUTER'];
+    if (!off || st === 3) {
+      if (st === 1) { status = 'UP'; help = ['THE COMPUTER OPENED', 'THE NETWORK CARD']; }
+      else if (st === 2) { status = 'NO CARD'; help = ['USB IS HOST: NO', 'COMPUTER, NO CARD']; }
+      else if (st === 3) { status = 'RESTART'; help = ['THE UNIT RESTARTS', 'TO APPLY THE SWITCH']; }
+      else { status = 'WAITING'; help = ['WAITING FOR THE', 'COMPUTER']; }
+    }
+    return [{ name: 'USB ETH', val: off ? 'OFF' : 'ON', act: 'usbnet', help: ['COMPUTER NETWORK CARD', 'A CHANGE RESTARTS'] },
+            { name: 'STATUS', val: status, act: null, help },
+            { name: 'ADDR', val: st === 1 && !off && n.usbnetIp ? n.usbnetIp : '-', act: null, help: ['ADDRESS OF THE UNIT', 'ON THE COMPUTER SIDE'] }];
+  }
   function netRows(c, page) {
     const n = c.net;
+    if (page === 2) return usbnetRows(c);
     if (page === 1) return [{ name: 'JANK', val: !netJank(c) ? 'OFF' : n.jankWait ? 'WAIT' : 'ON', act: 'jank',
                              help: netJank(c) && n.jankWait ? ['WAITING FOR THE ROUTER', '(WI-FI NOT JOINED)'] : netJank(c) && n.lockCh ? ['ON ROUTER CHANNEL ' + n.lockCh, 'GROUP NAMES SESSION'] : ['GROUP NETWORK. WITH', 'A ROUTER: ITS CHANNEL'] },
                             { name: 'GROUP', val: String(n.group), act: 'group', help: ['UNITS ON THE SAME', 'GROUP PLAY TOGETHER'] },
@@ -1783,6 +1838,7 @@ const OLED = (() => {
         const act = rows[ui.ncur].act;
         if (act === 'mode') startEdit(ui, 'netmode', c);
         else if (act === 'jank') startEdit(ui, 'jank', c);
+        else if (act === 'usbnet') startEdit(ui, 'usbnet', c);
         else if (act === 'ssid') { ui.screen = 'scan'; ui.scur = 0; ui.stop = 0; }
         else if (act === 'group') startEdit(ui, 'group', c);
         else if (act === 'pass' || act === 'appass' || act === 'apname') startText(ui, c, act);

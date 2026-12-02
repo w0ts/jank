@@ -45,6 +45,7 @@ enum jo_field {
     JO_F_USBMIDI,       /* the lcd2 layout's menu only: USB MIDI CLOCK, 0 ON, 1 OFF */
     JO_F_PAUSE,         /* AUDIO > PAUSE LEVEL, dBFS -70..-20 (`set pause_db`; the INPUT bar's notch) */
     JO_F_JANK,          /* the JANK screen's switch: 0 OFF, 1 ON (`set jank on|off`) */
+    JO_F_USBNET,        /* the USB ETH screen's switch: 0 OFF, 1 ON (`set usbnet on|off`); a change is a restart of the unit */
     JO_F_EDITS,
     JO_F_SSID = JO_F_EDITS,
     JO_F_PASS,
@@ -56,6 +57,7 @@ enum jo_field {
 enum jo_wifi { JO_WIFI_GOOD = 0, JO_WIFI_WEAK, JO_WIFI_NONE };
 enum jo_bar_state { JO_BAR_OFF = 0, JO_BAR_LISTENING, JO_BAR_LOCKED, JO_BAR_MANUAL };
 enum jo_net_mode { JO_NET_JANK = 0, JO_NET_CLIENT, JO_NET_AP, JO_NET_SETUP };
+enum jo_usbnet { JO_USBNET_WAITING = 0, JO_USBNET_UP, JO_USBNET_HOST, JO_USBNET_RESTART };   /* the card with its switch ON: the computer has not opened it yet / it is up / USB is HOST, no card / the switch changed, a restart applies it */
 
 #define JO_TEXT_MAX 63                    /* the character editor's longest text */
 #define JO_SSID_MAX 32
@@ -87,6 +89,9 @@ struct jo_net {
     uint8_t jank_wait;                    /* JANK is on beside WI-FI and the router is not joined: it waits (the JANK row says WAIT and why) */
     uint8_t lock_ch;                      /* the group is locked on this channel (the router's), 0: not */
     uint8_t jank_on, jank_known;          /* the JANK switch; jank_known 0: not given, JANK is on when WI-FI is OFF (mode JANK), as before the two could be on together */
+    uint8_t usbnet_off;                   /* the USB ETH switch is OFF (0, the default: ON, as every unit before it had the computer's network card) */
+    uint8_t usbnet_state;                 /* enum jo_usbnet (with the switch ON, or RESTART after a change): what the card is doing now */
+    char usbnet_ip[16];                   /* the unit's address on it when UP, "": none */
     char ssid[JO_SSID_MAX + 1];
     char pass[JO_TEXT_MAX + 1];
     char appass[JO_TEXT_MAX + 1];

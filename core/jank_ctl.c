@@ -20,6 +20,7 @@ void jk_cfg_defaults(struct jk_cfg *c)
     c->transport = JK_TRANSPORT_LINK;
     c->quantum = 4;
     c->jank_on = 1;                    /* MODE JANK, as before the WI-FI switch */
+    c->usbnet = 1;                     /* the computer sees the network card, as before the switch */
     c->beat = 1;
     c->beat_latency_ms = JK_BEAT_LATENCY_DEFAULT_MS;
     c->autobar = JK_AUTOBAR_START;
@@ -60,16 +61,31 @@ void jk_cfg_set_net(struct jk_cfg *c, int wifi)
 
 /* the stored byte of JANK (jk_cfg.stored_pad): JK_JANK_MARK | on. An older build kept its Bluetooth setting there (0 or 1) and a release before
  * the split wrote 0: neither carries the mark, and JANK is then the opposite of WI-FI, as it was */
-uint8_t jk_cfg_jank_byte(const struct jk_cfg *c) { return (uint8_t)(JK_JANK_MARK | (c->jank_on ? 1u : 0u)); }
+uint8_t jk_cfg_jank_byte(const struct jk_cfg *c)
+{
+    return (uint8_t)(JK_JANK_MARK | (c->jank_on ? 1u : 0u) | (c->usbnet ? 0u : JK_USBNET_OFF_BIT));
+}
+
+const char *jk_usbnet_state_name(uint8_t st)
+{
+    static const char *const NAME[] = {"off", "waiting", "up", "host", "restart"};
+    return st < sizeof NAME / sizeof NAME[0] ? NAME[st] : "off";
+}
+
+/* USB ETH is independent of the radio: it can be off whatever the two switches are */
+void jk_cfg_set_usbnet(struct jk_cfg *c, int on) { c->usbnet = on ? 1u : 0u; }
 
 void jk_cfg_fix_net(struct jk_cfg *c)
 {
     uint8_t b = c->stored_pad;
     c->wifi_on = c->wifi_on ? 1u : 0u;
-    if ((b & 0xFEu) == JK_JANK_MARK)
+    if ((b & 0xFCu) == JK_JANK_MARK) {
         c->jank_on = b & 1u;
-    else
+        c->usbnet = (b & JK_USBNET_OFF_BIT) ? 0u : 1u;
+    } else {
         c->jank_on = c->wifi_on ? 0u : 1u;
+        c->usbnet = 1u;                /* (an older build's byte: no switch there, the network card was always there) */
+    }
     if (!c->wifi_on && !c->jank_on)
         c->jank_on = 1u;
     c->stored_pad = 0;
@@ -111,6 +127,7 @@ int jk_cfg_stored_differs(const struct jk_cfg *a, const struct jk_cfg *b)
 {
     return memcmp(a, b, JK_CFG_STORED) != 0 || a->usb != b->usb || a->usb_set != b->usb_set || a->source != b->source || a->autobar != b->autobar
            || a->usbmidi != b->usbmidi || a->lowconf != b->lowconf || a->threshold != b->threshold || a->rate != b->rate || a->pause_db != b->pause_db
+           || a->usbnet != b->usbnet   /* (the same: USB ETH's switch is the bit 1 of stored_pad) */
            || a->jank_on != b->jank_on   /* (beyond the 130 stored bytes: JANK's switch is saved in stored_pad, so a change of it alone must still count as a change) */
            || !jla_same(&a->lat, &b->lat);
 }
@@ -223,7 +240,7 @@ static void cmd_get(const struct jk_cfg *c, const struct jk_snapshot *s, struct 
     put(w, "lowconf=%s\nthreshold=%u\npause_db=%d\nrate=%s\nfollower=%s\nskip=%s\ngraded=%s\nnewsong=%s\n", lowconf_name(c->lowconf), c->threshold,
         c->pause_db, on_off(c->rate), c->follower ? "robust" : "tuned", SKIP_NAME[c->skip < 3u ? c->skip : 0u], on_off(c->graded), on_off(c->newsong));
     put(w, "usb=%s\nsource=%s\nline_gain=%d\n", jur_usb_name(c->usb), jur_src_name(c->source), c->line_gain_db);
-    put(w, "wifi=%s\njank=%s\nnet=%s\nssid=%s\npass=%s\n", on_off(c->wifi_on), on_off(c->jank_on), c->wifi_on ? "wifi" : "jank", c->ssid, c->pass[0] ? "set" : "none");
+    put(w, "wifi=%s\njank=%s\nusbnet=%s\nnet=%s\nssid=%s\npass=%s\n", on_off(c->wifi_on), on_off(c->jank_on), on_off(c->usbnet), c->wifi_on ? "wifi" : "jank", c->ssid, c->pass[0] ? "set" : "none");
     const struct jk_nets *nets = nets_of(s);
     put(w, "nets=%u\n", (unsigned)nets->n);                   /* the saved networks, by name (never their passwords) */
     for (uint8_t i = 0; i < nets->n && i < JK_NETS_MAX; i++)
@@ -401,6 +418,7 @@ static void cmd_status(const struct jk_cfg *c, const struct jk_snapshot *s, uint
     put(w, "wifi=%u\n", s->wifi_up);
     put_ip(w, "wifi_ip", s->wifi_ip);
     put(w, "wifi_rssi=%d\nwifi_channel=%u\nwifi_ssid=%s\n", s->wifi_rssi, s->wifi_channel, s->wifi_ssid);
+    put(w, "usbnet_state=%s\n", jk_usbnet_state_name(s->usbnet_state));
     put(w, "jank_wait=%u\nlock_ch=%u\nlock_tx=%lu\nlock_rx=%lu\n", s->jank_wait, s->lock_ch, (unsigned long)s->lock_tx, (unsigned long)b->st.lock_in);
     put_bridge_stats(&b->st, w);
     put(w, "tx_fail=%lu\nqueue_full=%lu\nscan_lost=%lu\n", (unsigned long)s->tx_fail, (unsigned long)s->queue_full, (unsigned long)s->scan_lost);
@@ -547,6 +565,13 @@ static int set_value(struct jk_cfg *c, const char *key, const char *val)
             jk_cfg_set_wifi(c, on);
         else
             jk_cfg_set_jank(c, on);
+        return 0;
+    }
+    if (!strcmp(key, "usbnet")) {                        /* USB ETH: the computer's network card (a restart of the USB side) */
+        uint8_t on = 0;
+        if (parse_on_off(val, &on))
+            return -1;
+        jk_cfg_set_usbnet(c, on);
         return 0;
     }
     if (!strcmp(key, "filter"))

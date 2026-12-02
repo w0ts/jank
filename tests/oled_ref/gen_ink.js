@@ -55,6 +55,7 @@ function setters(s, log) {
     else if (f === 'inoff') s.inOff = v; else if (f === 'out0') s.offs[0] = v; else if (f === 'out1') s.offs[1] = v;
     else if (f === 'out2') s.offs[2] = v; else if (f === 'rate') s.rate = v;
     else if (f === 'netmode') { if (v === 3) { if (n.mode !== 3) n.prev = n.mode; n.mode = 3; } else n.mode = v; if (n.jankOn !== undefined) { if (v === 0) n.jankOn = true; else if (v >= 2) n.jankOn = false; } }
+    else if (f === 'usbnet') n.usbnetOff = !v;
     else if (f === 'jank') { if (v) { if (n.mode < 2) n.jankOn = true; } else { n.jankOn = false; if (n.mode === 0) n.mode = 1; } }
     else if (f === 'group') n.group = v + 1; else if (f === 'insrc') s.inSrc = v; else if (f === 'usbrole') s.usbRole = v;
     else if (f === 'autobar') s.autoBar = v; else if (f === 'usbmidi') s.usbMidi = v;
@@ -266,6 +267,17 @@ scenario('net own net turns jank off', s => { s.net.mode = 1; s.net.jankOn = tru
 scenario('net jank on beside own net', s => { s.net.mode = 2; s.net.jankOn = false; }, [...presses(toNet), ['press', 'down', 10], ['press', 'down', 11], ['press', 'down', 12], ['press', 'down', 13], ['press', 'yes', 14], ['press', 'down', 15], ['press', 'yes', 16], draw(17), draw(1200)]);
 scenario('net jank waits', audio({ net: Object.assign(baseState().net, { mode: 1, jankOn: true, jankWait: true }) }), [...presses(toNet), ['press', 'down', 10], ['press', 'down', 11], ['press', 'down', 12], ['press', 'down', 13], draw(14)]);
 scenario('net jank locked', audio({ net: Object.assign(baseState().net, { mode: 1, jankOn: true, lockCh: 11 }) }), [...presses(toNet), ['press', 'down', 10], ['press', 'down', 11], ['press', 'down', 12], ['press', 'down', 13], draw(14)]);
+// the third screen, USB ETH: eight DOWNs from the WI-FI screen's first row (WI-FI has 4 rows, JANK 3) land on its switch; the card waiting, up, off, USB host, a change pending
+const toUsbEth = [...toNet, ...Array(8).fill('down')];
+const usbnet = o => audio({ net: Object.assign(baseState().net, o) });
+scenario('net usbeth waiting', null, [...presses(toUsbEth), draw(10), ['press', 'down', 11], draw(12), ['press', 'down', 13], draw(14)]);
+scenario('net usbeth up', usbnet({ usbnetState: 1, usbnetIp: '169.254.101.37' }), [...presses(toUsbEth), draw(10), ['press', 'down', 11], draw(12), ['press', 'down', 13], draw(14)]);
+scenario('net usbeth off', usbnet({ usbnetOff: true }), [...presses(toUsbEth), draw(10), ['press', 'down', 11], draw(12), ['press', 'down', 13], draw(14)]);
+scenario('net usbeth host', usbnet({ usbnetState: 2 }), [...presses(toUsbEth), ['press', 'down', 10], draw(11)]);
+scenario('net usbeth restart', usbnet({ usbnetOff: true, usbnetState: 3 }), [...presses(toUsbEth), ['press', 'down', 10], draw(11), ['press', 'down', 12], draw(13)]);
+scenario('net usbeth switch', null, [...presses(toUsbEth), ['press', 'yes', 10], draw(11), ['press', 'up', 12], draw(13), ['press', 'yes', 14], draw(15), ['press', 'yes', 16], ['press', 'down', 17], ['press', 'yes', 18], draw(19)]);
+scenario('net usbeth switch cancel', null, [...presses(toUsbEth), ['press', 'yes', 10], ['press', 'up', 11], ['press', 'no', 12], draw(13)]);
+scenario('net usbeth up from jank', null, [...presses([...toNet, 'down', 'down', 'down', 'down', 'down', 'down', 'down']), draw(10), ['press', 'down', 11], draw(12), ['press', 'up', 13], ['press', 'up', 14], draw(15)]);
 scenario('net client', audio({ net: Object.assign(baseState().net, { mode: 1 }) }), [...presses(toNet), draw(10), ...walk(['down', 'down', 'down', 'down'], 20)]);
 scenario('net client connecting', audio({ net: Object.assign(baseState().net, { mode: 1, status: 'CONNECTING', pass: 'abc', ssid: 'A Very Long Network Name' }) }),
          [...presses(toNet), draw(10), ...walk(['down', 'down', 'down', 'yes'], 20), ['press', 'no', 70], draw(71)]);

@@ -31,7 +31,7 @@ struct stats {
     } while (0)
 
 static const char *const FIELD_NAMES[JO_F_COUNT] = {"netmode", "inoff", "out0", "out1", "out2", "rate", "threshold", "gain", "ltmode", "bright",
-                                                    "sleep", "group", "lowconf", "insrc", "usbrole", "autobar", "usbmidi", "pause", "jank", "ssid", "pass", "appass",
+                                                    "sleep", "group", "lowconf", "insrc", "usbrole", "autobar", "usbmidi", "pause", "jank", "usbnet", "ssid", "pass", "appass",
                                                     "apname"};
 
 /* one case's world, as gen_cases.js's world(): the state the setters change, and the log of calls */
@@ -85,6 +85,7 @@ static void set_field(void *user, enum jo_field f, int v)
                 c->net.jank_on = 0;
         }
         break;
+    case JO_F_USBNET: c->net.usbnet_off = (uint8_t)!v; break;
     case JO_F_JANK:
         if (v) {
             if (c->net.mode < 2) {
@@ -283,6 +284,9 @@ static void parse_state(struct jo_ctx *c, const char *key, const char *v)
     else if (!strcmp(key, "net.jankWait")) n->jank_wait = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.lockCh")) n->lock_ch = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.jankOn")) n->jank_known = 1, n->jank_on = (uint8_t)atoi(v);
+    else if (!strcmp(key, "net.usbnetOff")) n->usbnet_off = (uint8_t)atoi(v);
+    else if (!strcmp(key, "net.usbnetState")) n->usbnet_state = (uint8_t)atoi(v);
+    else if (!strcmp(key, "net.usbnetIp")) snprintf(n->usbnet_ip, sizeof n->usbnet_ip, "%s", v);
     else if (!strcmp(key, "net.group")) n->group = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.apClients")) n->ap_clients = atoi(v);
     else if (!strcmp(key, "net.ssid")) snprintf(n->ssid, sizeof n->ssid, "%s", v);

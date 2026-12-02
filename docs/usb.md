@@ -7,6 +7,14 @@ FAT16 volume of 4 MB that is stored nowhere (`core/jank_vdrive.h`, `main/drive.c
 - **No serial port.** The S3 has 5 IN endpoints including EP0; NCM takes 2, MIDI 1 and the drive 1. The control line
   goes as SysEx on the MIDI port instead (`core/jank_sysex.h`: `F0 7D 'J' 'K'`, 7-bit text, `F7`, 30 characters a
   frame).
+- **USB ETH, the network adapter's switch** (`set usbnet on|off`, default on; the USB ETH screen of the device, the Digitone's menu and the
+  Manager page). The adapter is in the USB description the computer reads when it enumerates the unit, and TinyUSB (esp_tinyusb) takes that
+  description once, at `tinyusb_driver_install`: so the switch is read at each start (`usb.c`: `CONFIG_DESC_NET` / `CONFIG_DESC_NONET`) and a
+  change is applied by a restart, as the USB role is. With USB ETH off the computer sees MIDI, the audio device and the drive only (their
+  interfaces number from 0, the endpoints stay), `tinyusb_net_init` is not called and the bridge sends nothing to the computer's network. The
+  USB MIDI, audio and drive interfaces are the same before and after; no switch at run time without a re-enumeration, which is the restart.
+  `status` says `usbnet_state=off|waiting|up|host|restart`: `waiting` until the computer opens the network (TinyUSB's `tud_network_init_cb`),
+  `host` when the unit is a USB host (no computer, no adapter), `restart` when the switch was changed and the restart has not happened.
 - **Clock to the computer.** The timer interrupt that writes the UART also queues the bytes for USB; a task hands them
   to TinyUSB, which cannot be called from an interrupt.
 - **USB ID.** Espressif's VID with a made-up PID, `0x4A4B`: fine on one's own desk, not for distribution.

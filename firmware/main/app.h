@@ -47,6 +47,8 @@ typedef void (*usb_line_fn)(const uint8_t *data, size_t n);
 esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, usb_line_fn serial_rx);
 const char *usb_unit_name(void);                    /* "Jank-XXXX" (the MAC's last two octets), "Jank" before usb_start */
 int usb_up(void);
+int usb_net_present(void);                                           /* USB ETH: the network card is in this start's USB description and a computer is on the cable */
+uint8_t usb_net_state(int sw_on);                                    /* enum jk_usbnet_state: what the card does now; sw_on: the switch as the settings have it */
 /* wsvc.c: the Wi-Fi diagnostics service (core/jank_wsvc.h), MODE WIFI only: the bridge task and the control task meet in its queues */
 #define WSVC_NOT_OURS 0
 #define WSVC_SEND_ARP 1                /* an ARP reply is in out (*out_len bytes): send it */

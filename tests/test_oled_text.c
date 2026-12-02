@@ -297,7 +297,7 @@ static void test_net(void)
     p = render(&w, 0, "net wifi screen");
     CHECK(p->flags == JOT_F_TITLE && p->sel == 1 && p->n == 7, "net: flags %u sel %u n %u", p->flags, p->sel, p->n);
     CHECK(w.ui.npage == 0, "the WI-FI screen opens first");
-    LINE(p, 0, "WI-FI  1/2");
+    LINE(p, 0, "WI-FI  1/3");
     LINE(p, 1, "WI-FI  OFF");
     LINE(p, 2, "NETWORK  TESTNET-5G-E");
     LINE(p, 3, "PASSKEY  ******");
@@ -307,7 +307,7 @@ static void test_net(void)
     world_press(&w, JO_DOWN, 4);                /* below the last row: the JANK screen's first row */
     p = render(&w, 0, "net jank screen");
     CHECK(w.ui.npage == 1 && w.ui.ncur == 0 && p->sel == 1, "DOWN below WI-FI's last row crosses to JANK: page %u row %u", w.ui.npage, w.ui.ncur);
-    LINE(p, 0, "JANK  2/2");
+    LINE(p, 0, "JANK  2/3");
     LINE(p, 1, "JANK  ON");
     LINE(p, 2, "GROUP  1");
     LINE(p, 3, "PEERS  2");
@@ -319,8 +319,63 @@ static void test_net(void)
     CHECK(p->sel == 2, "net group: sel %u", p->sel);
     LINE(p, 5, "UNITS ON THE SAME");
     LINE(p, 6, "GROUP PLAY TOGETHER");
+    world_press(&w, JO_DOWN, 1);                /* the last row of the JANK screen */
+    CHECK(w.ui.npage == 1 && w.ui.ncur == 2, "DOWN to JANK's last row: page %u row %u", w.ui.npage, w.ui.ncur);
+    world_press(&w, JO_DOWN, 1);                /* below it: the USB ETH screen's first row (the third page) */
+    p = render(&w, 0, "net usb eth screen");
+    CHECK(w.ui.npage == 2 && w.ui.ncur == 0 && p->sel == 1, "DOWN below JANK's last row crosses to USB ETH: page %u row %u", w.ui.npage, w.ui.ncur);
+    LINE(p, 0, "USB ETH  3/3");
+    LINE(p, 1, "USB ETH  ON");
+    LINE(p, 2, "STATUS  WAITING");
+    LINE(p, 3, "ADDR  -");
+    LINE(p, 4, "");
+    LINE(p, 5, "COMPUTER NETWORK CARD");
+    LINE(p, 6, "A CHANGE RESTARTS");
+    world_press(&w, JO_DOWN, 1);
+    p = render(&w, 0, "net usb eth status");
+    CHECK(p->sel == 2, "usb eth status: sel %u", p->sel);
+    LINE(p, 5, "WAITING FOR THE");
+    LINE(p, 6, "COMPUTER");
+    w.c.net.usbnet_state = JO_USBNET_UP;
+    snprintf(w.c.net.usbnet_ip, sizeof w.c.net.usbnet_ip, "169.254.101.37");
+    p = render(&w, 0, "net usb eth up");
+    LINE(p, 2, "STATUS  UP");
+    LINE(p, 3, "ADDR  169.254.101.37");
+    LINE(p, 5, "THE COMPUTER OPENED");
+    LINE(p, 6, "THE NETWORK CARD");
+    w.c.net.usbnet_state = JO_USBNET_HOST;
+    p = render(&w, 0, "net usb eth host");
+    LINE(p, 2, "STATUS  NO CARD");
+    LINE(p, 3, "ADDR  -");
+    LINE(p, 5, "USB IS HOST: NO");
+    LINE(p, 6, "COMPUTER, NO CARD");
+    w.c.net.usbnet_state = JO_USBNET_WAITING;
+    world_press(&w, JO_UP, 1);
+    world_press(&w, JO_YES, 1);                 /* the switch: an edit, OFF / ON */
+    p = render(&w, 0, "net usb eth edit");
+    LINE(p, 0, "USB ETH");
+    world_press(&w, JO_UP, 1);                  /* (the choice list: OFF above ON) */
+    world_press(&w, JO_YES, 1);
+    CHECK(w.c.net.usbnet_off == 1 && w.ui.screen == JO_NET, "choosing OFF turns the switch off: off %u", w.c.net.usbnet_off);
+    p = render(&w, 0, "net usb eth off");
+    LINE(p, 1, "USB ETH  OFF");
+    LINE(p, 2, "STATUS  OFF");
+    LINE(p, 5, "COMPUTER NETWORK CARD");
+    world_press(&w, JO_DOWN, 1);
+    p = render(&w, 0, "net usb eth off status");
+    LINE(p, 5, "NO NETWORK CARD FOR");
+    LINE(p, 6, "THE COMPUTER");
+    w.c.net.usbnet_state = JO_USBNET_RESTART;   /* a change not applied yet: the status says so, whatever the switch */
+    p = render(&w, 0, "net usb eth restart");
+    LINE(p, 2, "STATUS  RESTART");
+    LINE(p, 5, "THE UNIT RESTARTS");
+    LINE(p, 6, "TO APPLY THE SWITCH");
     world_press(&w, JO_DOWN, 5);                /* the last row of the last screen: stays */
-    CHECK(w.ui.npage == 1 && w.ui.ncur == 2, "DOWN at the end stays: page %u row %u", w.ui.npage, w.ui.ncur);
+    CHECK(w.ui.npage == 2 && w.ui.ncur == 2, "DOWN at the end stays: page %u row %u", w.ui.npage, w.ui.ncur);
+    w.c.net.usbnet_off = 0;
+    w.c.net.usbnet_state = JO_USBNET_WAITING;
+    world_press(&w, JO_UP, 3);                  /* above USB ETH's first row: JANK's last row */
+    CHECK(w.ui.npage == 1 && w.ui.ncur == 2, "UP above USB ETH's first row crosses to JANK's last: page %u row %u", w.ui.npage, w.ui.ncur);
     world_press(&w, JO_UP, 2);
     world_press(&w, JO_UP, 1);                  /* above JANK's first row: WI-FI's last row */
     CHECK(w.ui.npage == 0 && w.ui.ncur == 3, "UP above JANK's first row crosses to WI-FI's last: page %u row %u", w.ui.npage, w.ui.ncur);

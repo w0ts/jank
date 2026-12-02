@@ -54,20 +54,32 @@ enum { STR_LANG, STR_MAKER, STR_PRODUCT, STR_SERIAL, STR_DISK, STR_NET, STR_MAC,
 _Static_assert(STR_COUNT <= 8, "esp_tinyusb takes at most 8 string descriptors");
 enum { ITF_NET, ITF_NET_DATA, ITF_MIDI, ITF_MIDI_STREAM, ITF_DISK, ITF_AUDIO, ITF_AUDIO_STREAM, ITF_TOTAL };
 enum { EP_NET_NOTIF = 1, EP_NET_DATA, EP_MIDI, EP_DISK, EP_AUDIO };
-#define CONFIG_LEN (TUD_CONFIG_DESC_LEN + TUD_CDC_NCM_DESC_LEN + TUD_MIDI_DESC_LEN + TUD_MSC_DESC_LEN + UAC_DESC_LEN)
+#define CONFIG_LEN_NET (TUD_CONFIG_DESC_LEN + TUD_CDC_NCM_DESC_LEN + TUD_MIDI_DESC_LEN + TUD_MSC_DESC_LEN + UAC_DESC_LEN)
+#define CONFIG_LEN_NONET (CONFIG_LEN_NET - TUD_CDC_NCM_DESC_LEN)
+#define NET_ITFS 2   /* the network card's two interfaces (ITF_NET, ITF_NET_DATA): the others number from 0 when it is not there */
 
 static const char *STRINGS[STR_COUNT] = {
     [STR_LANG] = "\x09\x04", [STR_MAKER] = "Jank", [STR_PRODUCT] = "Jank", [STR_SERIAL] = NULL,
     [STR_DISK] = "Jank page", [STR_NET] = "Jank network", [STR_MAC] = "", [STR_MIDI] = "Jank",
 };
 
-static const uint8_t CONFIG_DESC[] = {
-    TUD_CONFIG_DESCRIPTOR(1, ITF_TOTAL, 0, CONFIG_LEN, 0, 500),
+/* The USB description with the network card (USB ETH on, the default) and without it (USB ETH off: the computer sees MIDI, the audio device and the disk, no
+ * network card). The card is part of the description the computer reads when it enumerates the unit, so USB ETH is chosen at each start (cfg.usbnet, like the
+ * USB role) and a change applies at the next one. Same endpoints in both; without the card the interfaces number from 0. */
+#define MIDI_DISK_AUDIO(base)                                          \
+    TUD_MIDI_DESCRIPTOR(ITF_MIDI - (base), STR_MIDI, EP_MIDI, 0x80 | EP_MIDI, 64), \
+    TUD_MSC_DESCRIPTOR(ITF_DISK - (base), STR_DISK, EP_DISK, 0x80 | EP_DISK, 64),  \
+    UAC_DESCRIPTOR(ITF_AUDIO - (base), STR_MIDI, EP_AUDIO)
+static const uint8_t CONFIG_DESC_NET[] = {
+    TUD_CONFIG_DESCRIPTOR(1, ITF_TOTAL, 0, CONFIG_LEN_NET, 0, 500),
     TUD_CDC_NCM_DESCRIPTOR(ITF_NET, STR_NET, STR_MAC, 0x80 | EP_NET_NOTIF, 64, EP_NET_DATA, 0x80 | EP_NET_DATA, 64, CFG_TUD_NET_MTU),
-    TUD_MIDI_DESCRIPTOR(ITF_MIDI, STR_MIDI, EP_MIDI, 0x80 | EP_MIDI, 64),
-    TUD_MSC_DESCRIPTOR(ITF_DISK, STR_DISK, EP_DISK, 0x80 | EP_DISK, 64),
-    UAC_DESCRIPTOR(ITF_AUDIO, STR_MIDI, EP_AUDIO),
+    MIDI_DISK_AUDIO(0),
 };
+static const uint8_t CONFIG_DESC_NONET[] = {
+    TUD_CONFIG_DESCRIPTOR(1, ITF_TOTAL - NET_ITFS, 0, CONFIG_LEN_NONET, 0, 500),
+    MIDI_DISK_AUDIO(NET_ITFS),
+};
+_Static_assert(sizeof CONFIG_DESC_NET == CONFIG_LEN_NET && sizeof CONFIG_DESC_NONET == CONFIG_LEN_NONET, "the configuration descriptors are as long as their length says");
 
 static char s_name[JK_UNIT_NAME_MAX + 1], s_name_disk[JK_UNIT_NAME_MAX + 8], s_name_net[JK_UNIT_NAME_MAX + 10];   /* "Jank-6DE0" or "Jank-<the name>", "... page", "... network" (usb_start fills them) */
 const char *usb_unit_name(void) { return s_name[0] ? s_name : "Jank"; }
@@ -86,12 +98,20 @@ static volatile uint8_t s_host_spoke;      /* a control line came from the compu
 static DRAM_ATTR uint8_t s_ring[RING_SIZE];
 static DRAM_ATTR uint32_t s_head, s_tail, s_dropped;
 static uint8_t s_host;
+static uint8_t s_net_on;                   /* the network card is in the description of this start (USB ETH was on at it) */
+static volatile uint8_t s_net_open;        /* the computer opened the network (tud_network_init_cb): cleared when the cable is gone */
 
 static esp_err_t on_frame(void *buf, uint16_t len, void *ctx)
 {
     (void)ctx;
     s_rx(buf, len);
     return ESP_OK;
+}
+
+static void on_net_open(void *ctx)
+{
+    (void)ctx;
+    s_net_open = 1;
 }
 
 static void on_tx_done(void *token, void *ctx)
@@ -337,7 +357,7 @@ esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, 
 {
     tinyusb_config_t cfg = TINYUSB_DEFAULT_CONFIG();
     cfg.task.xCoreID = 0;             /* TinyUSB's task and the USB interrupt it installs: off the clock's core 1 */
-    tinyusb_net_config_t net = {.on_recv_callback = on_frame, .free_tx_buffer = on_tx_done};
+    tinyusb_net_config_t net = {.on_recv_callback = on_frame, .on_init_callback = on_net_open, .free_tx_buffer = on_tx_done};
     esp_err_t e;
     s_host = (uint8_t)(usbrole_boot() == JUR_STACK_HOST);
     if (s_host) {
@@ -379,7 +399,12 @@ esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, 
     s_push_out = xMessageBufferCreate(PUSH_OUT_SIZE);
     if (!s_text_out || !s_text_lock || !s_push_out)
         return ESP_ERR_NO_MEM;
-    cfg.descriptor.full_speed_config = CONFIG_DESC;
+    {
+        struct jk_cfg usb_cfg;
+        app_cfg_get(&usb_cfg);
+        s_net_on = usb_cfg.usbnet != 0;     /* USB ETH, as saved: the description has the card or not */
+    }
+    cfg.descriptor.full_speed_config = s_net_on ? CONFIG_DESC_NET : CONFIG_DESC_NONET;
     /* the unit's own name, "Jank-XXXX" (the last two octets of its MAC, as the FM-1's FM1-XXXX), or "Jank-" and the name the User gave it: two Janks on one computer are
      * two MIDI devices, two audio devices, two disks and two networks, never one that CoreMIDI / CoreAudio / Finder fold into
      * the other (the serial and the disk's volume id are per unit already). The maker stays "Jank". */
@@ -409,7 +434,7 @@ esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, 
      * only then returns, so a MAC set earlier is lost and the computer reads an empty one. The host reads strings well
      * after this returns. */
     e = tinyusb_driver_install(&cfg);
-    if (e == ESP_OK)
+    if (e == ESP_OK && s_net_on)
         e = tinyusb_net_init(&net);
     if (e == ESP_OK && xTaskCreatePinnedToCore(midi_task, "usb_midi", 4096, NULL, MIDI_TASK_PRIO, &s_task, MIDI_TASK_CORE) != pdPASS)
         e = ESP_ERR_NO_MEM;
@@ -421,6 +446,25 @@ esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, 
 }
 
 int usb_up(void) { return !s_host && tud_mounted(); }
+
+/* USB ETH: the card is there (in this start's description) and a computer is on the cable: frames can go to it */
+int usb_net_present(void) { return !s_host && s_net_on && tud_mounted(); }
+
+/* what the card does now, with the switch (sw_on) as the settings have it. A host (no computer) has no card; a switch that differs from the description of this
+ * start is a change a restart applies. The network is "up" once the computer has opened it (tud_network_init_cb), which a lost cable ends. Not measured on the
+ * computer's side: whether the computer's interface is configured */
+uint8_t usb_net_state(int sw_on)
+{
+    if (s_host)
+        return sw_on ? JK_USBNET_HOST : JK_USBNET_OFF;
+    if ((sw_on != 0) != (s_net_on != 0))
+        return JK_USBNET_RESTART;
+    if (!s_net_on)
+        return JK_USBNET_OFF;
+    if (!tud_mounted())
+        s_net_open = 0;
+    return s_net_open ? JK_USBNET_UP : JK_USBNET_WAITING;
+}
 
 int usb_host_spoke(void) { return s_host_spoke; }
 int usb_is_host(void) { return s_host; }
@@ -436,6 +480,8 @@ void usb_beat_line(const char *text, size_t n)
 
 esp_err_t usb_send(const uint8_t *eth, size_t len, void *token)
 {
+    if (!s_net_on)                       /* no card in this start's description: nothing can go to a computer's network */
+        return ESP_ERR_INVALID_STATE;
     return tinyusb_net_send_async((void *)eth, (uint16_t)len, token);
 }
 
