@@ -85,6 +85,8 @@ struct jhd {
     uint32_t live_selects;             /* track selects sent */
     uint32_t live_pushes;              /* note pushes received */
     uint32_t live_notes;               /* notes in them */
+    uint32_t push_age_n, push_age_sum_us, push_age_max_us;   /* a push's age: us from the Digitone's last MIDI clock tick to the push's arrival (lag measurement, 2026-12-03) */
+    uint32_t push_gap_max_us, push_gap_over50;                 /* the longest wait between two pushes while the clock runs; gaps over 50 ms */
     uint32_t live_dropped;             /* requests that found no room in the Digitone's packet FIFO, and were not sent */
     uint32_t live_reads;               /* active-track reads sent (FOLLOW) */
     uint32_t live_msgs;                /* messages the Launchpad logic made (shown on Jank's screen if it has one; the Digitone's MESSAGE command is not used yet) */
@@ -150,6 +152,8 @@ void jhd_init(struct jhd *d);
 /* the record as `key=value` lines (the style of `status`), a NUL-terminated string in out (cap bytes, cut to fit); returns its
  * length. Unused device slots print nothing; unprintable characters in a name print as '.' */
 size_t jhd_format(const struct jhd *d, char *out, size_t cap);
+/* a note push arrived age_us after the Digitone's last clock tick (0: none running) and gap_us after the previous push: the lag measurement */
+void jhd_push_lag(struct jhd *d, uint32_t age_us, uint32_t gap_us);
 /* `hostdiag_start=ok` (step 0) or `hostdiag_start=failed:<step name>,err:<esp_err_t>`: why a host start failed, kept in flash apart from the
  * record (the restart that follows a failure must not lose it). Same cut-to-fit rules as jhd_format; returns the length */
 size_t jhd_format_failure(uint8_t step, int32_t err, char *out, size_t cap);

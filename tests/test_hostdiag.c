@@ -362,6 +362,21 @@ static void test_rate_line(void)
     CHECK(l && strchr(l, '\n') - l < 170);                           /* compact: the diag has 2040 bytes in all */
 }
 
+/* the push lag line: ages in us from the last clock tick, the longest gap between pushes, gaps over 50 ms; a push with no clock running counts as neither */
+static void test_push_lag(void)
+{
+    struct jhd d;
+    char out[2048];
+    jhd_init(&d);
+    jhd_push_lag(&d, 0, 0);
+    jhd_push_lag(&d, 8000, 0);
+    jhd_push_lag(&d, 20000, 33000);
+    jhd_push_lag(&d, 5000, 90000);
+    jhd_push_lag(&d, 0, 400000);       /* the clock stopped: not a stall */
+    jhd_format(&d, out, sizeof out);
+    CHECK(strstr(out, "hostdiag_pushlag=n:3,age_mean_us:11000,age_max_us:20000,gap_max_us:90000,gap_over50:1\n"));
+}
+
 int main(void)
 {
     test_rate_line();
@@ -373,6 +388,7 @@ int main(void)
     test_the_pattern_line();
     test_the_transport_line();
     test_the_menu_line();
+    test_push_lag();
     test_roles_and_claim_error();
     test_truncation_and_hostile_names();
     test_valid_blob();

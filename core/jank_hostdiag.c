@@ -113,6 +113,9 @@ size_t jhd_format(const struct jhd *d, char *out, size_t cap)
             (unsigned long)d->live_plays, (unsigned long)d->live_selects, (unsigned long)d->live_pushes, (unsigned long)d->live_notes,
             (unsigned long)d->live_dropped, (unsigned long)d->live_reads, (unsigned long)d->live_msgs, (unsigned long)d->live_msgs_sent, d->live_msg_ok);
     }
+    put(out, cap, &n, "hostdiag_pushlag=n:%lu,age_mean_us:%lu,age_max_us:%lu,gap_max_us:%lu,gap_over50:%lu\n", (unsigned long)d->push_age_n,
+        (unsigned long)(d->push_age_n ? d->push_age_sum_us / d->push_age_n : 0u), (unsigned long)d->push_age_max_us, (unsigned long)d->push_gap_max_us,
+        (unsigned long)d->push_gap_over50);
     put(out, cap, &n, "hostdiag_scale=dn2:%u,root:%d,reads:%lu,sets:%lu,read_ok:%u,set_ok:%u\n", d->dn2_scale, d->dn2_root_known ? (int)d->dn2_root : -1,
         (unsigned long)d->live_scale_reads, (unsigned long)d->live_scale_sets, d->scale_ok, d->scale_set_ok);
     put(out, cap, &n, "hostdiag_steps=edits:%lu,reads:%lu,busy:%lu,refused:%lu,mixreads:%lu,mixsets:%lu\n", (unsigned long)d->live_edits, (unsigned long)d->live_pagereads,
@@ -170,4 +173,20 @@ size_t jhd_format(const struct jhd *d, char *out, size_t cap)
             v->in_last[2], v->in_last[3]);
     }
     return n;
+}
+
+/* a push reached jank `age_us` after the Digitone's last clock tick (0: no clock running) and `gap_us` after the previous push (0: the first) */
+void jhd_push_lag(struct jhd *d, uint32_t age_us, uint32_t gap_us)
+{
+    if (age_us) {
+        d->push_age_n++;
+        d->push_age_sum_us += age_us > 1000000u ? 1000000u : age_us;
+        if (age_us > d->push_age_max_us)
+            d->push_age_max_us = age_us;
+    }
+    if (gap_us && age_us) {            /* (a pause with the clock stopped is not a stall) */
+        if (gap_us > d->push_gap_max_us)
+            d->push_gap_max_us = gap_us;
+        d->push_gap_over50 += gap_us > 50000u;
+    }
 }

@@ -11,6 +11,7 @@
  * its USB port, its cable number (1: the Launchpad's "MIDI" port, measured), the Launchpad taking lights SETTLE_MS after the Programmer mode message. */
 #include <string.h>
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "app.h"
@@ -138,6 +139,7 @@ static void ensure_init(void)
     s_ready = 1;
 }
 
+static int64_t s_clock_us;             /* when the Digitone's last MIDI clock tick arrived (esp_timer, us) */
 static uint32_t now_ms(void) { return (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS); }
 
 /* the waiting packets go out as far as the Digitone's queue has room (beyond the clock's reserve) */
@@ -494,6 +496,13 @@ static void dn2_sysex(void)
         g_hostdiag.live_ign_len = (uint16_t)s_sx.n;
     } else if (k == JDL_IN_PUSH) {
         g_hostdiag.live_pushes++;
+        {   /* lag measurement: how long after the Digitone's last clock tick this push came, and the gap since the last one (usb stats: hostdiag_pushlag) */
+            static int64_t last_push_us;
+            int64_t t = esp_timer_get_time();
+            uint32_t age = s_clock_us && t - s_clock_us < 500000 ? (uint32_t)(t - s_clock_us) + 1u : 0u;
+            jhd_push_lag(&g_hostdiag, age, last_push_us ? (uint32_t)(t - last_push_us) : 0u);
+            last_push_us = t;
+        }
         g_hostdiag.live_notes += (uint32_t)count;
         jlapp_tick(&s_app, now_ms());
         jlapp_on_push(&s_app, notes, count);
@@ -846,7 +855,9 @@ void usb_lp_rx(enum jlapp_role r, const uint8_t *packets, size_t n)
             g_hostdiag.dn2_msgs++;
             if (jd2_sx_feed(&s_sx, packets + i))   /* the Digitone's SysEx; of its MIDI only the real-time bytes below (no channel, no notes) */
                 dn2_sysex();
-            if ((packets[i] & 0x0Fu) == 0x0Fu) {   /* a single real-time byte: Start, Continue, Stop, clock: the step modes' playhead follows the Digitone's transport */
+            if ((packets[i] & 0x0Fu) == 0x0Fu) {
+                if (packets[i + 1] == 0xF8u)
+                    s_clock_us = esp_timer_get_time();   /* a single real-time byte: Start, Continue, Stop, clock: the step modes' playhead follows the Digitone's transport */
                 jlapp_tick(&s_app, now_ms());
                 jlapp_on_dn2_rt(&s_app, packets[i + 1]);
             }
