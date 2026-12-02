@@ -293,8 +293,8 @@ static void edit(struct jot_page *p, const struct jo_ui *ui, const struct jo_ctx
 static void net(struct jot_page *p, const struct jo_ui *ui, const struct jo_ctx *c)
 {
     struct jo_net_row rows[4];
-    int n = jo_net_rows(c, rows);
-    title(p, "NETWORK", NULL);
+    int n = jo_net_rows(c, ui->npage, rows);
+    title(p, jo_net_title(ui->npage), jo_net_pageno(ui->npage));
     for (int i = 0; i < n; i++) {
         char val[JO_TEXT_MAX + 8];
         fit(rows[i].val, (ROW_VAL_PX - jo_text_w(rows[i].name, 1)) / OLED_CW, val, sizeof val);
@@ -311,7 +311,7 @@ static void scan(struct jot_page *p, const struct jo_ui *ui, const struct jo_ctx
     int n = c->net.nscan < JO_SCAN_MAX ? c->net.nscan : JO_SCAN_MAX, top = jo_clampi(ui->stop, ui->scur - ROWS + 1, ui->scur);
     if (n)
         snprintf(right, sizeof right, "%d/%d", ui->scur + 1, n);
-    title(p, "NETWORK", right);
+    title(p, "WI-FI", right);
     if (!n) {
         put_c(p, 3, "NO NETWORKS");
         return;

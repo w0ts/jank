@@ -6,8 +6,9 @@
 
 static const char *const RATES[] = {"1/4", "1/8", "1/16", "1/32", "24 PPQN"};
 const char *const jo_rates_short[5] = {"1/4", "1/8", "1/16", "1/32", "24P"};
-static const char *const NET_MODES[] = {"JANK", "LINK CLIENT", "LINK AP", "SETUP"};
+static const char *const NET_MODES[] = {"OFF", "ROUTER", "OWN NETWORK", "SETUP"};
 const char *const jo_net_short[4] = {"JANK", "CLIENT", "AP", "SETUP"};
+const char *const jo_wifi_short[4] = {"OFF", "ROUTER", "OWN NET", "SETUP"};
 #define LATER "+ LATER  - EARLIER"
 static const char *const SLEEP_NAMES[] = {"NEVER", "30 S", "1 MIN", "5 MIN"};
 static const char *const LT_MODES[] = {"IGNORE", "FOLLOW", "FOLLOW+LEAD"};
@@ -23,7 +24,8 @@ const char *const jo_autobar_short[3] = {"OFF", "START", "ALWAYS"};
 static const char *const INSRC_LCD2[] = {"AUTO", "LINE IN", "USB AUDIO", "LINK"};
 static const char *const AUTOBAR_LCD2[] = {"OFF", "AT START", "ALWAYS"};
 
-static const char *const H_NETMODE[][2] = {{"JANK GROUP NETWORK", ""}, {"JOIN A WIFI ROUTER", ""}, {"OWN WIFI NETWORK", ""},
+static const char *const H_JANK[][2] = {{"JANK OFF: WI-FI RUNS", ""}, {"JANK GROUP NETWORK", ""}};
+static const char *const H_NETMODE[][2] = {{"WI-FI OFF: JANK RUNS", ""}, {"JOIN A WIFI ROUTER", ""}, {"OWN WIFI NETWORK", ""},
                                            {"STOPS THE DEVICE", "OPENS SETUP HOTSPOT"}};
 static const char *const H_INOFF[][2] = {{"INPUT LATENCY, MOVES", "ALL OUTPUTS. + LATER"}};
 static const char *const H_OUT0[][2] = {{"MIDI OUT 1 TIMING", LATER}};
@@ -57,7 +59,7 @@ static const char *const H_USBMIDI[][2] = {{"CLOCK ALSO OVER USB", "TO COMPUTER 
 #define OPTS(a) (a), (uint8_t)(sizeof(a) / sizeof((a)[0]))
 /* by enum jo_field: title, choices or lo / hi / step / unit, live, repick, help */
 static const struct jo_spec SPECS[JO_F_EDITS] = {
-    [JO_F_NETMODE] = {"NETWORK", OPTS(NET_MODES), 0, 0, 0, "", 0, 0, H_NETMODE},
+    [JO_F_NETMODE] = {"WI-FI", OPTS(NET_MODES), 0, 0, 0, "", 0, 0, H_NETMODE},
     [JO_F_INOFF] = {"AUDIO IN", NULL, 0, -100, 100, 1, " MS", 1, 0, H_INOFF},
     [JO_F_OUT0] = {"MIDI OUT 1", NULL, 0, -50, 50, 1, " MS", 1, 0, H_OUT0},
     [JO_F_OUT1] = {"MIDI OUT 2", NULL, 0, -50, 50, 1, " MS", 1, 0, H_OUT1},
@@ -74,6 +76,7 @@ static const struct jo_spec SPECS[JO_F_EDITS] = {
     [JO_F_USBROLE] = {"USB", OPTS(jo_usb_names), 0, 0, 0, "", 1, 0, H_USBROLE},
     [JO_F_AUTOBAR] = {"AUTO BAR", OPTS(OFF_ON), 0, 0, 0, "", 0, 1, H_AUTOBAR},
     [JO_F_PAUSE] = {"PAUSE LEVEL", NULL, 0, -70, -20, 1, " dB", 1, 0, H_PAUSE},
+    [JO_F_JANK] = {"JANK", OPTS(OFF_ON), 0, 0, 0, "", 0, 0, H_JANK},
 };
 
 /* the lcd2 layout's choices that differ from the OLED's, and the one it adds */
@@ -98,6 +101,7 @@ int jo_spec_get(enum jo_field f, const struct jo_ctx *c)
 {
     switch (f) {
     case JO_F_NETMODE: return c->net.mode;
+    case JO_F_JANK: return c->net.mode == JO_NET_JANK ? 1 : 0;
     case JO_F_INOFF: return c->in_off;
     case JO_F_OUT0: return c->offs[0];
     case JO_F_OUT1: return c->offs[1];
@@ -254,34 +258,42 @@ static void stars(char *out, size_t len)
     out[n] = 0;
 }
 
-int jo_net_rows(const struct jo_ctx *c, struct jo_net_row rows[4])
+const char *jo_net_title(int page) { return page == 1 ? "JANK" : "WI-FI"; }
+const char *jo_net_pageno(int page) { return page == 1 ? "2/2" : "1/2"; }
+
+/* The two NETWORK screens (docs/netsplit.md). WI-FI: its switch row (OFF, ROUTER, OWN NET, SETUP) and the router's NETWORK, PASSKEY, STATUS
+ * (or the own network's NAME, PASSKEY, STATUS). JANK: its switch row, GROUP, PEERS. Until both can be ON together the radio is exclusive:
+ * WI-FI OFF is MODE JANK, and JANK OFF is a router client. At most 4 rows (the Digitone's page: title, 4 rows, 2 help lines) */
+int jo_net_rows(const struct jo_ctx *c, int page, struct jo_net_row rows[4])
 {
     const struct jo_net *n = &c->net;
     memset(rows, 0, 4 * sizeof rows[0]);
-    rows[0] = (struct jo_net_row){"TYPE", "", JO_ACT_MODE, {"HOW THE DEVICE JOINS", "A NETWORK"}};
-    snprintf(rows[0].val, sizeof rows[0].val, "%s", n->mode < 4 ? jo_net_short[n->mode] : "");
-    if (n->mode == JO_NET_JANK) {
+    if (page == 1) {
+        rows[0] = (struct jo_net_row){"JANK", "", JO_ACT_JANK, {"JANK OFF: WI-FI RUNS", "ON: GROUP NETWORK"}};
+        snprintf(rows[0].val, sizeof rows[0].val, "%s", n->mode == JO_NET_JANK ? "ON" : "OFF");
         rows[1] = (struct jo_net_row){"GROUP", "", JO_ACT_GROUP, {"UNITS ON THE SAME", "GROUP PLAY TOGETHER"}};
         snprintf(rows[1].val, sizeof rows[1].val, "%u", n->group);
         rows[2] = (struct jo_net_row){"PEERS", "", JO_ACT_NONE, {"JANK DEVICES IN", "THE GROUP"}};
         snprintf(rows[2].val, sizeof rows[2].val, "%d", c->group_peers);
         return 3;
     }
-    if (n->mode == JO_NET_CLIENT) {
-        rows[1] = (struct jo_net_row){"NETWORK", "", JO_ACT_SSID, {"THE ROUTER TO JOIN", ""}};
-        snprintf(rows[1].val, sizeof rows[1].val, "%s", n->ssid[0] ? n->ssid : "-");
-        rows[2] = (struct jo_net_row){"PASSKEY", "", JO_ACT_PASS, {"ITS WIFI PASSKEY", ""}};
-        stars(rows[2].val, strlen(n->pass));
-        rows[3] = (struct jo_net_row){"STATUS", "", JO_ACT_STATUS, {"CONNECTION STATE", "AND IP ADDRESS"}};
-        snprintf(rows[3].val, sizeof rows[3].val, "%s", n->status);
+    rows[0] = (struct jo_net_row){"WI-FI", "", JO_ACT_MODE, {"OFF, ROUTER, OWN WIFI", "NETWORK OR SETUP"}};
+    snprintf(rows[0].val, sizeof rows[0].val, "%s", n->mode < 4 ? jo_wifi_short[n->mode] : "");
+    if (n->mode == JO_NET_AP) {
+        rows[1] = (struct jo_net_row){"NAME", "", JO_ACT_APNAME, {"NAME OF THE", "DEVICE NETWORK"}};
+        snprintf(rows[1].val, sizeof rows[1].val, "%s", n->ap_name);
+        rows[2] = (struct jo_net_row){"PASSKEY", "", JO_ACT_APPASS, {"PASSKEY OF THE", "DEVICE NETWORK"}};
+        stars(rows[2].val, strlen(n->appass));
+        rows[3] = (struct jo_net_row){"STATUS", "", JO_ACT_STATUS, {"ADDRESS AND", "CONNECTED CLIENTS"}};
+        snprintf(rows[3].val, sizeof rows[3].val, "%d CLIENTS", n->ap_clients);
         return 4;
     }
-    rows[1] = (struct jo_net_row){"NAME", "", JO_ACT_APNAME, {"NAME OF THE", "DEVICE NETWORK"}};
-    snprintf(rows[1].val, sizeof rows[1].val, "%s", n->ap_name);
-    rows[2] = (struct jo_net_row){"PASSKEY", "", JO_ACT_APPASS, {"PASSKEY OF THE", "DEVICE NETWORK"}};
-    stars(rows[2].val, strlen(n->appass));
-    rows[3] = (struct jo_net_row){"STATUS", "", JO_ACT_STATUS, {"ADDRESS AND", "CONNECTED CLIENTS"}};
-    snprintf(rows[3].val, sizeof rows[3].val, "%d CLIENTS", n->ap_clients);
+    rows[1] = (struct jo_net_row){"NETWORK", "", JO_ACT_SSID, {"THE ROUTER TO JOIN", ""}};
+    snprintf(rows[1].val, sizeof rows[1].val, "%s", n->ssid[0] ? n->ssid : "-");
+    rows[2] = (struct jo_net_row){"PASSKEY", "", JO_ACT_PASS, {"ITS WIFI PASSKEY", ""}};
+    stars(rows[2].val, strlen(n->pass));
+    rows[3] = (struct jo_net_row){"STATUS", "", JO_ACT_STATUS, {"CONNECTION STATE", "AND IP ADDRESS"}};
+    snprintf(rows[3].val, sizeof rows[3].val, "%s", n->mode == JO_NET_JANK ? "OFF" : n->status);
     return 4;
 }
 

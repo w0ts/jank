@@ -880,6 +880,7 @@ function setField(field, val) {
   else if (field === 'rate') dev.rate = val;                // emu
   else if (field === 'mode') { dev.link = val === 1; dev.clocks = true; dev.startAsked = false; dev.foldK = 1; hold('fold'); api('fold', { factor: 1 }); api('mode', { mode: dev.link ? 'link' : 'audio' }); }     // from the line-in plug detect
   else if (field === 'netmode') setNetMode(val);            // network fields are emu only
+  else if (field === 'jank') setNetMode(val ? 0 : 1);       // the JANK switch: until both can be on, OFF is a router client
   else if (field === 'ssid') { dev.net.ssid = val; dev.net.changedAt = performance.now(); }
   else if (field === 'pass') { dev.net.pass = val; dev.net.changedAt = performance.now(); }
   else if (field === 'appass') dev.net.appass = val;

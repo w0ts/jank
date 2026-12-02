@@ -134,10 +134,8 @@ enum jk_transport {
     JK_TRANSPORT_LINK = 0,            /* MIDI start/stop follows Link's Start Stop Sync */
     JK_TRANSPORT_AUTO = 1             /* start at the next bar once a session is joined, stop when it is gone */
 };
-enum jk_net {
-    JK_NET_JANK = 0,                   /* MODE JANK's air, in GROUP */
-    JK_NET_WIFI = 1                   /* a normal network: ssid and pass; read at start-up */
-};
+/* The radio's two settings (docs/netsplit.md): WI-FI (a normal network: ssid and pass; read at start-up) and JANK (MODE JANK's air, in GROUP).
+ * Until both can run together (stage 2) the radio is exclusive: exactly one is on (jk_cfg_set_wifi / jk_cfg_set_jank keep it so). */
 #define JK_SSID_MAX 32u
 #define JK_PASS_MIN 8u
 #define JK_PASS_MAX 63u
@@ -153,7 +151,8 @@ struct jk_cfg {
     uint8_t group, filter;
     uint8_t peer;                     /* 1: jank is a Link peer itself */
     uint8_t transport;                /* enum jk_transport */
-    uint8_t net;                      /* enum jk_net */
+    uint8_t wifi_on;                  /* WI-FI on (1) / off (0). The byte the old `net` was (0 jank, 1 wifi): stored as it was, so an older firmware reads
+                                         the same mode and an older blob reads as this */
     uint8_t quantum;                  /* beats in a bar for MIDI start, 1..JK_QUANTUM_MAX */
     int16_t offset_10us;              /* MIDI clock against the session in 10 us steps, +-100 ms: the gear's own lag (was whole ms) */
     char name[JK_NAME_MAX + 1];
@@ -201,8 +200,14 @@ struct jk_cfg {
     struct jla lat;
     struct jla_key lat_key;           /* the source beat_latency_ms belongs to now (not stored: usbrole.c follows it) */
     int8_t line_gain_db;              /* LINE IN gain, JK_LINE_GAIN_MIN_DB..MAX (a bench setting: not stored, 0 at every start) */
+    uint8_t jank_on;                  /* JANK on (1) / off (0): not stored on its own yet: while the radio is exclusive it is !wifi_on (jk_cfg_fix_net,
+                                         called after a load) */
 };
 void jk_cfg_defaults(struct jk_cfg *c);
+/* WI-FI / JANK switches. Exclusive for now: turning one on turns the other off; turning one off turns the other on (one always runs) */
+void jk_cfg_set_wifi(struct jk_cfg *c, int on);
+void jk_cfg_set_jank(struct jk_cfg *c, int on);
+void jk_cfg_fix_net(struct jk_cfg *c);        /* after a load: jank_on from wifi_on */
 int jk_cfg_set_name(struct jk_cfg *c, const char *name);     /* 0 ok, -1 empty, too long or not printable ASCII */
 /* what store.c keeps: the release's blob (everything up to the bench settings) and, apart, usb and source */
 #define JK_CFG_STORED offsetof(struct jk_cfg, beat)
@@ -451,7 +456,7 @@ const char *jk_half_beats(int halves, char *out);
 #define JK_BEAT_FLASH_MS 80u
 #define JK_BAR_FLASH_MS 150u           /* the bar's first beat, by quantum, on Link's beat count as MIDI start uses */
 #define JK_FLASH_CAP_DIV 3             /* no flash is longer than a third of a beat: they stay apart at fast tempos */
-int jk_led_lit(uint32_t net, int joined, int64_t beat_ub, int32_t mpb, uint32_t quantum);
+int jk_led_lit(int wifi_on, int joined, int64_t beat_ub, int32_t mpb, uint32_t quantum);
 /* the session's beat at beat_ub is its bar's first (by quantum): with AUTO BAR locked, that flash shows the music's 1 */
 int jk_led_bar_one(int64_t beat_ub, uint32_t quantum);
 #define JK_LED_ONE_RGB 40, 28, 5       /* the 1's flash: the LCD's amber (palette warn 255/176/32) scaled to the LED's 40 (the other flashes keep the network's colour) */

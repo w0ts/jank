@@ -350,10 +350,10 @@ int jk_led_bar_one(int64_t beat_ub, uint32_t quantum)
     return index == 0;                 /* (C's remainder keeps the sign: -1 stays -1, only multiples of quantum give 0) */
 }
 
-int jk_led_lit(uint32_t net, int joined, int64_t beat_ub, int32_t mpb, uint32_t quantum)
+int jk_led_lit(int wifi_on, int joined, int64_t beat_ub, int32_t mpb, uint32_t quantum)
 {
     const int64_t beat = 1000000;
-    int rest = net == JK_NET_WIFI;
+    int rest = wifi_on != 0;
     int64_t at, index, flash;
     if (!joined || mpb <= 0)
         return rest;

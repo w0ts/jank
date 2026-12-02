@@ -52,8 +52,10 @@
                         (`set lowconf stop|run`, `set threshold N`, read back from its status / get)
                 OFFSET: AUDIO IN (-100..+100 ms: the input latency, moves every output; the YES + UP/DOWN nudge
                         changes it), MIDI OUT 1, MIDI OUT 2, CLK OUT in ms (-50..+50, per output)
-     NET      TYPE (JANK / LINK CLIENT / LINK AP / SETUP, applied on YES) and per mode: JANK: PEERS; CLIENT: NETWORK (-> SCAN),
-              PASSKEY (-> TEXT), STATUS (-> NETINFO); AP: NAME and PASSKEY (-> TEXT), STATUS (-> NETINFO). NO -> MENU.
+     NET      two screens, WI-FI and JANK (DOWN below the last row, UP above the first one cross over). WI-FI: the switch (OFF /
+              ROUTER / OWN NETWORK / SETUP, applied on YES) and per mode: ROUTER (and OFF): NETWORK (-> SCAN), PASSKEY (-> TEXT),
+              STATUS (-> NETINFO); OWN: NAME and PASSKEY (-> TEXT), STATUS (-> NETINFO). JANK: its switch (OFF / ON), GROUP, PEERS.
+              Until both can be ON together, WI-FI OFF is JANK ON. NO -> MENU.
               Choosing SETUP goes to CONFIRM ("STOP AND START SETUP?", YES starts, NO back).
      SCAN     fake scan list with signal bars: UP/DOWN move, YES picks, NO back
      TEXT     character editor (a-z A-Z 0-9 - _ . ! @ #): UP/DOWN cycle the character at the cursor (the host repeats while held),
@@ -157,7 +159,7 @@ const OLED = (() => {
   const RATES = ['1/4', '1/8', '1/16', '1/32', '24 PPQN'];          // the modular CLK output's division
   const RATES_SHORT = ['1/4', '1/8', '1/16', '1/32', '24P'];
   const DEFAULT_RATE = 2;
-  const NET_MODES = ['JANK', 'LINK CLIENT', 'LINK AP', 'SETUP'], NET_SHORT = ['JANK', 'CLIENT', 'AP', 'SETUP'];
+  const NET_MODES = ['OFF', 'ROUTER', 'OWN NETWORK', 'SETUP'], NET_SHORT = ['JANK', 'CLIENT', 'AP', 'SETUP'], WIFI_SHORT = ['OFF', 'ROUTER', 'OWN NET', 'SETUP'];   // WI-FI's choices; NET_SHORT is the menu's value (the radio's mode)
   const SETUP = 3;
   const CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.!@#';
   const MAX_TEXT = 63;
@@ -183,8 +185,10 @@ const OLED = (() => {
   const USB_ICON = ['.....####..', '.....######', '#########..', '.....######', '.....####..'];
   function icon(fb, rows, x, y) { rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') px(fb, x + i, y + j, 1); }); }                       // the menu row (LINK TRANSPORT + value fits 21 characters)
   const EDITS = {
-    netmode: { title: 'NETWORK', opts: NET_MODES, get: c => c.net.mode, live: false,      // applied on YES, SETUP asks first
-               help: [['JANK GROUP NETWORK', ''], ['JOIN A WIFI ROUTER', ''], ['OWN WIFI NETWORK', ''], ['STOPS THE DEVICE', 'OPENS SETUP HOTSPOT']] },
+    netmode: { title: 'WI-FI', opts: NET_MODES, get: c => c.net.mode, live: false,      // applied on YES, SETUP asks first; OFF = JANK runs (until both can be on)
+               help: [['WI-FI OFF: JANK RUNS', ''], ['JOIN A WIFI ROUTER', ''], ['OWN WIFI NETWORK', ''], ['STOPS THE DEVICE', 'OPENS SETUP HOTSPOT']] },
+    jank: { title: 'JANK', opts: ['OFF', 'ON'], get: c => (c.net.mode === 0 ? 1 : 0), live: false,         // the JANK screen's switch: OFF = a router client, until both can be on
+            help: [['JANK OFF: WI-FI RUNS', ''], ['JANK GROUP NETWORK', '']] },
     inoff: { title: 'AUDIO IN', lo: -100, hi: 100, step: 1, unit: ' MS', get: c => c.inOff,     // input latency: moves every output
              help: ['INPUT LATENCY, MOVES', 'ALL OUTPUTS. + LATER'] },
     out0: { title: 'MIDI OUT 1', lo: -50, hi: 50, step: 1, unit: ' MS', get: c => c.offs[0], help: ['MIDI OUT 1 TIMING', LATER] },
@@ -242,7 +246,7 @@ const OLED = (() => {
   const sgn = v => (v > 0 ? '+' : '') + v;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-  const create = () => ({ screen: 'home', cursor: 0, top: 0, ocur: 0, ascroll: 0, ncur: 0, scur: 0, stop: 0, edit: null, txt: null, leave: false, overlay: null });
+  const create = () => ({ screen: 'home', cursor: 0, top: 0, ocur: 0, ascroll: 0, ncur: 0, scur: 0, stop: 0, edit: null, txt: null, leave: false, overlay: null, npage: 0 });
   const editText = (spec, v) => (spec.opts ? spec.opts[v] : (spec.lo < 0 ? sgn(v) : v) + spec.unit);
 
   function startEdit(ui, field, c) {
@@ -266,17 +270,23 @@ const OLED = (() => {
       }
     } else if (!keep) c.setField(e.field, e.orig);
   }
-  // NETWORK screen rows for the current mode: { name, val, act } (act = what YES does, null = read-only)
-  function netRows(c) {
-    const n = c.net, rows = [{ name: 'TYPE', val: NET_SHORT[n.mode], act: 'mode', help: ['HOW THE DEVICE JOINS', 'A NETWORK'] }];
-    if (n.mode === 0) rows.push({ name: 'GROUP', val: String(n.group), act: 'group', help: ['UNITS ON THE SAME', 'GROUP PLAY TOGETHER'] },
-                                { name: 'PEERS', val: String(c.groupPeers), act: null, help: ['JANK DEVICES IN', 'THE GROUP'] });
-    else if (n.mode === 1) rows.push({ name: 'NETWORK', val: n.ssid || '-', act: 'ssid', help: ['THE ROUTER TO JOIN', ''] },
-                                     { name: 'PASSKEY', val: '*'.repeat(Math.min(n.pass.length, 6)), act: 'pass', help: ['ITS WIFI PASSKEY', ''] },
-                                     { name: 'STATUS', val: n.status, act: 'status', help: ['CONNECTION STATE', 'AND IP ADDRESS'] });
-    else rows.push({ name: 'NAME', val: n.apName, act: 'apname', help: ['NAME OF THE', 'DEVICE NETWORK'] },
-                   { name: 'PASSKEY', val: '*'.repeat(Math.min(n.appass.length, 6)), act: 'appass', help: ['PASSKEY OF THE', 'DEVICE NETWORK'] },
-                   { name: 'STATUS', val: n.apClients + ' CLIENTS', act: 'status', help: ['ADDRESS AND', 'CONNECTED CLIENTS'] });
+  // The two NETWORK screens (docs/netsplit.md): page 0 WI-FI, page 1 JANK. { name, val, act, help } (act = what YES does, null = read-only).
+  // WI-FI: its switch row (OFF, ROUTER, OWN NET, SETUP) and the router's NETWORK, PASSKEY, STATUS (or the own network's NAME, PASSKEY, STATUS);
+  // JANK: its switch row, GROUP, PEERS. At most 4 rows. Until both can be ON together WI-FI OFF is MODE JANK and JANK OFF is a router client
+  const NET_PAGES = 2;
+  const netTitle = page => (page === 1 ? 'JANK' : 'WI-FI'), netPageNo = page => (page === 1 ? '2/2' : '1/2');
+  function netRows(c, page) {
+    const n = c.net;
+    if (page === 1) return [{ name: 'JANK', val: n.mode === 0 ? 'ON' : 'OFF', act: 'jank', help: ['JANK OFF: WI-FI RUNS', 'ON: GROUP NETWORK'] },
+                            { name: 'GROUP', val: String(n.group), act: 'group', help: ['UNITS ON THE SAME', 'GROUP PLAY TOGETHER'] },
+                            { name: 'PEERS', val: String(c.groupPeers), act: null, help: ['JANK DEVICES IN', 'THE GROUP'] }];
+    const rows = [{ name: 'WI-FI', val: WIFI_SHORT[n.mode], act: 'mode', help: ['OFF, ROUTER, OWN WIFI', 'NETWORK OR SETUP'] }];
+    if (n.mode === 2) rows.push({ name: 'NAME', val: n.apName, act: 'apname', help: ['NAME OF THE', 'DEVICE NETWORK'] },
+                                { name: 'PASSKEY', val: '*'.repeat(Math.min(n.appass.length, 6)), act: 'appass', help: ['PASSKEY OF THE', 'DEVICE NETWORK'] },
+                                { name: 'STATUS', val: n.apClients + ' CLIENTS', act: 'status', help: ['ADDRESS AND', 'CONNECTED CLIENTS'] });
+    else rows.push({ name: 'NETWORK', val: n.ssid || '-', act: 'ssid', help: ['THE ROUTER TO JOIN', ''] },
+                   { name: 'PASSKEY', val: '*'.repeat(Math.min(n.pass.length, 6)), act: 'pass', help: ['ITS WIFI PASSKEY', ''] },
+                   { name: 'STATUS', val: n.mode === 0 ? 'OFF' : n.status, act: 'status', help: ['CONNECTION STATE', 'AND IP ADDRESS'] });
     return rows;
   }
   function startText(ui, c, field) {
@@ -324,7 +334,7 @@ const OLED = (() => {
       } else if (btn === 'no') ui.screen = 'home';
       else {
         const it = MENU[ui.cursor];
-        if (it.net) { ui.screen = 'net'; ui.ncur = 0; }
+        if (it.net) { ui.screen = 'net'; ui.ncur = 0; ui.npage = 0; }
         else if (it.edit) startEdit(ui, it.edit, c);
         else if (it.sub) { ui.screen = 'sub'; ui.sub = it.sub; ui.ocur = 0; }
         else { ui.screen = 'info'; ui.page = it.info; ui.ascroll = 0; }
@@ -335,12 +345,18 @@ const OLED = (() => {
       else if (btn === 'no') ui.screen = 'menu';
       else startEdit(ui, rows[ui.ocur], c);
     } else if (ui.screen === 'net') {
-      const rows = netRows(c);
-      if (d) ui.ncur = clamp(ui.ncur - d, 0, rows.length - 1);
+      const rows = netRows(c, ui.npage);
+      if (d) {                                                    // DOWN below the last row / UP above the first row cross to the other screen
+        const next = ui.ncur - d;
+        if (next >= rows.length && ui.npage < NET_PAGES - 1) { ui.npage++; ui.ncur = 0; }
+        else if (next < 0 && ui.npage > 0) { ui.npage--; ui.ncur = netRows(c, ui.npage).length - 1; }
+        else ui.ncur = clamp(next, 0, rows.length - 1);
+      }
       else if (btn === 'no') ui.screen = 'menu';
       else {
         const act = rows[ui.ncur].act;
         if (act === 'mode') startEdit(ui, 'netmode', c);
+        else if (act === 'jank') startEdit(ui, 'jank', c);
         else if (act === 'ssid') { ui.screen = 'scan'; ui.scur = 0; ui.stop = 0; }
         else if (act === 'group') startEdit(ui, 'group', c);
         else if (act === 'pass' || act === 'appass' || act === 'apname') startText(ui, c, act);
@@ -617,8 +633,8 @@ const OLED = (() => {
   }
   const fit = (s, w) => (s.length * adv('A') > w ? s.slice(0, Math.floor(w / adv('A'))) : s);
   function drawNet(fb, ui, c) {
-    titleBar(fb, 'NETWORK');
-    netRows(c).forEach((r, i) => {
+    titleBar(fb, netTitle(ui.npage), netPageNo(ui.npage));
+    netRows(c, ui.npage).forEach((r, i) => {
       const y = 11 + i * 9, sel = i === ui.ncur, v = sel ? 0 : 1;
       if (sel) rect(fb, 0, y - 1, W, 9, 1);
       text(fb, r.name, 4, y, 1, v); textR(fb, fit(r.val, 124 - 8 - textW(r.name, 1)), W - 4, y, 1, v);
@@ -626,7 +642,7 @@ const OLED = (() => {
     });
   }
   function drawScan(fb, ui, c) {
-    titleBar(fb, 'NETWORK', c.net.scan.length ? (ui.scur + 1) + '/' + c.net.scan.length : '');
+    titleBar(fb, 'WI-FI', c.net.scan.length ? (ui.scur + 1) + '/' + c.net.scan.length : '');
     if (!c.net.scan.length) { textC(fb, 'NO NETWORKS', 28, 1, 1); return; }
     for (let k = 0; k < 5; k++) {
       const i = ui.stop + k, n = c.net.scan[i]; if (!n) break;
@@ -965,18 +981,19 @@ const OLED = (() => {
     else textR(fb, '-', W - 8, y + 2 * L2_PITCH, 1, 1);
   }
   function drawNetLcd2(fb, ui, c) {
-    titleBarLcd2(fb, 'NETWORK');
-    netRows(c).forEach((r, i) => {
+    titleBarLcd2(fb, netTitle(ui.npage), netPageNo(ui.npage));
+    const rows = netRows(c, ui.npage);
+    rows.forEach((r, i) => {
       const y = L2_ROW0 + i * L2_PITCH, sel = i === ui.ncur;
       listRowLcd2(fb, y, 18, sel, r.name, fit(r.val, W - 16 - 12 - textW(r.name, 1)));
       if (sel) r.help.forEach((l, k) => { if (l) text(fb, l, 6, 202 + 18 * k, 1, 1); });
     });
-    drawSignalRowLcd2(fb, L2_ROW0 + netRows(c).length * L2_PITCH, c.rssi);
-    if (c.net.mode === 0) drawAirRowsLcd2(fb, L2_ROW0 + (netRows(c).length + 1) * L2_PITCH, c);
+    drawSignalRowLcd2(fb, L2_ROW0 + rows.length * L2_PITCH, c.rssi);
+    if (ui.npage === 1 && c.net.mode === 0) drawAirRowsLcd2(fb, L2_ROW0 + (rows.length + 1) * L2_PITCH, c);
   }
   function drawScanLcd2(fb, ui, c) {
     const list = c.net.scan, rows = L2_ROWS - 1;
-    titleBarLcd2(fb, 'NETWORK', list.length ? (ui.scur + 1) + '/' + list.length : '');
+    titleBarLcd2(fb, 'WI-FI', list.length ? (ui.scur + 1) + '/' + list.length : '');
     if (!list.length) { textC(fb, 'NO NETWORKS', 112, 1, 1); return; }
     const top = clamp(ui.scur - Math.floor(rows / 2), 0, Math.max(0, list.length - rows));
     for (let k = 0; k < rows && top + k < list.length; k++) {

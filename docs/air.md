@@ -62,7 +62,9 @@ bar line, the MIDI clock with it); the sound coming or going keeps it, its tempo
 ## Normal Wi-Fi
 
 `set net wifi` (with `set ssid`, `set pass`) makes the stick a station on an ordinary network instead, after a restart:
-the Link peer then talks on that network. `set net jank` goes back to group mode.
+the Link peer then talks on that network. `set net jank` goes back to group mode. Since the NETWORK split (docs/netsplit.md) these are
+two switches, `set wifi on|off` and `set jank on|off`, and for now turning one on turns the other off; `set net` still works and `get` prints `wifi=`,
+`jank=` and `net=`.
 
 **Saved networks** (owner 2026-11-25: "allow to save up to 5 or 10 networks"; 10 picked). Every network given with
 `set ssid` / `set pass` (the page's Wi-Fi name and password, the screen's NETWORK and PASSKEY) is kept, up to 10

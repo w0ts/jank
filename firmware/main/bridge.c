@@ -45,7 +45,7 @@ static SemaphoreHandle_t s_lock;
 static struct jk_bridge s_b;
 static struct jank_peer s_peer;
 static struct jank_net s_net;
-static uint8_t s_on_network;          /* cfg.net, from start-up on */
+static uint8_t s_on_network;          /* cfg.wifi_on, from start-up on */
 static uint8_t s_net_was_up;
 static struct jk_cfg s_cfg;
 static uint8_t s_bssid[6];
@@ -585,7 +585,7 @@ esp_err_t bridge_start(const struct jk_cfg *cfg, const uint8_t mac[6], const uin
     if (uis_started_get())
         jho_set(&s_hold, 0);           /* ... unless the user's last press was Start (stored): as that Start, nothing sent to a Link session */
     jp_init(&s_peer, peer_mac, mac, esp_random(), peer_out, NULL);
-    s_on_network = cfg->net == JK_NET_WIFI;
+    s_on_network = cfg->wifi_on != 0;
     jn_init(&s_net, mac, esp_random(), cfg->name, LK_MCAST_IP, net_out, NULL);
     if (s_on_network)
         jp_set_network(&s_peer, 0, 0, 0);

@@ -290,40 +290,71 @@ static void test_net(void)
 {
     struct world w;
     const struct jot_page *p;
-    world_init(&w, 0);
+    world_init(&w, 0);                          /* MODE JANK: the WI-FI switch reads OFF, the JANK one ON */
     world_press(&w, JO_NO, 1);
     world_press(&w, JO_DOWN, 3);
     world_press(&w, JO_YES, 1);
-    p = render(&w, 0, "net jank");
+    p = render(&w, 0, "net wifi screen");
     CHECK(p->flags == JOT_F_TITLE && p->sel == 1 && p->n == 7, "net: flags %u sel %u n %u", p->flags, p->sel, p->n);
-    LINE(p, 0, "NETWORK");
-    LINE(p, 1, "TYPE  JANK");
+    CHECK(w.ui.npage == 0, "the WI-FI screen opens first");
+    LINE(p, 0, "WI-FI  1/2");
+    LINE(p, 1, "WI-FI  OFF");
+    LINE(p, 2, "NETWORK  TESTNET-5G-E");
+    LINE(p, 3, "PASSKEY  ******");
+    LINE(p, 4, "STATUS  OFF");
+    LINE(p, 5, "OFF, ROUTER, OWN WIFI");
+    LINE(p, 6, "NETWORK OR SETUP");
+    world_press(&w, JO_DOWN, 4);                /* below the last row: the JANK screen's first row */
+    p = render(&w, 0, "net jank screen");
+    CHECK(w.ui.npage == 1 && w.ui.ncur == 0 && p->sel == 1, "DOWN below WI-FI's last row crosses to JANK: page %u row %u", w.ui.npage, w.ui.ncur);
+    LINE(p, 0, "JANK  2/2");
+    LINE(p, 1, "JANK  ON");
     LINE(p, 2, "GROUP  1");
     LINE(p, 3, "PEERS  2");
     LINE(p, 4, "");
-    LINE(p, 5, "HOW THE DEVICE JOINS");
-    LINE(p, 6, "A NETWORK");
+    LINE(p, 5, "JANK OFF: WI-FI RUNS");
+    LINE(p, 6, "ON: GROUP NETWORK");
     world_press(&w, JO_DOWN, 1);
     p = render(&w, 0, "net group");
     CHECK(p->sel == 2, "net group: sel %u", p->sel);
     LINE(p, 5, "UNITS ON THE SAME");
     LINE(p, 6, "GROUP PLAY TOGETHER");
+    world_press(&w, JO_DOWN, 5);                /* the last row of the last screen: stays */
+    CHECK(w.ui.npage == 1 && w.ui.ncur == 2, "DOWN at the end stays: page %u row %u", w.ui.npage, w.ui.ncur);
+    world_press(&w, JO_UP, 2);
+    world_press(&w, JO_UP, 1);                  /* above JANK's first row: WI-FI's last row */
+    CHECK(w.ui.npage == 0 && w.ui.ncur == 3, "UP above JANK's first row crosses to WI-FI's last: page %u row %u", w.ui.npage, w.ui.ncur);
+    world_press(&w, JO_UP, 9);
+    CHECK(w.ui.npage == 0 && w.ui.ncur == 0, "UP at the start stays");
+    world_press(&w, JO_YES, 1);                 /* the WI-FI switch: an edit of OFF / ROUTER / OWN NETWORK / SETUP */
+    p = render(&w, 0, "net wifi edit");
+    LINE(p, 0, "WI-FI");
+    LINE(p, 2, "OFF");
+    world_press(&w, JO_NO, 1);
+    CHECK(w.ui.screen == JO_NET, "NO leaves the edit");
     w.c.net.mode = JO_NET_CLIENT;               /* the values cut where the OLED cuts them */
+    w.ui.screen = JO_NET;
+    w.ui.npage = 0;
     p = render(&w, 0, "net client");
-    LINE(p, 1, "TYPE  CLIENT");
+    LINE(p, 1, "WI-FI  ROUTER");
     LINE(p, 2, "NETWORK  TESTNET-5G-E");
     LINE(p, 3, "PASSKEY  ******");
     LINE(p, 4, "STATUS  CONNECTED");
-    LINE(p, 5, "THE ROUTER TO JOIN");
-    LINE(p, 6, "");
-    CHECK(p->n == 6, "net client: %u lines", p->n);
+    LINE(p, 5, "OFF, ROUTER, OWN WIFI");
+    CHECK(p->n == 7, "net client: %u lines", p->n);
     snprintf(w.c.net.ssid, sizeof w.c.net.ssid, "Caf\xc3\xa9");
     LINE(render(&w, 0, "net utf-8"), 2, "NETWORK  Caf??");
     w.c.net.mode = JO_NET_AP;
+    w.ui.npage = 0;
     p = render(&w, 0, "net ap");
+    LINE(p, 1, "WI-FI  OWN NET");
     LINE(p, 2, "NAME  Jank");
     LINE(p, 3, "PASSKEY");
     LINE(p, 4, "STATUS  0 CLIENTS");
+    w.ui.npage = 1;                             /* JANK OFF (a router client): the switch says so */
+    w.c.net.mode = JO_NET_CLIENT;
+    p = render(&w, 0, "net jank off");
+    LINE(p, 1, "JANK  OFF");
 }
 
 static void test_scan(void)
@@ -337,7 +368,7 @@ static void test_scan(void)
     w.ui.screen = JO_SCAN;
     p = render(&w, 0, "scan");
     CHECK(p->flags == JOT_F_TITLE && p->sel == 1 && p->n == 7, "scan: flags %u sel %u n %u", p->flags, p->sel, p->n);
-    LINE(p, 0, "NETWORK  1/8");
+    LINE(p, 0, "WI-FI  1/8");
     LINE(p, 1, " NET-1  ---");
     RIGHT(p, 1, 8);
     LINE(p, 2, " NET-2  =--");
@@ -345,14 +376,14 @@ static void test_scan(void)
     LINE(p, 4, " NET-4  ===");
     world_press(&w, JO_DOWN, 7);
     p = render(&w, 0, "scan end");
-    LINE(p, 0, "NETWORK  8/8");
+    LINE(p, 0, "WI-FI  8/8");
     CHECK(p->sel == 5 && p->n == 6, "scan end: sel %u n %u", p->sel, p->n);
     LINE(p, 1, " NET-4  ===");
     LINE(p, 5, " A-VERY-LONG-NAM  ===");
     w.c.net.nscan = 0;
     w.ui.scur = w.ui.stop = 0;
     p = render(&w, 0, "scan none");
-    LINE(p, 0, "NETWORK");
+    LINE(p, 0, "WI-FI");
     LINE(p, 3, "NO NETWORKS");
     CENTRED(p, 3);
     CHECK(p->sel == JOT_NONE, "scan none: sel %u", p->sel);

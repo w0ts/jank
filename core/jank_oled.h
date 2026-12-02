@@ -26,7 +26,7 @@ enum jo_screen { JO_HOME = 0, JO_MENU, JO_SUB, JO_NET, JO_SCAN, JO_TEXT, JO_NETI
 
 /* what the screens change (the emulator's setField names). Numbers and choices first (EDIT), then the texts */
 enum jo_field {
-    JO_F_NETMODE = 0,   /* 0 JANK, 1 LINK CLIENT, 2 LINK AP, 3 SETUP */
+    JO_F_NETMODE = 0,   /* the WI-FI screen's row: 0 OFF (= JANK runs, until both can be on), 1 ROUTER (LINK CLIENT), 2 OWN NETWORK (LINK AP), 3 SETUP */
     JO_F_INOFF,         /* AUDIO IN, ms -100..100 */
     JO_F_OUT0,          /* MIDI OUT 1, ms -50..50 */
     JO_F_OUT1,          /* MIDI OUT 2 */
@@ -44,6 +44,7 @@ enum jo_field {
     JO_F_AUTOBAR,       /* 0 OFF, 1 ON (YES on ON again: picked again); the lcd2 layout: 0 OFF, 1 AT START, 2 ALWAYS */
     JO_F_USBMIDI,       /* the lcd2 layout's menu only: USB MIDI CLOCK, 0 ON, 1 OFF */
     JO_F_PAUSE,         /* AUDIO > PAUSE LEVEL, dBFS -70..-20 (`set pause_db`; the INPUT bar's notch) */
+    JO_F_JANK,          /* the JANK screen's switch: 0 OFF, 1 ON (`set jank on|off`) */
     JO_F_EDITS,
     JO_F_SSID = JO_F_EDITS,
     JO_F_PASS,
@@ -183,6 +184,7 @@ struct jo_overlay {
 struct jo_ui {
     uint8_t screen;                       /* enum jo_screen */
     uint8_t cursor, top, ocur, ncur, scur, stop;
+    uint8_t npage;                        /* the NETWORK screens: 0 WI-FI, 1 JANK (UP above the first row / DOWN below the last cross over) */
     uint8_t sub;                          /* the SUB shown: 0 AUDIO, 1 OFFSET, 2 DISPLAY */
     uint8_t page;                         /* the INFO shown: 0 BATTERY, 1 ABOUT */
     uint8_t ascroll;                      /* ABOUT: the first row shown (a press moves one page: 5 rows on the OLED, 8 on lcd2) */

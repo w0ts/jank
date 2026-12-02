@@ -104,6 +104,7 @@ const Stick = (() => {
     ssid: 'set the Wi-Fi name under Settings (Save and restart)', pass: 'set the Wi-Fi password under Settings (Save and restart)',
     apname: 'the device has no own-network mode', appass: 'the device has no own-network mode',
     netmode: 'change the network under Settings (Join, Save and restart): it restarts the device',
+    jank: 'change the network under Settings (Join, Save and restart): it restarts the device',
   };
   const SLEEP = ['never', '30s', '1min', '5min'];   // the menu's SCREEN OFF names, as the control line's `sleep` says them
   const WORDS = { insrc: SRC, autobar: AUTOBAR, lowconf: ['run', 'stop'], usbmidi: ['on', 'off'] };

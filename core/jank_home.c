@@ -22,7 +22,7 @@ size_t jhm_home_line(const struct jk_cfg *c, const struct jk_snapshot *s, uint32
     unsigned transport = s->beat.audio_live ? (s->outputs == JHO_RUNNING ? 1u : s->outputs == JHO_ARMED ? 2u : 0u)
                                             : s->armed ? 2u : s->playing ? 1u : 0u;
     int r;
-    if (c->net == JK_NET_WIFI)
+    if (c->wifi_on)
         snprintf(net, sizeof net, "w%u", s->wifi_up ? 1u : 0u);
     else
         snprintf(net, sizeof net, "j%u", s->b.group);
@@ -49,7 +49,7 @@ size_t jhm_home_line(const struct jk_cfg *c, const struct jk_snapshot *s, uint32
     else
         snprintf(mode, sizeof mode, "%c%d", s->beat.fold_exp > 0 ? 'x' : '/', s->beat.fold_exp == 2 || s->beat.fold_exp == -2 ? 4 : 2);
     r = snprintf(out, cap, "h %lu %s %u %s %lu %lu %lu %s %s %s %s %s %s", (unsigned long)bpm_x100, net, transport, bar, (unsigned long)q,
-                 (unsigned long)s->link_peers, (unsigned long)(c->net == JK_NET_WIFI ? 0u : jk_peers_heard(&s->b, now_ms)), batt, level, conf,
+                 (unsigned long)s->link_peers, (unsigned long)(c->wifi_on ? 0u : jk_peers_heard(&s->b, now_ms)), batt, level, conf,
                  lo, hi, mode);
     return r < 0 || (size_t)r >= cap ? 0u : (size_t)r;
 }

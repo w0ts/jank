@@ -1,4 +1,4 @@
-# WI-FI and JANK as two settings (design, stage 1: nothing built)
+# WI-FI and JANK as two settings (design; jank stage 1 built on claude/netsplit, still exclusive in the radio)
 
 The User (2026-12-02): "split basically wifi and jank as two pages/settings", both able to be ON together, on jank, the FM-1
 (Optimist) and the Digitone's jank menu. Today there is ONE mode: jank `enum jk_net {JANK, WIFI}` (`core/jank_core.h`), the FM-1's
@@ -61,7 +61,12 @@ One radio, one channel at a time. MODE WIFI joins a router (locked to its channe
 
 ## Decisions (the User, 2026-12-02)
 
-1. **Link: one peer on each network** (the router's and the group's: two sessions that do not see each other, no bridging).
+1. **Link: the legs are JOINED** (the User, 2026-12-02, replaces "one peer on each network, no bridging"). When the three legs are up at
+   once (the computer over the USB network = "eth", the router over WI-FI, the JANK group), they are ONE Link session across all three.
+   Mechanism (proposed by the coordinator, to be confirmed in the stage-1 report): no layer-2 bridge (a station link carries only its own
+   MAC and loops with the computer on both eth and Wi-Fi); Link is relayed at the application level: `core/jank_peer.c` runs a Link peer
+   per leg and forwards each Link datagram heard on one leg to the other two, with a loop guard (a short cache of recent datagram
+   hashes plus a relay mark, so two jank units on the same legs do not storm); the diagnostics service and DHCP stay per leg. Stage 2.
 2. **Own network (AP) and setup are excluded from JANK** in this version: choosing one turns JANK off and says why.
 3. **A router on another channel: the group is forced onto the router's channel**, whatever it is (not only 1, 6, 11), and the unit
    sends a **LOCK frame**: a special frame with a bit saying "this unit is locked on this channel", so other units come to it (join
@@ -79,3 +84,67 @@ One radio, one channel at a time. MODE WIFI joins a router (locked to its channe
 - FM-1 worker: Optimist branch `claude/netsplit` in its own worktree: the same two stages.
 - Wishes: tests that each new screen fits the Digitone's page (7 lines, 31 characters); no DN2 change expected.
 - The coordinator (this session) settles wording and keys between the two, flashes the probes, merges only on the User's word.
+
+## Stage 1, jank (built on `claude/netsplit`, host-tested only; nothing flashed)
+
+- **Config.** `jk_cfg.wifi_on` sits where `net` sat (the stored blob is byte for byte what an older firmware wrote and reads: 0 jank, 1 wifi);
+  `jank_on` is not stored on its own yet: after a load it is `!wifi_on` (`jk_cfg_fix_net`). Exclusive for now: `jk_cfg_set_wifi(c, on)` /
+  `jk_cfg_set_jank(c, on)` turn the other one the opposite way, so one always runs. Stage 2 stores `jank_on` apart (a new NVS key) and lifts it.
+- **Control line.** `set wifi on|off`, `set jank on|off`; `get` prints `wifi=`, `jank=` and still `net=` (wifi when WI-FI is on); `set net jank|wifi`
+  works as before. `status` keeps its own `wifi=0|1` (the link), which is NOT the switch: pages read the switch from `get`.
+- **Device screens.** NETWORK in the menu opens two screens, WI-FI (1/2) and JANK (2/2); the 4-button device has no LEFT / RIGHT, so DOWN below
+  the last row crosses to the other screen and UP above the first row crosses back (a host with real arrows can map them to the same press).
+  WI-FI: the switch row (OFF, ROUTER, OWN NET, SETUP), then NETWORK, PASSKEY, STATUS (own network: NAME, PASSKEY, STATUS). JANK: the switch row
+  (OFF / ON), GROUP, PEERS. At most 4 rows, title in line 0 with "1/2" / "2/2", the selected row's two help lines under them: 7 lines on the
+  Digitone's page, no line over 24 characters (the page rule checks 31).
+- **Manager page.** Two boxes, WI-FI and JANK, each with its switch; one Save and restart sends `set net jank|wifi` (what every firmware knows).
+
+## LOCK frame (draft, from the ESP32 side)
+
+For the FM-1 worker to match. Nothing is coded; the format is what the jank radio can send and recognise today.
+
+**What it is for (decision 3).** A unit joined to a router sits on the router's channel C, whatever it is. Its group then names a session, not a
+channel. Other units, which look for the group on 1, 6, 11, cannot find it when C is not one of them. The LOCK frame says "this unit is locked on
+channel C, for group G" so that a unit that knows it can come to C.
+
+**The frame.** A MODE JANK group frame (docs/air.md: frame control `08 00`, ToDS = FromDS = 0, addr1 `ff:ff:ff:ff:ff:ff`, addr2 the sender's own MAC,
+addr3 the group's BSSID `02:66:6D:31:6A:GG`, LLC/SNAP `AA AA 03 00 00 00`) with its own EtherType, so that no unit mistakes it for IP or ARP:
+
+| bytes | field |
+|---|---|
+| EtherType | `88 B5` (IEEE 802 local experimental EtherType 1) |
+| payload 0..2 | `4A 4C 4B` ("JLK") |
+| 3 | version, 1 |
+| 4 | flags: bit 0 LOCKED (1: on this channel until further notice; 0: UNLOCK, the unit leaves it), bit 1 ROUTER (the channel is a router's), bits 2..7 0 |
+| 5 | channel C, 1..13 |
+| 6 | group G, 1..9 (the one in addr3) |
+| 7 | 0 (reserved) |
+| 8..9 | counter, big-endian, +1 for every LOCK frame the unit sends |
+
+12 bytes of payload, 44 bytes on the air. Sent every 500 ms while LOCKED, and 3 times 100 ms apart with LOCKED = 0 when the lock ends. The frame
+carries nothing but the channel: the sender is addr2.
+
+**Old units.** A jank of today passes an air frame of any EtherType of 0x0600 or more to its USB side (`jk_air_to_eth`: `air_in`, and no
+drop), where a computer ignores an unknown EtherType; the FM-1 side decides for itself (the FM-1 worker). Nobody changes a channel or a session
+for it. That is the reason for a new EtherType rather than a flag in an IPv4 packet.
+
+**What a jank can send (to be measured by the stage 0 probe).** `esp_wifi_80211_tx` with `en_sys_seq = true` once associated, the radio's own MAC
+as addr2, on the router's channel (the radio cannot leave it while joined). Unmeasured: whether the driver accepts ToDS = FromDS = 0 while
+associated (the probe: `probe raw`, `diag` reads `probe_tx_ret`, `probe_ok`, `probe_router_channel`, `probe_rx_group`).
+
+**What a jank can recognise.** In promiscuous receive (filter DATA): addr3 equals a group BSSID, EtherType `88 B5`, magic and version 1. A
+frame heard while the unit is itself joined to a router counts only when its channel byte equals the channel the unit is on.
+
+**What a unit that knows the frame does (proposal).**
+1. A unit with WI-FI on in router mode and JANK on: runs its group on the router's channel and sends LOCK. It never leaves that channel.
+2. A JANK-only unit (not joined to a router): in the sweep it already does when alone (`JS_ALONE_MS`, every `JS_AUTO_EVERY_MS`), it also visits
+   channels 1..13 that are not 1, 6, 11, 350 ms each (a LOCK frame comes every 500 ms: dwell at least 550 ms, so 13 channels cost about 5 s
+   away, at most once a minute), and joins the first group-G LOCK it hears with LOCKED set; it stays on C while LOCK frames keep coming (a
+   missing one for 3 s ends it, back to its home channel). The group-scan button does the same, once.
+3. A unit that hears an UNLOCK for its group on C returns to its home channel.
+4. Units that do not know the frame keep scanning 1, 6, 11 and will not find a lock on another channel: stated in the pages ("needs firmware
+   with LOCK").
+
+**Open (for the two workers together).** The dwell and the interval above; whether a LOCK carries the router's BSSID hash (so two units on two
+routers on the same channel do not merge: they would be one group session by number); whether the FM-1's receive filter can hear a frame whose
+addr3 is a group BSSID while it is a station with DROP_NOT_MYBSS off (the FM-1 worker); the 1 Mb/s cost is 0.4 % airtime at 2 frames a second.

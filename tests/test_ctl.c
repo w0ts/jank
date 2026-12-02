@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Host tests of the control line protocol, the settings, the LED and the button.
  * Exit status: the number of failed checks. */
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -209,7 +210,7 @@ static void test_network_settings(void)
     CHECK(strstr(out, "net=jank\n") && strstr(out, "ssid=\n") && strstr(out, "pass=none\n"));
     CHECK(run("set ssid My Home Net") == JK_CTL_CFG_CHANGED && !strcmp(cfg.ssid, "My Home Net"));
     CHECK(run("set pass correct horse battery") == JK_CTL_CFG_CHANGED && !strcmp(cfg.pass, "correct horse battery"));
-    CHECK(run("set net wifi") == JK_CTL_CFG_CHANGED && cfg.net == JK_NET_WIFI);
+    CHECK(run("set net wifi") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 0);
     CHECK(run("get") == JK_CTL_NONE);
     CHECK(strstr(out, "net=wifi\n") && strstr(out, "ssid=My Home Net\n") && strstr(out, "pass=set\n"));
     CHECK(!strstr(out, "horse"));                         /* the password never comes back */
@@ -224,9 +225,39 @@ static void test_network_settings(void)
     memset(long_ssid + 9, 'y', 33);
     long_ssid[42] = 0;
     CHECK(run(long_ssid) == JK_CTL_NONE);
-    CHECK(run("set net cable") == JK_CTL_NONE && cfg.net == JK_NET_WIFI);
+    CHECK(run("set net cable") == JK_CTL_NONE && cfg.wifi_on == 1 && cfg.jank_on == 0);
     CHECK(run("set pass") == JK_CTL_CFG_CHANGED && cfg.pass[0] == 0);
-    CHECK(run("set net jank") == JK_CTL_CFG_CHANGED && cfg.net == JK_NET_JANK);
+    CHECK(run("set net jank") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 0 && cfg.jank_on == 1);
+}
+
+/* docs/netsplit.md stage 1: WI-FI and JANK as two switches, exclusive until the radio can run both. `get` prints wifi, jank and still net= */
+static void test_two_switches(void)
+{
+    setup();
+    CHECK(run("get") == JK_CTL_NONE && strstr(out, "wifi=off\n") && strstr(out, "jank=on\n") && strstr(out, "net=jank\n"));
+    CHECK(run("set wifi on") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 0);      /* WI-FI on turns JANK off */
+    CHECK(run("get") == JK_CTL_NONE && strstr(out, "wifi=on\n") && strstr(out, "jank=off\n") && strstr(out, "net=wifi\n"));
+    CHECK(run("set jank on") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 0 && cfg.jank_on == 1);      /* and the reverse */
+    CHECK(run("set jank off") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 0);     /* one of them always runs */
+    CHECK(run("set wifi off") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 0 && cfg.jank_on == 1);
+    CHECK(run("set wifi maybe") == JK_CTL_NONE && cfg.wifi_on == 0 && cfg.jank_on == 1);
+    CHECK(run("set jank") == JK_CTL_NONE && cfg.jank_on == 1);
+    CHECK(run("set net wifi") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 0);     /* the old line still works */
+    CHECK(run("get") == JK_CTL_NONE && strstr(out, "wifi=on\n") && strstr(out, "net=wifi\n"));
+    CHECK(run("set net jank") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 0 && cfg.jank_on == 1);
+    /* an old blob: the byte at `net`'s place is wifi_on, and jank_on follows it */
+    cfg.wifi_on = 1;
+    cfg.jank_on = 1;
+    jk_cfg_fix_net(&cfg);
+    CHECK(cfg.wifi_on == 1 && cfg.jank_on == 0);
+    cfg.wifi_on = 7;                                      /* anything else than 0 is on */
+    jk_cfg_fix_net(&cfg);
+    CHECK(cfg.wifi_on == 1 && cfg.jank_on == 0);
+    cfg.wifi_on = 0;
+    jk_cfg_fix_net(&cfg);
+    CHECK(cfg.wifi_on == 0 && cfg.jank_on == 1);
+    /* the saved blob keeps its size and its byte: wifi_on sits where `net` sat */
+    CHECK(JK_CFG_STORED == 130u && offsetof(struct jk_cfg, wifi_on) == 4u);   /* measured before the change: 130 and 4 */
 }
 
 /* owner 2026-11-25: up to 10 saved networks; an 11th is refused, `forget` makes room. The firmware saves the network of
@@ -432,34 +463,34 @@ static void test_led(void)
     int32_t mpb = 500000;              /* 120 BPM: a flash of JK_BEAT_FLASH_MS is 0.16 beat */
     int64_t flash = (int64_t)JK_BEAT_FLASH_MS * 1000 * BEAT / mpb;
     /* JANK: off, lit on each beat */
-    CHECK(jk_led_lit(JK_NET_JANK, 1, 0, mpb, 4) == 1);
-    CHECK(jk_led_lit(JK_NET_JANK, 1, BEAT + flash - 1, mpb, 4) == 1);
-    CHECK(jk_led_lit(JK_NET_JANK, 1, BEAT + flash, mpb, 4) == 0);
-    CHECK(jk_led_lit(JK_NET_JANK, 1, 7 * (int64_t)BEAT + 10, mpb, 4) == 1);
-    CHECK(jk_led_lit(JK_NET_JANK, 1, -BEAT + 10, mpb, 4) == 1);           /* before the session's beat 0 too */
+    CHECK(jk_led_lit(0, 1, 0, mpb, 4) == 1);
+    CHECK(jk_led_lit(0, 1, BEAT + flash - 1, mpb, 4) == 1);
+    CHECK(jk_led_lit(0, 1, BEAT + flash, mpb, 4) == 0);
+    CHECK(jk_led_lit(0, 1, 7 * (int64_t)BEAT + 10, mpb, 4) == 1);
+    CHECK(jk_led_lit(0, 1, -BEAT + 10, mpb, 4) == 1);           /* before the session's beat 0 too */
     CHECK(jk_led_bar_one(0, 4) && jk_led_bar_one(4 * (int64_t)BEAT + 10, 4) && !jk_led_bar_one(BEAT + 10, 4));
     CHECK(jk_led_bar_one(-4 * (int64_t)BEAT + 10, 4) && !jk_led_bar_one(-BEAT + 10, 4) && jk_led_bar_one(-3 * (int64_t)BEAT, 3));
-    CHECK(jk_led_lit(JK_NET_JANK, 1, -10, mpb, 4) == 0);
+    CHECK(jk_led_lit(0, 1, -10, mpb, 4) == 0);
     /* station: the other way round, lit and off on each beat */
-    CHECK(jk_led_lit(JK_NET_WIFI, 1, 0, mpb, 4) == 0);
-    CHECK(jk_led_lit(JK_NET_WIFI, 1, BEAT / 2, mpb, 4) == 1);
+    CHECK(jk_led_lit(1, 1, 0, mpb, 4) == 0);
+    CHECK(jk_led_lit(1, 1, BEAT / 2, mpb, 4) == 1);
     /* no session: the mode's rest */
-    CHECK(jk_led_lit(JK_NET_JANK, 0, 0, mpb, 4) == 0 && jk_led_lit(JK_NET_WIFI, 0, 0, mpb, 4) == 1);
-    CHECK(jk_led_lit(JK_NET_JANK, 1, 0, 0, 4) == 0);
+    CHECK(jk_led_lit(0, 0, 0, mpb, 4) == 0 && jk_led_lit(1, 0, 0, mpb, 4) == 1);
+    CHECK(jk_led_lit(0, 1, 0, 0, 4) == 0);
     /* the bar's first beat flashes longer: beat 0, 4, 8 of a 4-beat bar, and -4 before the session's 0 */
     int64_t bar = (int64_t)JK_BAR_FLASH_MS * 1000 * BEAT / mpb;
     CHECK(JK_BAR_FLASH_MS > JK_BEAT_FLASH_MS);
-    CHECK(jk_led_lit(JK_NET_JANK, 1, bar - 1, mpb, 4) == 1 && jk_led_lit(JK_NET_JANK, 1, bar, mpb, 4) == 0);
-    CHECK(jk_led_lit(JK_NET_JANK, 1, 8 * (int64_t)BEAT + bar - 1, mpb, 4) == 1);
-    CHECK(jk_led_lit(JK_NET_JANK, 1, -4 * (int64_t)BEAT + bar - 1, mpb, 4) == 1);
-    CHECK(jk_led_lit(JK_NET_JANK, 1, 1 * (int64_t)BEAT + bar - 1, mpb, 4) == 0);    /* beat 2: the short flash */
-    CHECK(jk_led_lit(JK_NET_JANK, 1, -3 * (int64_t)BEAT + bar - 1, mpb, 4) == 0);
-    CHECK(jk_led_lit(JK_NET_JANK, 1, 3 * (int64_t)BEAT + bar - 1, mpb, 3) == 1);    /* a 3-beat bar */
-    CHECK(jk_led_lit(JK_NET_WIFI, 1, bar - 1, mpb, 4) == 0);                        /* the network's: off longer */
+    CHECK(jk_led_lit(0, 1, bar - 1, mpb, 4) == 1 && jk_led_lit(0, 1, bar, mpb, 4) == 0);
+    CHECK(jk_led_lit(0, 1, 8 * (int64_t)BEAT + bar - 1, mpb, 4) == 1);
+    CHECK(jk_led_lit(0, 1, -4 * (int64_t)BEAT + bar - 1, mpb, 4) == 1);
+    CHECK(jk_led_lit(0, 1, 1 * (int64_t)BEAT + bar - 1, mpb, 4) == 0);    /* beat 2: the short flash */
+    CHECK(jk_led_lit(0, 1, -3 * (int64_t)BEAT + bar - 1, mpb, 4) == 0);
+    CHECK(jk_led_lit(0, 1, 3 * (int64_t)BEAT + bar - 1, mpb, 3) == 1);    /* a 3-beat bar */
+    CHECK(jk_led_lit(1, 1, bar - 1, mpb, 4) == 0);                        /* the network's: off longer */
     /* fast: 300 BPM, a beat is 200 ms, the downbeat's 150 ms is cut to a third of it */
-    CHECK(jk_led_lit(JK_NET_JANK, 1, BEAT / 3 - 1, 200000, 4) == 1 && jk_led_lit(JK_NET_JANK, 1, BEAT / 3, 200000, 4) == 0);
+    CHECK(jk_led_lit(0, 1, BEAT / 3 - 1, 200000, 4) == 1 && jk_led_lit(0, 1, BEAT / 3, 200000, 4) == 0);
     /* a slow session's flash is still JK_BEAT_FLASH_MS long */
-    CHECK(jk_led_lit(JK_NET_JANK, 1, (int64_t)JK_BEAT_FLASH_MS * 1000 * BEAT / 2000000 - 1, 2000000, 4) == 1);
+    CHECK(jk_led_lit(0, 1, (int64_t)JK_BEAT_FLASH_MS * 1000 * BEAT / 2000000 - 1, 2000000, 4) == 1);
 }
 
 static void test_button(void)
@@ -924,6 +955,7 @@ int main(void)
     test_set();
     test_set_music();
     test_network_settings();
+    test_two_switches();
     test_status_wifi();
     test_status_link();
     test_status();

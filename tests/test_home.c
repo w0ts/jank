@@ -93,7 +93,7 @@ static void test_home_line(void)
     s.beat_ub = -1;                                             /* just below zero: the bar's last hundredth */
     CHECK(jhm_home_line(&c, &s, 0, out, sizeof out) > 0 && !strncmp(out + 13, "299 ", 4));
     /* on the Wi-Fi network: w1 / w0 and no air peers */
-    c.net = JK_NET_WIFI;
+    jk_cfg_set_wifi(&c, 1);
     s.wifi_up = 0;
     CHECK(jhm_home_line(&c, &s, 0, out, sizeof out) > 0 && !strncmp(out, "h 12000 w0 ", 11));
     s.wifi_up = 1;

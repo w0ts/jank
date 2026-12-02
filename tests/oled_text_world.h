@@ -23,6 +23,7 @@ static void world_set_field(void *user, enum jo_field f, int v)
     case JO_F_GAIN: c->gain = v; break;
     case JO_F_RATE: c->rate = (uint8_t)v; break;
     case JO_F_NETMODE: c->net.mode = (uint8_t)v; break;
+    case JO_F_JANK: c->net.mode = v ? JO_NET_JANK : JO_NET_CLIENT; break;
     case JO_F_GROUP: c->net.group = (uint8_t)(v + 1); break;
     case JO_F_USBROLE: c->usb_role = (uint8_t)v; break;
     case JO_F_AUTOBAR: c->auto_bar = (uint8_t)v; break;

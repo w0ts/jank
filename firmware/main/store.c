@@ -99,6 +99,7 @@ void store_load(struct jk_cfg *c)
     if (e == ESP_OK && n == STORED_SIZE && valid(&r)) {
         memcpy(c, &r, STORED_SIZE);           /* the bench settings keep their defaults */
         c->stored_pad = 0;                    /* an older build kept its Bluetooth setting here: gone, whatever it was */
+        jk_cfg_fix_net(c);                    /* the old `net` byte is WI-FI on / off; JANK is the other one */
     } else if (e != ESP_ERR_NVS_NOT_FOUND)
         ESP_LOGW(TAG, "stored settings ignored: %s, %u bytes", esp_err_to_name(e), (unsigned)n);
     load_usb(h, c);

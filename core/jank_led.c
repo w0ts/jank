@@ -59,7 +59,7 @@ int jlg_color(const struct jlg_state *s, uint8_t rgb[3])
         s->now_ms % jlg_batt_period_ms(s->batt_pct) < JLG_BATT_FLASH_MS)
         return put(rgb, JLG_BATT_RGB);
     if (s->running && s->joined) {
-        if (!jk_led_lit(JK_NET_JANK, 1, s->beat_ub, s->mpb, s->quantum))
+        if (!jk_led_lit(0, 1, s->beat_ub, s->mpb, s->quantum))
             return background(s, rgb);
         if (s->low_conf)
             return put(rgb, JLG_LOWCONF_RGB);

@@ -68,7 +68,7 @@ ok(!/lastBeat|takeBeat|parseBeat/.test(html), "the page keeps no beat-report cod
 ok(/Stick\.phaseFeed/.test(faceUi) && /id="bd-num"/.test(html) && /id="bd-slider"/.test(html), "the beat boxes run on the smooth phase, with the display delay row under Advanced");
 ok(!/id="home"|id="h-|id="t-(tempo|set|play|up|down)"|id="n-(beat|ms)/.test(html), "the HOME card is gone");
 for (const id of ["c-group", "c-transport", "c-usbmidi", "c-lowconf", "c-threshold", "c-autobar", "c-source"]) ok(!new RegExp('id="' + id + '"').test(html), id + ": the device's menu has it, the page does not");
-for (const id of ["c-name", "net-mode", "net-ssid", "net-pass", "net-apply", "c-beat", "c-follower", "c-skip", "c-graded", "c-rate", "c-lat_trim", "c-beat_latency", "c-filter", "c-peer", "c-quantum", "c-offset"])
+for (const id of ["c-name", "wifi-on", "jank-on", "net-ssid", "net-pass", "net-apply", "c-beat", "c-follower", "c-skip", "c-graded", "c-rate", "c-lat_trim", "c-beat_latency", "c-filter", "c-peer", "c-quantum", "c-offset"])
   ok((html.match(new RegExp('id="' + id + '"', "g")) || []).length === 1, id + " on the page once");
 ok(!/id="pl-file"|id="pl-reset"|dragover|type="file" accept/.test(html), "no single-file button, no drag and drop");
 ok(/id="pl-folder"[^>]*aria-label="Music folder"[^>]*><svg/.test(html) && /id="pl-then"[^>]*><svg/.test(html) && /id="pl-help"/.test(html), "the music folder and the after-track mode are icon buttons, the help toggle is there");
@@ -276,6 +276,19 @@ eq(box.networkCommands("wifi", "Home", "short", false), null);
 eq(box.networkCommands("wifi", "Höme", "correct horse", false), null);
 eq(box.networkCommands("wifi", "x".repeat(33), "correct horse", false), null);
 eq(box.networkLine({ net: "jank", group: "2" }), "MODE JANK, group 2");
+/* the two settings (docs/netsplit.md): get's wifi= / jank= switches, an older get's net= alone, and a status line's wifi=0|1 (the link) */
+eq(box.netSwitches({ net: "jank", wifi: "off", jank: "on" }), { wifi: false, jank: true });
+eq(box.netSwitches({ net: "wifi", wifi: "on", jank: "off" }), { wifi: true, jank: false });
+eq(box.netSwitches({ net: "wifi" }), { wifi: true, jank: false });
+eq(box.netSwitches({ net: "jank" }), { wifi: false, jank: true });
+eq(box.netSwitches({ net: "wifi", wifi: "1" }), { wifi: true, jank: false });
+eq(box.netModeOf(true), "wifi");
+eq(box.netModeOf(false), "jank");
+eq(box.wifiLine({ net: "jank", wifi: "off", jank: "on", group: "2" }), "Off");
+eq(box.jankLine({ net: "jank", wifi: "off", jank: "on", group: "2" }), "On, group 2");
+eq(box.jankLine({ net: "wifi", wifi: "on", jank: "off", group: "2" }), "Off");
+eq(box.wifiLine({ net: "wifi", wifi: "on", jank: "off", ssid: "Home" }), "Wi-Fi network Home");
+eq(box.wifiLine({ net: "wifi", wifi: "1", ssid: "Home", wifi_ip: "0.0.0.0" }), "On Home, waiting for an address");
 eq(box.networkLine({ net: "wifi", ssid: "Home" }), "Wi-Fi network Home");
 eq(box.networkLine({ net: "wifi", ssid: "Home", wifi: "0" }), "Looking for Home");
 eq(box.networkLine({ net: "wifi", ssid: "Home", wifi: "1", wifi_ip: "0.0.0.0" }), "On Home, waiting for an address");

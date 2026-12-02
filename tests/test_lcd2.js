@@ -556,8 +556,8 @@ const qr = { size: 25, mod: Array.from({ length: 25 }, (_, y) => Array.from({ le
   const sc = (k, c) => { const u = { ...OLED.create(), screen: 'info', page: 'about' }; for (const b of k) OLED.press(u, b, 0, c); return u.ascroll; };
   eq([sc(['down'], { ...batt, layout: 'lcd2' }), sc(['down', 'down'], { ...batt, layout: 'lcd2' }), sc(['down', 'up'], { ...batt, layout: 'lcd2' }), sc(['down', 'down', 'down'], batt), sc(['down', 'down', 'down', 'up'], batt), sc(['up'], batt)], [9, 9, 0, 10, 5, 0], 'ABOUT: DOWN / UP move one page (9 rows on lcd2: pages start at 0 and 9; 5 on the OLED: 0, 5, 10), no row on two pages, stopped at the ends');
   for (const screen of ['netinfo', 'confirm']) { d = drawn(batt, { ui: { ...OLED.create(), screen, ncur: 0 } }); noInk(d, 'the ' + screen + ' screen'); }
-  // the NETWORK screen: its rows (TYPE, GROUP, PEERS) and the read-only SIGNAL row under them, the only ink on the screen is the quality word
-  const netD = rssi => drawn({ ...batt, rssi }, { ui: { ...OLED.create(), screen: 'net', ncur: 0 } });
+  // the JANK screen (the NETWORK screens' second page): its rows (the JANK switch, GROUP, PEERS) and the read-only SIGNAL row under them, the only ink on the screen is the quality word
+  const netD = rssi => drawn({ ...batt, rssi }, { ui: { ...OLED.create(), screen: 'net', ncur: 0, npage: 1 } });
   const SY = 26 + 3 * 19;                                            // the SIGNAL row follows the 3 rows of the JANK mode
   for (const [rssi, dbm, word, id] of [[-55, '-55dBm', 'GOOD', INK.GOOD], [-67, '-67dBm', 'GOOD', INK.GOOD], [-68, '-68dBm', 'FAIR', INK.WARN], [-80, '-80dBm', 'FAIR', INK.WARN], [-81, '-81dBm', 'POOR', INK.BAD], [0, null, 'NONE', INK.DIM]]) {
     const n = netD(rssi), wx = 312 - textW(word);
@@ -565,9 +565,9 @@ const qr = { size: 25, mod: Array.from({ length: 25 }, (_, y) => Array.from({ le
     eq(outsideInk(n, [[wx, SY, textW(word), 14]]), 0, '... the word is the only ink on the screen');
   }
   { const n = netD(null); eq([isText(n, 'SIGNAL', 8, SY, null), isText(n, '-', 312 - textW('-'), SY, 0), n.ink.every(v => v === 0)], [true, true, true], 'NETWORK, signal unknown: SIGNAL and "-", no ink'); }
-  eq([litIn(netD(-55), 0, SY + 14, 320, 2).length, litIn(drawn({ ...batt, rssi: -55 }, { ui: { ...OLED.create(), screen: 'net', ncur: 1 } }), 0, SY - 2, 320, 1).length], [0, 0], 'the SIGNAL row is never selected (not inverted) and keeps its place');
-  // the air rows under SIGNAL (JANK mode only): LOST, LEVEL, RX RETRY; the quality word and the percentages are the only ink
-  const AY = SY + 19, airD = (air, over = {}) => drawn({ ...batt, rssi: -55, ...air, ...over }, { ui: { ...OLED.create(), screen: 'net', ncur: 0 } });
+  eq([litIn(netD(-55), 0, SY + 14, 320, 2).length, litIn(drawn({ ...batt, rssi: -55 }, { ui: { ...OLED.create(), screen: 'net', ncur: 1, npage: 1 } }), 0, SY - 2, 320, 1).length], [0, 0], 'the SIGNAL row is never selected (not inverted) and keeps its place');
+  // the air rows under SIGNAL (the JANK screen, MODE JANK only): LOST, LEVEL, RX RETRY; the quality word and the percentages are the only ink
+  const AY = SY + 19, airD = (air, over = {}) => drawn({ ...batt, rssi: -55, ...air, ...over }, { ui: { ...OLED.create(), screen: 'net', ncur: 0, npage: 1 } });
   const right = (s, y) => [312 - textW(s), y];
   const airRows = (n, lost, lostInk, level, retry, retryInk) => [isText(n, 'LOST', 8, AY, null), isText(n, lost, ...right(lost, AY), lostInk), isText(n, 'LEVEL', 8, AY + 19, null),
     isText(n, level, ...right(level, AY + 19), 0), isText(n, 'RX RETRY', 8, AY + 38, null), isText(n, retry, ...right(retry, AY + 38), retryInk)];

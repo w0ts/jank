@@ -19,6 +19,7 @@ void jk_cfg_defaults(struct jk_cfg *c)
     c->peer = 1;
     c->transport = JK_TRANSPORT_LINK;
     c->quantum = 4;
+    c->jank_on = 1;                    /* MODE JANK, as before the WI-FI switch */
     c->beat = 1;
     c->beat_latency_ms = JK_BEAT_LATENCY_DEFAULT_MS;
     c->autobar = JK_AUTOBAR_START;
@@ -33,6 +34,24 @@ void jk_cfg_defaults(struct jk_cfg *c)
     c->graded = 1;                     /* the graded confidence is the one shown (core/beat/jb_graded.h), on both followers */
     jla_init(&c->lat);                 /* (lat_key: the computer, which beat_latency_ms above is) */
     strcpy(c->name, "Jank");
+}
+
+void jk_cfg_set_wifi(struct jk_cfg *c, int on)
+{
+    c->wifi_on = on ? 1u : 0u;
+    c->jank_on = on ? 0u : 1u;
+}
+
+void jk_cfg_set_jank(struct jk_cfg *c, int on)
+{
+    c->jank_on = on ? 1u : 0u;
+    c->wifi_on = on ? 0u : 1u;
+}
+
+void jk_cfg_fix_net(struct jk_cfg *c)
+{
+    c->wifi_on = c->wifi_on ? 1u : 0u;
+    c->jank_on = c->wifi_on ? 0u : 1u;
 }
 
 int jk_cfg_set_name(struct jk_cfg *c, const char *name)
@@ -182,7 +201,7 @@ static void cmd_get(const struct jk_cfg *c, const struct jk_snapshot *s, struct 
     put(w, "lowconf=%s\nthreshold=%u\npause_db=%d\nrate=%s\nfollower=%s\nskip=%s\ngraded=%s\nnewsong=%s\n", lowconf_name(c->lowconf), c->threshold,
         c->pause_db, on_off(c->rate), c->follower ? "robust" : "tuned", SKIP_NAME[c->skip < 3u ? c->skip : 0u], on_off(c->graded), on_off(c->newsong));
     put(w, "usb=%s\nsource=%s\nline_gain=%d\n", jur_usb_name(c->usb), jur_src_name(c->source), c->line_gain_db);
-    put(w, "net=%s\nssid=%s\npass=%s\n", c->net == JK_NET_WIFI ? "wifi" : "jank", c->ssid, c->pass[0] ? "set" : "none");
+    put(w, "wifi=%s\njank=%s\nnet=%s\nssid=%s\npass=%s\n", on_off(c->wifi_on), on_off(c->jank_on), c->wifi_on ? "wifi" : "jank", c->ssid, c->pass[0] ? "set" : "none");
     const struct jk_nets *nets = nets_of(s);
     put(w, "nets=%u\n", (unsigned)nets->n);                   /* the saved networks, by name (never their passwords) */
     for (uint8_t i = 0; i < nets->n && i < JK_NETS_MAX; i++)
@@ -490,8 +509,23 @@ static int set_value(struct jk_cfg *c, const char *key, const char *val)
         return set_text(c->ssid, val, 1, JK_SSID_MAX);
     if (!strcmp(key, "pass"))
         return set_text(c->pass, val, JK_PASS_MIN, JK_PASS_MAX);
-    if (!strcmp(key, "net"))
-        return parse_pair(val, "jank", "wifi", &c->net);
+    if (!strcmp(key, "net")) {                          /* the old switch: jank = JANK on, WI-FI off; wifi = the reverse */
+        uint8_t wifi = 0;
+        if (parse_pair(val, "jank", "wifi", &wifi))
+            return -1;
+        jk_cfg_set_wifi(c, wifi);
+        return 0;
+    }
+    if (!strcmp(key, "wifi") || !strcmp(key, "jank")) {  /* the two switches (exclusive until both can run together) */
+        uint8_t on = 0;
+        if (parse_on_off(val, &on))
+            return -1;
+        if (key[0] == 'w')
+            jk_cfg_set_wifi(c, on);
+        else
+            jk_cfg_set_jank(c, on);
+        return 0;
+    }
     if (!strcmp(key, "filter"))
         return parse_pair(val, "link", "all", &c->filter);
     if (!strcmp(key, "transport"))

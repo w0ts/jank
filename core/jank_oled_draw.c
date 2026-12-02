@@ -317,8 +317,8 @@ static void edit(uint8_t *fb, const struct jo_ui *ui)
 static void net(uint8_t *fb, const struct jo_ui *ui, const struct jo_ctx *c)
 {
     struct jo_net_row rows[4];
-    int n = jo_net_rows(c, rows);
-    title_bar(fb, "NETWORK", NULL);
+    int n = jo_net_rows(c, ui->npage, rows);
+    title_bar(fb, jo_net_title(ui->npage), jo_net_pageno(ui->npage));
     for (int i = 0; i < n; i++) {
         int y = 11 + i * 9, sel = i == ui->ncur, v = !sel;
         char val[48];
@@ -340,7 +340,7 @@ static void scan(uint8_t *fb, const struct jo_ui *ui, const struct jo_ctx *c)
     int n = c->net.nscan;
     if (n)
         snprintf(right, sizeof right, "%d/%d", ui->scur + 1, n);
-    title_bar(fb, "NETWORK", right);
+    title_bar(fb, "WI-FI", right);
     if (!n) {
         jo_text_c(fb, "NO NETWORKS", 28, 1, 1);
         return;

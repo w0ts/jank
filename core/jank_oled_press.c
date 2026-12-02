@@ -158,6 +158,7 @@ static void press_menu(struct jo_ui *ui, enum jo_btn b, int d, const struct jo_c
         if (it->kind == JO_ITEM_NET) {
             ui->screen = JO_NET;
             ui->ncur = 0;
+            ui->npage = 0;
         } else if (it->kind == JO_ITEM_EDIT)
             start_edit(ui, it->ref, c);
         else if (it->kind == JO_ITEM_SUB) {
@@ -175,15 +176,26 @@ static void press_menu(struct jo_ui *ui, enum jo_btn b, int d, const struct jo_c
 static void press_net(struct jo_ui *ui, enum jo_btn b, int d, const struct jo_ctx *c)
 {
     struct jo_net_row rows[4];
-    int n = jo_net_rows(c, rows);
-    if (d)
-        ui->ncur = (uint8_t)jo_clampi(ui->ncur - d, 0, n - 1);
-    else if (b == JO_NO)
+    int n = jo_net_rows(c, ui->npage, rows);
+    if (d) {
+        int next = ui->ncur - d;
+        if (next >= n && ui->npage < JO_NET_PAGES - 1) {        /* DOWN below the last row: the next screen's first row */
+            ui->npage++;
+            ui->ncur = 0;
+        } else if (next < 0 && ui->npage > 0) {                 /* UP above the first row: the previous screen's last row */
+            struct jo_net_row prev[4];
+            ui->npage--;
+            ui->ncur = (uint8_t)(jo_net_rows(c, ui->npage, prev) - 1);
+        } else
+            ui->ncur = (uint8_t)jo_clampi(next, 0, n - 1);
+    } else if (b == JO_NO)
         ui->screen = JO_MENU;
     else if (ui->ncur < n) {
         uint8_t act = rows[ui->ncur].act;
         if (act == JO_ACT_MODE)
             start_edit(ui, JO_F_NETMODE, c);
+        else if (act == JO_ACT_JANK)
+            start_edit(ui, JO_F_JANK, c);
         else if (act == JO_ACT_SSID) {
             ui->screen = JO_SCAN;
             ui->scur = 0;

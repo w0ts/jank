@@ -164,25 +164,33 @@ static void text_pages(struct world *w, int row, const char *what)
 
 static void network_pages(struct world *w)
 {
-    static const char *const MODES[3] = {"JANK", "LINK CLIENT", "LINK AP"};
-    for (int m = 0; m < 3; m++) {
-        struct jo_net_row rows[4];
-        int n;
-        w->c.net.mode = (uint8_t)m;
-        n = jo_net_rows(&w->c, rows);
-        for (int r = 0; r < n; r++) {
-            w->ui.screen = JO_NET;
-            w->ui.ncur = (uint8_t)r;
-            page(w, 0, "MENU > NETWORK, TYPE %s, cursor on %s (NET)", MODES[m], rows[r].name);
+    static const char *const MODES[3] = {"WI-FI OFF (JANK)", "WI-FI ROUTER", "WI-FI OWN NETWORK"};
+    for (int pg = 0; pg < JO_NET_PAGES; pg++)
+        for (int m = 0; m < 3; m++) {
+            struct jo_net_row rows[4];
+            int n;
+            w->c.net.mode = (uint8_t)m;
+            w->ui.npage = (uint8_t)pg;
+            n = jo_net_rows(&w->c, pg, rows);
+            for (int r = 0; r < n; r++) {
+                w->ui.screen = JO_NET;
+                w->ui.ncur = (uint8_t)r;
+                page(w, 0, "MENU > NETWORK, the %s screen, %s, cursor on %s (NET)", jo_net_title(pg), MODES[m], rows[r].name);
+            }
         }
-    }
+    w->ui.npage = 0;
     w->c.net.mode = JO_NET_JANK;
-    edits(w, JO_F_NETMODE, JO_NET, "MENU > NETWORK > TYPE");
+    edits(w, JO_F_NETMODE, JO_NET, "MENU > NETWORK > WI-FI");
+    w->ui.npage = 1;
+    edits(w, JO_F_JANK, JO_NET, "MENU > NETWORK > JANK");
+    w->ui.npage = 0;
     w->ui.screen = JO_CONFIRM;
-    page(w, 0, "MENU > NETWORK > TYPE = SETUP, YES (CONFIRM)");
+    page(w, 0, "MENU > NETWORK > WI-FI = SETUP, YES (CONFIRM)");
     w->ui.edit.ret = JO_NET;
+    w->ui.npage = 1;
     edit_page(w, JO_F_GROUP, 0, "MENU > NETWORK > GROUP");
     edit_page(w, JO_F_GROUP, 8, "MENU > NETWORK > GROUP");
+    w->ui.npage = 0;
     w->c.net.mode = JO_NET_CLIENT;
     world_scan(w, 8);
     w->ui.screen = JO_SCAN;

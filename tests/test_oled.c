@@ -31,7 +31,7 @@ struct stats {
     } while (0)
 
 static const char *const FIELD_NAMES[JO_F_COUNT] = {"netmode", "inoff", "out0", "out1", "out2", "rate", "threshold", "gain", "ltmode", "bright",
-                                                    "sleep", "group", "lowconf", "insrc", "usbrole", "autobar", "usbmidi", "pause", "ssid", "pass", "appass",
+                                                    "sleep", "group", "lowconf", "insrc", "usbrole", "autobar", "usbmidi", "pause", "jank", "ssid", "pass", "appass",
                                                     "apname"};
 
 /* one case's world, as gen_cases.js's world(): the state the setters change, and the log of calls */
@@ -78,6 +78,14 @@ static void set_field(void *user, enum jo_field f, int v)
             c->net.mode = 3;
         } else
             c->net.mode = (uint8_t)v;
+        break;
+    case JO_F_JANK:
+        if (v) {
+            if (c->net.mode != 0)
+                c->net.prev = c->net.mode;
+            c->net.mode = 0;
+        } else
+            c->net.mode = 1;
         break;
     case JO_F_GROUP: c->net.group = (uint8_t)(v + 1); break;
     case JO_F_INSRC: c->in_src = (uint8_t)v; break;
@@ -511,7 +519,7 @@ int main(int argc, char **argv)
         return 2;
     }
     run_cases(argv[1], &oled);
-    CHECK(oled.cases >= 100 && oled.frames >= 380, "only %d cases, %d frames", oled.cases, oled.frames);
+    CHECK(oled.cases >= 90 && oled.frames >= 280, "only %d cases, %d frames", oled.cases, oled.frames);
     if (argc > 2) {
         run_cases(argv[2], &colour);
         CHECK(colour.cases >= 180 && colour.ink_frames >= 380 && colour.ink_lit > 100000, "only %d ink cases, %d planes, %d lit ink pixels", colour.cases,

@@ -562,8 +562,8 @@ static void air_rows(uint8_t *fb, int y, const struct jo_ctx *c)
 static void net(uint8_t *fb, const struct jo_ui *ui, const struct jo_ctx *c)
 {
     struct jo_net_row rows[4];
-    int n = jo_net_rows(c, rows);
-    title_bar(fb, "NETWORK", NULL);
+    int n = jo_net_rows(c, ui->npage, rows);
+    title_bar(fb, jo_net_title(ui->npage), jo_net_pageno(ui->npage));
     for (int i = 0; i < n; i++) {
         int y = ROW0 + i * PITCH, sel = i == ui->ncur;
         char val[48];
@@ -575,7 +575,7 @@ static void net(uint8_t *fb, const struct jo_ui *ui, const struct jo_ctx *c)
                     jo_text(fb, rows[i].help[k], 6, 202 + 18 * k, 1, 1);
     }
     signal_row(fb, ROW0 + n * PITCH, c);
-    if (c->net.mode == JO_NET_JANK)
+    if (ui->npage == 1 && c->net.mode == JO_NET_JANK)
         air_rows(fb, ROW0 + (n + 1) * PITCH, c);
 }
 
@@ -585,7 +585,7 @@ static void scan(uint8_t *fb, const struct jo_ui *ui, const struct jo_ctx *c)
     int len = c->net.nscan, rows = ROWS - 1, top;
     if (len)
         snprintf(right, sizeof right, "%d/%d", ui->scur + 1, len);
-    title_bar(fb, "NETWORK", right);
+    title_bar(fb, "WI-FI", right);
     if (!len) {
         jo_text_c(fb, "NO NETWORKS", 112, 1, 1);
         return;

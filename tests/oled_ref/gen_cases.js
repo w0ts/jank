@@ -32,6 +32,7 @@ function world(state) {
     else if (f === 'inoff') state.inOff = v; else if (f === 'out0') state.offs[0] = v; else if (f === 'out1') state.offs[1] = v;
     else if (f === 'out2') state.offs[2] = v; else if (f === 'rate') state.rate = v;
     else if (f === 'netmode') { if (v === 3) { if (n.mode !== 3) n.prev = n.mode; n.mode = 3; } else n.mode = v; }
+    else if (f === 'jank') { if (v) { if (n.mode !== 0) n.prev = n.mode; n.mode = 0; } else n.mode = 1; }
     else if (f === 'group') n.group = v + 1; else if (f === 'insrc') state.inSrc = v; else if (f === 'usbrole') state.usbRole = v;
     else if (f === 'autobar') state.autoBar = v === 1; else if (f === 'ssid') n.ssid = v; else if (f === 'pass') n.pass = v;
     else if (f === 'appass') n.appass = v; else if (f === 'apname') n.apName = v;
@@ -221,6 +222,9 @@ const toNet = ['no', 'down', 'down', 'down', 'yes'];
 scenario('net jank', null, [...presses(toNet), draw(10), ...walk(['down', 'down', 'down', 'up'], 20)]);
 scenario('net jank group', null, [...presses(toNet), ['press', 'down', 10], ['press', 'yes', 11], draw(12), ...walk(['up', 'up', 'down', 'down', 'down'], 20),
                                   ['press', 'yes', 80], draw(81), ['press', 'yes', 82], ['press', 'up', 83], ['press', 'no', 84], draw(85)]);
+scenario('net wifi page', null, [...presses(toNet), draw(10), ['press', 'yes', 11], draw(12), ['press', 'down', 13], ['press', 'yes', 14], draw(15)]);
+scenario('net jank page', null, [...presses(toNet), ['press', 'up', 10], ['press', 'down', 11], ['press', 'down', 12], ['press', 'down', 13], ['press', 'down', 14], draw(15), ['press', 'down', 16], draw(17)]);
+scenario('net jank switch', null, [...presses(toNet), ['press', 'down', 10], ['press', 'down', 11], ['press', 'down', 12], ['press', 'down', 13], ['press', 'yes', 14], draw(15), ['press', 'up', 16], ['press', 'yes', 17], draw(18), ['press', 'down', 19], draw(20), ['press', 'up', 21], ['press', 'up', 22], draw(23)]);
 scenario('net client', s => { s.net.mode = 1; }, [...presses(toNet), draw(10), ...walk(['down', 'down', 'down', 'down'], 20)]);
 scenario('net client connecting', s => { s.net.mode = 1; s.net.status = 'CONNECTING'; s.net.pass = 'abc'; s.net.ssid = 'A Very Long Network Name'; },
          [...presses(toNet), draw(10), ...walk(['down', 'down', 'down', 'yes'], 20), ['press', 'no', 70], draw(71)]);

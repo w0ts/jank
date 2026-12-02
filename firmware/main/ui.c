@@ -127,7 +127,7 @@ static void led_step(uint32_t now)
     if (BOARD_LED_RGB_GPIO >= 0) {
         struct jlg_state s = {now, s_led.batt_pct, s_led.on_usb, (uint8_t)joined, s_led.running, s_led.armed, s_led.low_conf,
                               s_led.bar_locked, beat, mpb, cfg.quantum,
-                              (uint8_t)(now < JLG_NET_SHOW_MS ? (cfg.net == JK_NET_WIFI ? 2u : 1u) : 0u), host_look()};
+                              (uint8_t)(now < JLG_NET_SHOW_MS ? (cfg.wifi_on ? 2u : 1u) : 0u), host_look()};
         if (!s_led.valid)
             s.batt_pct = -1;
         jlg_color(&s, c);
@@ -135,12 +135,12 @@ static void led_step(uint32_t now)
         return;
     }
     flip = jlg_host_overlay(0, now, usb_is_host());   /* USB host mode: two short flashes every 2.4 s, the opposite of what the LED would show */
-    lit = jk_led_lit(cfg.net, joined, beat, mpb, cfg.quantum);
-    if (joined && lit != (cfg.net == JK_NET_WIFI) && beat_bar_state() == 2 && jk_led_bar_one(beat, cfg.quantum))
+    lit = jk_led_lit(cfg.wifi_on, joined, beat, mpb, cfg.quantum);
+    if (joined && lit != (cfg.wifi_on != 0) && beat_bar_state() == 2 && jk_led_bar_one(beat, cfg.quantum))
         led_show_host(flip, JK_LED_ONE_RGB);   /* AUTO BAR locked: the bar's 1 flashes amber (the music's 1) */
     else if (!lit)
         led_show_host(flip, 0, 0, 0);
-    else if (cfg.net == JK_NET_WIFI)
+    else if (cfg.wifi_on)
         led_show_host(flip, 0, 0, 40);         /* (an RGB LED: blue on a network, green in MODE JANK) */
     else
         led_show_host(flip, 0, 30, 0);
@@ -151,11 +151,11 @@ static void switch_network(void)
 {
     struct jk_cfg cfg;
     app_cfg_get(&cfg);
-    if (cfg.net == JK_NET_JANK && !cfg.ssid[0]) {
+    if (cfg.jank_on && !cfg.ssid[0]) {
         led_event(JL_NO_GROUP, cfg.group);
         return;
     }
-    cfg.net = cfg.net == JK_NET_WIFI ? JK_NET_JANK : JK_NET_WIFI;
+    jk_cfg_set_wifi(&cfg, !cfg.wifi_on);
     app_cfg_set(&cfg);
     app_reboot();
 }
@@ -195,7 +195,7 @@ static void scan_groups(void)
     struct js_scan seen;
     uint32_t next;
     app_cfg_get(&cfg);
-    if (cfg.net == JK_NET_WIFI)
+    if (!cfg.jank_on)
         return;                          /* groups are MODE JANK's */
     xSemaphoreTake(s_scanning, portMAX_DELAY);
     led_event(JL_SCANNING, cfg.group);
@@ -226,7 +226,7 @@ static void auto_scan(uint32_t now)
     struct js_scan seen;
     uint32_t next;
     app_cfg_get(&cfg);
-    if (cfg.net != JK_NET_JANK || !js_auto_step(&s_auto, bridge_peers_heard(), now))
+    if (!cfg.jank_on || !js_auto_step(&s_auto, bridge_peers_heard(), now))
         return;
     if (xSemaphoreTake(s_scanning, 0) != pdTRUE)
         return;
@@ -253,7 +253,7 @@ esp_err_t ui_scan_table(struct js_table *out)
 {
     struct jk_cfg cfg;
     app_cfg_get(&cfg);
-    if (!s_scanning || cfg.net == JK_NET_WIFI)
+    if (!s_scanning || !cfg.jank_on)
         return ESP_ERR_INVALID_STATE;
     xSemaphoreTake(s_scanning, portMAX_DELAY);
     led_event(JL_SCANNING, cfg.group);
