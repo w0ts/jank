@@ -27,6 +27,7 @@ typedef void (*radio_rx_fn)(const uint8_t *frame, size_t len, int8_t rssi);
 typedef void (*radio_eth_fn)(const uint8_t *eth, size_t len);
 esp_err_t radio_start(const uint8_t mac[6], uint32_t channel, radio_rx_fn air, radio_eth_fn eth);   /* air: JANK, eth: WI-FI, both: both (docs/netsplit.md) */
 esp_err_t radio_channel(uint32_t channel);
+uint8_t bridge_lock_get(void);                                  /* the channel of a LOCK of our group heard just now, 0 none */
 esp_err_t radio_set_mac(const uint8_t mac[6], uint32_t channel);
 esp_err_t radio_tx(const uint8_t *frame, size_t len);
 /* a normal network instead of MODE JANK's air: Ethernet frames both ways */

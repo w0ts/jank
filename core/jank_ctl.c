@@ -400,6 +400,7 @@ static void cmd_status(const struct jk_cfg *c, const struct jk_snapshot *s, uint
     put(w, "wifi=%u\n", s->wifi_up);
     put_ip(w, "wifi_ip", s->wifi_ip);
     put(w, "wifi_rssi=%d\nwifi_channel=%u\nwifi_ssid=%s\n", s->wifi_rssi, s->wifi_channel, s->wifi_ssid);
+    put(w, "jank_wait=%u\nlock_ch=%u\nlock_tx=%lu\nlock_rx=%lu\n", s->jank_wait, s->lock_ch, (unsigned long)s->lock_tx, (unsigned long)b->st.lock_in);
     put_bridge_stats(&b->st, w);
     put(w, "tx_fail=%lu\nqueue_full=%lu\nscan_lost=%lu\n", (unsigned long)s->tx_fail, (unsigned long)s->queue_full, (unsigned long)s->scan_lost);
     put(w, "lat_air_us=%lu\nlat_air_max_us=%lu\nlat_usb_us=%lu\nlat_usb_max_us=%lu\n", (unsigned long)s->lat_air_us, (unsigned long)s->lat_air_max_us, (unsigned long)s->lat_usb_us, (unsigned long)s->lat_usb_max_us);

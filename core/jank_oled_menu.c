@@ -269,30 +269,41 @@ int jo_net_rows(const struct jo_ctx *c, int page, struct jo_net_row rows[4])
     const struct jo_net *n = &c->net;
     memset(rows, 0, 4 * sizeof rows[0]);
     if (page == 1) {
-        rows[0] = (struct jo_net_row){"JANK", "", JO_ACT_JANK, {"GROUP NETWORK. WITH", "A ROUTER: ITS CHANNEL"}};
-        snprintf(rows[0].val, sizeof rows[0].val, "%s", jo_net_jank(c) ? "ON" : "OFF");
-        rows[1] = (struct jo_net_row){"GROUP", "", JO_ACT_GROUP, {"UNITS ON THE SAME", "GROUP PLAY TOGETHER"}};
+        rows[0] = (struct jo_net_row){"JANK", "", JO_ACT_JANK, {"GROUP NETWORK. WITH", "A ROUTER: ITS CHANNEL"}, {{0}}};
+        snprintf(rows[0].val, sizeof rows[0].val, "%s", !jo_net_jank(c) ? "OFF" : n->jank_wait ? "WAIT" : "ON");
+        if (jo_net_jank(c) && n->jank_wait) {                    /* the reason */
+            snprintf(rows[0].h[0], sizeof rows[0].h[0], "WAITING FOR THE ROUTER");
+            snprintf(rows[0].h[1], sizeof rows[0].h[1], "(WI-FI NOT JOINED)");
+            rows[0].help[0] = rows[0].h[0];
+            rows[0].help[1] = rows[0].h[1];
+        } else if (jo_net_jank(c) && n->lock_ch) {
+            snprintf(rows[0].h[0], sizeof rows[0].h[0], "ON ROUTER CHANNEL %u", (unsigned)n->lock_ch);
+            snprintf(rows[0].h[1], sizeof rows[0].h[1], "GROUP NAMES SESSION");
+            rows[0].help[0] = rows[0].h[0];
+            rows[0].help[1] = rows[0].h[1];
+        }
+        rows[1] = (struct jo_net_row){"GROUP", "", JO_ACT_GROUP, {"UNITS ON THE SAME", "GROUP PLAY TOGETHER"}, {{0}}};
         snprintf(rows[1].val, sizeof rows[1].val, "%u", n->group);
-        rows[2] = (struct jo_net_row){"PEERS", "", JO_ACT_NONE, {"JANK DEVICES IN", "THE GROUP"}};
+        rows[2] = (struct jo_net_row){"PEERS", "", JO_ACT_NONE, {"JANK DEVICES IN", "THE GROUP"}, {{0}}};
         snprintf(rows[2].val, sizeof rows[2].val, "%d", c->group_peers);
         return 3;
     }
-    rows[0] = (struct jo_net_row){"WI-FI", "", JO_ACT_MODE, {"OFF, ROUTER, OWN WIFI", "NETWORK OR SETUP"}};
+    rows[0] = (struct jo_net_row){"WI-FI", "", JO_ACT_MODE, {"OFF, ROUTER, OWN WIFI", "NETWORK OR SETUP"}, {{0}}};
     snprintf(rows[0].val, sizeof rows[0].val, "%s", n->mode < 4 ? jo_wifi_short[n->mode] : "");
     if (n->mode == JO_NET_AP) {
-        rows[1] = (struct jo_net_row){"NAME", "", JO_ACT_APNAME, {"NAME OF THE", "DEVICE NETWORK"}};
+        rows[1] = (struct jo_net_row){"NAME", "", JO_ACT_APNAME, {"NAME OF THE", "DEVICE NETWORK"}, {{0}}};
         snprintf(rows[1].val, sizeof rows[1].val, "%s", n->ap_name);
-        rows[2] = (struct jo_net_row){"PASSKEY", "", JO_ACT_APPASS, {"PASSKEY OF THE", "DEVICE NETWORK"}};
+        rows[2] = (struct jo_net_row){"PASSKEY", "", JO_ACT_APPASS, {"PASSKEY OF THE", "DEVICE NETWORK"}, {{0}}};
         stars(rows[2].val, strlen(n->appass));
-        rows[3] = (struct jo_net_row){"STATUS", "", JO_ACT_STATUS, {"ADDRESS AND", "CONNECTED CLIENTS"}};
+        rows[3] = (struct jo_net_row){"STATUS", "", JO_ACT_STATUS, {"ADDRESS AND", "CONNECTED CLIENTS"}, {{0}}};
         snprintf(rows[3].val, sizeof rows[3].val, "%d CLIENTS", n->ap_clients);
         return 4;
     }
-    rows[1] = (struct jo_net_row){"NETWORK", "", JO_ACT_SSID, {"THE ROUTER TO JOIN", ""}};
+    rows[1] = (struct jo_net_row){"NETWORK", "", JO_ACT_SSID, {"THE ROUTER TO JOIN", ""}, {{0}}};
     snprintf(rows[1].val, sizeof rows[1].val, "%s", n->ssid[0] ? n->ssid : "-");
-    rows[2] = (struct jo_net_row){"PASSKEY", "", JO_ACT_PASS, {"ITS WIFI PASSKEY", ""}};
+    rows[2] = (struct jo_net_row){"PASSKEY", "", JO_ACT_PASS, {"ITS WIFI PASSKEY", ""}, {{0}}};
     stars(rows[2].val, strlen(n->pass));
-    rows[3] = (struct jo_net_row){"STATUS", "", JO_ACT_STATUS, {"CONNECTION STATE", "AND IP ADDRESS"}};
+    rows[3] = (struct jo_net_row){"STATUS", "", JO_ACT_STATUS, {"CONNECTION STATE", "AND IP ADDRESS"}, {{0}}};
     snprintf(rows[3].val, sizeof rows[3].val, "%s", n->mode == JO_NET_JANK ? "OFF" : n->status);
     return 4;
 }

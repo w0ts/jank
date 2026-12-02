@@ -86,7 +86,7 @@ const Stick = (() => {
       clkLateUs: abNum('clock_late_us'), uiLoopUs: abNum('ui_loop_us'), beatLoopUs: abNum('beat_loop_us'),
       lineIn: g.source === 'line' || (!!st && st.audio_source === 'line'), bright: num(g.bright) === null ? 100 : num(g.bright), sleep: Math.max(0, SLEEP.indexOf(g.sleep)), inOff: num(g.lat_trim) || 0, offs: [0, 0, 0], rate: 2,
       boot: false, splash: false, wifi: wifiBars, wifiQ: null, groupPeers: h ? h.air : 0, setup: false, saved: false,
-      net: { mode: net, prev: net, jankOn: g.jank === 'off' ? false : g.jank === 'on' ? true : net === 0, group: num(g.group) || 1, ssid: g.ssid || '', pass: g.pass === 'set' ? '********' : '', appass: '', apName: '',
+      net: { mode: net, prev: net, jankOn: g.jank === 'off' ? false : g.jank === 'on' ? true : net === 0, jankWait: !!st && st.jank_wait === '1', lockCh: st ? num(st.lock_ch) || 0 : 0, group: num(g.group) || 1, ssid: g.ssid || '', pass: g.pass === 'set' ? '********' : '', appass: '', apName: '',
              status: h && h.net && (h.net.kind === 'wifi' || h.net.kind === 'both') ? (h.net.up ? 'CONNECTED' : 'LOOKING') : 'NO NETWORK', ip: st && st.link_ip && st.link_ip !== '0.0.0.0' ? st.link_ip : '-',
              apClients: 0, setupName: '', scan: [] },
       inSrc: Math.max(0, SRC.indexOf(g.source)), usbRole: g.usb === 'host' ? 1 : 0, usbMidi: g.usbmidi === 'off' ? 1 : 0,

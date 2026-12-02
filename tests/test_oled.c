@@ -280,6 +280,8 @@ static void parse_state(struct jo_ctx *c, const char *key, const char *v)
     } else if (!strcmp(key, "usbMidi")) c->usb_midi = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.mode")) n->mode = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.prev")) n->prev = (uint8_t)atoi(v);
+    else if (!strcmp(key, "net.jankWait")) n->jank_wait = (uint8_t)atoi(v);
+    else if (!strcmp(key, "net.lockCh")) n->lock_ch = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.jankOn")) n->jank_known = 1, n->jank_on = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.group")) n->group = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.apClients")) n->ap_clients = atoi(v);

@@ -47,6 +47,8 @@ static struct jank_peer s_peer;
 static struct jank_net s_net;
 static uint8_t s_wifi, s_jank;        /* cfg.wifi_on, cfg.jank_on, from start-up on */
 static uint8_t s_multi;               /* both: the station joined and the group on the router's channel; no L2 bridge to the router (docs/netsplit.md) */
+static volatile uint8_t s_peek_ch;      /* a LOCK of our group seen while away (its channel), and when */
+static volatile uint32_t s_peek_ms;
 static uint32_t s_wait_drop;          /* group frames not sent or heard because the router is not joined (JANK waits) */
 static uint32_t s_lock_sent;          /* LOCK frames sent */
 static int64_t s_lock_at;             /* us of the last one */
@@ -109,7 +111,15 @@ static void on_air(const uint8_t *f, size_t len, int8_t rssi)
     js_note(&s_scan, g, bridge_ms());
     if (s_table_on)
         js_table_note(&s_table, g, f + 10, rssi);
-    if (s_away || len > SLOT_BYTES || !jk_air_is_group(s_bssid, f, len))
+    if (s_away) {                        /* a sweep: nothing is kept but a LOCK of our group, seen on this channel (ui.c lock_sweep) */
+        struct jk_lock l;
+        if (jk_lock_peek(s_b.group, s_bssid, f, len, &l) && (l.flags & JK_LOCK_FLAG_LOCKED)) {
+            s_peek_ch = l.channel;
+            s_peek_ms = bridge_ms();
+        }
+        return;
+    }
+    if (len > SLOT_BYTES || !jk_air_is_group(s_bssid, f, len))
         return;
     s = take_slot(&i);
     if (!s)
@@ -484,6 +494,9 @@ void bridge_snapshot(struct jk_snapshot *s)
     s->wifi_ip = jn_ip(&s_net);
     s->wifi_rssi = rssi;
     s->wifi_channel = channel;
+    s->jank_wait = (uint8_t)jank_waits();
+    s->lock_tx = s_lock_sent;
+    s->lock_ch = s_multi && radio_network_up() ? radio_network_channel() : 0;
     s->link_on = s_peer.on;
     s->link_ip = s_peer.ip;
     s->link_peers = jp_peers(&s_peer);
@@ -494,6 +507,8 @@ void bridge_snapshot(struct jk_snapshot *s)
         s->settled = (uint8_t)jp_settled(&s_peer, now);
         s->armed = (uint8_t)pending_start(s->beat_ub, &s->start_ub);
     }
+    if (!s->lock_ch && !jk_lock_heard(&s_b, bridge_ms(), &s->lock_ch))   /* following a lock: the channel it names */
+        s->lock_ch = 0;
     s->hold = s_hold.hold;
     gate_off = s_hold.gate_off;
     if (s_hin.audio)
@@ -513,6 +528,20 @@ void bridge_snapshot(struct jk_snapshot *s)
 
 
 void bridge_away(int away) { s_away = away != 0; }
+
+/* the channel of a LOCK of our group heard in the last JK_LOCK_HOLD_MS (while away: peeked; at home: the bridge's own note); 0: none */
+uint8_t bridge_lock_get(void)
+{
+    uint8_t ch = 0;
+    uint32_t now = bridge_ms();
+    if (s_peek_ms && now - s_peek_ms < JK_LOCK_HOLD_MS)
+        return s_peek_ch;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!jk_lock_heard(&s_b, now, &ch))
+        ch = 0;
+    xSemaphoreGive(s_lock);
+    return ch;
+}
 
 void bridge_note_scan_groups(struct js_scan *out) { *out = s_scan; }
 
@@ -610,8 +639,15 @@ void bridge_with_peer(void (*fn)(struct jank_peer *p, int64_t now, void *ctx), v
 void bridge_diag(char *out, size_t cap)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    snprintf(out, cap, "link_settled=%u\nlink_drift_ppb=%ld\nlink_last_err_us=%lld\nlink_far=%u\nlink_partner_rtt_us=%u\n", s_peer.k.settled,
-             (long)lk_drift_ppb(&s_peer.k), (long long)s_peer.k.last_err, s_peer.k.far, s_peer.k.last_rtt);
+    size_t n = (size_t)snprintf(out, cap, "link_settled=%u\nlink_drift_ppb=%ld\nlink_last_err_us=%lld\nlink_far=%u\nlink_partner_rtt_us=%u\n", s_peer.k.settled,
+                                (long)lk_drift_ppb(&s_peer.k), (long long)s_peer.k.last_err, s_peer.k.far, s_peer.k.last_rtt);
+    /* the radio (docs/netsplit.md): which of WI-FI and JANK run, the channel the radio is on, whether JANK waits, the LOCK frames, and the peer's legs */
+    if (n < cap)
+        snprintf(out + n, cap - n,
+                 "radio=%s\nradio_channel=%u\nradio_joined=%u\njank_wait=%u\nlock_tx=%lu\nlock_rx=%lu\nwait_drop=%lu\nlink_leg_net_ip=%08lx\nlink_tx=%lu\nlink_rx=%lu\nlink_no_route=%lu\n",
+                 s_multi ? "both" : s_wifi ? "wifi" : "jank", (unsigned)radio_network_channel(), (unsigned)radio_network_up(), (unsigned)jank_waits(),
+                 (unsigned long)s_lock_sent, (unsigned long)s_b.st.lock_in, (unsigned long)s_wait_drop, (unsigned long)s_peer.net_ip,
+                 (unsigned long)s_peer.tx_frames, (unsigned long)s_peer.rx_frames, (unsigned long)s_peer.no_route);
     xSemaphoreGive(s_lock);
 }
 

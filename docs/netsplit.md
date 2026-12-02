@@ -77,10 +77,14 @@ One radio, one channel at a time. MODE WIFI joins a router (locked to its channe
 
 1. **Link: the legs are JOINED** (the User, 2026-12-02, replaces "one peer on each network, no bridging"). When the three legs are up at
    once (the computer over the USB network = "eth", the router over WI-FI, the JANK group), they are ONE Link session across all three.
-   Mechanism (proposed by the coordinator, to be confirmed in the stage-1 report): no layer-2 bridge (a station link carries only its own
-   MAC and loops with the computer on both eth and Wi-Fi); Link is relayed at the application level: `core/jank_peer.c` runs a Link peer
-   per leg and forwards each Link datagram heard on one leg to the other two, with a loop guard (a short cache of recent datagram
-   hashes plus a relay mark, so two jank units on the same legs do not storm); the diagnostics service and DHCP stay per leg. Stage 2.
+   Mechanism (built in stage 2, host-tested in `tests/test_legs.c`): no layer-2 bridge to the router (a station link carries only its own MAC and
+   would loop with the computer), and no relay either. `core/jank_peer.c` stays ONE Link node, with an address on each leg: the group's air and the
+   computer's USB network share the link-local address (they are bridged, as in MODE JANK), the router leg has its own (`jp_set_router`). The node's
+   state message ends with its measurement endpoint, rewritten per leg; a unicast reply leaves from the address of the leg the asker is on. A peer on
+   any leg joins the node's session, and a tempo or start changed on one leg is broadcast on all of them by the node's own rules, so nothing is
+   forwarded, nothing can loop and no loop guard is needed. This replaces the relay of the first proposal (a peer per leg, forwarding with a hash
+   cache): its forwarded datagrams would have needed a NAT for the unicast measurements, and cost about 7 KB; this costs 520 bytes. The diagnostics
+   service and DHCP stay per leg.
 2. **Own network (AP) and setup are excluded from JANK** in this version: choosing one turns JANK off and says why.
 3. **A router on another channel: the group is forced onto the router's channel**, whatever it is (not only 1, 6, 11), and the unit
    sends a **LOCK frame**: a special frame with a bit saying "this unit is locked on this channel", so other units come to it (join
@@ -135,7 +139,7 @@ addr3 the group's BSSID `02:66:6D:31:6A:GG`, LLC/SNAP `AA AA 03 00 00 00`) with 
 | 7 | 0 (reserved) |
 | 8..9 | counter, big-endian, +1 for every LOCK frame the unit sends |
 
-12 bytes of payload, 44 bytes on the air. Sent every 500 ms while LOCKED, and 3 times 100 ms apart with LOCKED = 0 when the lock ends. The frame
+12 bytes of payload, 44 bytes on the air. Sent every 500 ms while LOCKED, and once, best effort, with LOCKED = 0 (an UNLOCK) when the router is lost. The frame
 carries nothing but the channel: the sender is addr2.
 
 **Old units.** A jank of today passes an air frame of any EtherType of 0x0600 or more to its USB side (`jk_air_to_eth`: `air_in`, and no
@@ -149,7 +153,7 @@ associated (the probe: `probe raw`, `diag` reads `probe_tx_ret`, `probe_ok`, `pr
 **What a jank can recognise.** In promiscuous receive (filter DATA): addr3 equals a group BSSID, EtherType `88 B5`, magic and version 1. A
 frame heard while the unit is itself joined to a router counts only when its channel byte equals the channel the unit is on.
 
-**What a unit that knows the frame does (proposal).**
+**What a unit that knows the frame does (built, stage 2).**
 1. A unit with WI-FI on in router mode and JANK on: runs its group on the router's channel and sends LOCK. It never leaves that channel.
 2. A JANK-only unit (not joined to a router): in the sweep it already does when alone (`JS_ALONE_MS`, every `JS_AUTO_EVERY_MS`), it also visits
    channels 1..13 that are not 1, 6, 11, 350 ms each (a LOCK frame comes every 500 ms: dwell at least 550 ms, so 13 channels cost about 5 s
@@ -162,3 +166,24 @@ frame heard while the unit is itself joined to a router counts only when its cha
 **Open (for the two workers together).** The dwell and the interval above; whether a LOCK carries the router's BSSID hash (so two units on two
 routers on the same channel do not merge: they would be one group session by number); whether the FM-1's receive filter can hear a frame whose
 addr3 is a group BSSID while it is a station with DROP_NOT_MYBSS off (the FM-1 worker); the 1 Mb/s cost is 0.4 % airtime at 2 frames a second.
+
+## Stage 2, jank (built on `claude/netsplit`, host-tested only; nothing flashed)
+
+- **One radio start** (`firmware/main/radio.c radio_start(mac, channel, air, eth)`): the Wi-Fi driver, the event loop and the station mode once; WI-FI
+  (`eth`), JANK (`air`) or both. Both: the station scans and joins the saved network, the promiscuous callback hears the group's frames on whatever channel
+  the join set; the channel is not set by us. `radio_tx` passes `en_sys_seq = true` exactly while the station is associated (`s_up`: STA_CONNECTED to
+  DISCONNECTED).
+- **Settings.** Both switches are stored: `wifi_on` where `net` sat (130-byte blob unchanged), `jank_on` in the marked byte `stored_pad` (`0xA0 | on`; an
+  older firmware keeps 0 there and ignores it, and a blob without the mark reads as JANK = not WI-FI, so an older write degrades to one at a time). The last
+  switch cannot be turned off. `set net jank|wifi` is still one of them only. AP (own network) and SETUP exclude JANK on the screens (choosing one turns JANK
+  off, JANK ON beside one shows "OWN NET / NO JANK"); the firmware has neither mode yet ("NOT YET").
+- **Both on.** The eth leg and the group's air stay one L2 segment as in MODE JANK (the computer sees the group). The router leg is separate: no L2 bridge
+  to it, the station's MAC stays the radio's (a computer's other MAC is not adopted: `jk_bridge.keep_mac`). The group's channel is the router's; the group
+  number names the session. No group scan, no auto sweep, no scan that leaves the channel. While the router is not joined (scanning, connecting, lost) JANK
+  WAITS: group frames are neither sent nor heard (`wait_drop`), the JANK row says WAIT with the reason, `status` says `jank_wait=1`.
+- **LOCK.** While joined the unit sends the LOCK frame every 500 ms (`lock_tx`); a JANK-only unit alone for a while and finding nothing in the usual sweep
+  also visits the other channels once a minute (650 ms each, the home channel skipped), stays on the channel of a LOCK of its group, and goes home when none
+  has been heard for 3 s (`ui.c lock_sweep`). A unit that does not know the frame keeps scanning 1, 6, 11.
+- **Status.** `get`: `wifi=`, `jank=`, `net=`. `status`: `jank_wait=`, `lock_ch=`, `lock_tx=`, `lock_rx=`. The HOME line says `w1j3` (the router's state then
+  the group). `diag`: `radio=wifi|jank|both`, `radio_channel`, `radio_joined`, `jank_wait`, `lock_tx`, `lock_rx`, `wait_drop`, `link_leg_net_ip`, `link_tx`,
+  `link_rx`, `link_no_route`. The LED shows blue-violet for 2 s at start when both are on; a long press cycles JANK, WI-FI, both.

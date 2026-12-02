@@ -222,6 +222,43 @@ static void scan_groups(void)
 /* The automatic scan: alone at home for JS_ALONE_MS, a sweep every JS_AUTO_EVERY_MS until a group is heard (core/jank_ui.c
  * js_auto_step). Quiet on the LED but for the sweep's magenta: no red "none found" every five seconds. Skipped while the
  * button's or the page's sweep holds the radio. */
+/* A unit locked on a router's channel (docs/netsplit.md) can be on any channel, not only 1, 6 and 11. A JANK-only unit that is alone and found nothing in
+ * the usual sweep also looks at the other channels now and then, long enough to hear a LOCK frame (every JK_LOCK_EVERY_MS), and stays on the channel of
+ * one of its group's; it goes home when no LOCK has been heard for JK_LOCK_HOLD_MS. Units without this keep scanning 1, 6, 11 and do not find a lock */
+#define LOCK_SWEEP_EVERY_MS 60000u
+#define LOCK_DWELL_MS 650u
+static uint8_t s_lock_ch;              /* the channel followed to a lock (0: at home) */
+static uint32_t s_lock_sweep_at;
+
+static void lock_follow_check(uint32_t group)
+{
+    if (!s_lock_ch || bridge_lock_get() == s_lock_ch)
+        return;
+    s_lock_ch = 0;                       /* the lock is over: home */
+    if (radio_channel(jk_channel(group)) != ESP_OK)
+        ESP_LOGE(TAG, "lock over, back home failed");
+}
+
+static void lock_sweep(uint32_t group)
+{
+    uint8_t home = jk_channel(group), found = 0;
+    bridge_away(1);
+    for (uint8_t ch = 1; ch <= 13 && !found; ch++) {
+        if (ch == home || radio_channel(ch) != ESP_OK)
+            continue;
+        vTaskDelay(pdMS_TO_TICKS(LOCK_DWELL_MS));
+        if (bridge_lock_get() == ch)
+            found = ch;
+    }
+    if (found) {
+        s_lock_ch = found;               /* stay: the bridge hears the group here from now on */
+        ESP_LOGI(TAG, "group %u locked on channel %u: following", (unsigned)group, (unsigned)found);
+    } else if (radio_channel(home) != ESP_OK) {
+        ESP_LOGE(TAG, "back home: lock sweep");
+    }
+    bridge_away(0);
+}
+
 #define AUTO_CHECK_MS 250u
 #define CLOCK_PEERS_MS 1000u           /* host mode: how often the clock to the Digitone is allowed or stopped by the peers count (usb.c) */
 #define BEAT_FEED_MS 50u               /* host mode: how often the session's beat is sampled for the Launchpad's playhead (usb_lp.c extrapolates between) */
@@ -233,7 +270,10 @@ static void auto_scan(uint32_t now)
     struct js_scan seen;
     uint32_t next;
     app_cfg_get(&cfg);
-    if (!cfg.jank_on || cfg.wifi_on || !js_auto_step(&s_auto, bridge_peers_heard(), now))
+    if (!cfg.jank_on || cfg.wifi_on)
+        return;
+    lock_follow_check(cfg.group);
+    if (!js_auto_step(&s_auto, bridge_peers_heard(), now) || s_lock_ch)
         return;
     if (xSemaphoreTake(s_scanning, 0) != pdTRUE)
         return;
@@ -250,6 +290,10 @@ static void auto_scan(uint32_t now)
         led_event(JL_JOINED, next);
     } else {
         led_event(JL_NONE, cfg.group);
+        if (bridge_ms() - s_lock_sweep_at >= LOCK_SWEEP_EVERY_MS) {
+            s_lock_sweep_at = bridge_ms();
+            lock_sweep(cfg.group);
+        }
     }
     js_auto_swept(&s_auto, bridge_ms());
     xSemaphoreGive(s_scanning);

@@ -330,8 +330,8 @@ function jankLine(v) {
   if (!sw.jank) return "Off";
   if (!sw.wifi) return "On, group " + v.group;
   /* beside WI-FI the group sits on the router's channel: it waits while the router is not joined; status wifi=0|1 is the link */
-  if (v.wifi === "1") return "On, group " + v.group + ", on the router's channel" + (v.wifi_channel ? " " + v.wifi_channel : "");
-  if (v.wifi === "0") return "Waiting for the router: the group runs on its channel";
+  if (v.jank_wait === "1" || v.wifi === "0") return "Waiting for the router: the group runs on its channel";
+  if (v.wifi === "1") return "On, group " + v.group + ", on the router's channel" + (v.wifi_channel ? " " + v.wifi_channel : "") + (v.lock_ch && v.lock_ch !== "0" ? ", locked" : "");
   return "On, group " + v.group + ", on the router's channel";
 }
 

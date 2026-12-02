@@ -256,6 +256,23 @@ static int take_lock(struct jk_bridge *b, const uint8_t *a, size_t hdr, size_t l
     return 1;
 }
 
+int jk_lock_peek(uint32_t group, const uint8_t bssid[6], const uint8_t *a, size_t len, struct jk_lock *out)
+{
+    size_t hdr;
+    const uint8_t *p;
+    if (!jk_air_is_group(bssid, a, len) || !(hdr = data_offset(a, len)))
+        return 0;
+    p = a + hdr + JK_LLC_LEN;
+    if (rd16(a + hdr + 6u) != JK_LOCK_ETYPE || len < hdr + JK_LLC_LEN + JK_LOCK_PAYLOAD || memcmp(p, "JLK", 3) || p[3] != JK_LOCK_VERSION || p[6] != group)
+        return 0;
+    out->flags = p[4];
+    out->channel = p[5];
+    out->group = p[6];
+    out->counter = (uint16_t)(p[8] << 8 | p[9]);
+    memcpy(out->mac, a + 10, 6);
+    return 1;
+}
+
 int jk_lock_heard(const struct jk_bridge *b, uint32_t now_ms, uint8_t *channel)
 {
     if (!b->lock_t || !(b->lock_flags & JK_LOCK_FLAG_LOCKED) || now_ms - b->lock_t >= JK_LOCK_HOLD_MS)

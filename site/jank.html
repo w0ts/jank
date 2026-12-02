@@ -670,8 +670,8 @@ function jankLine(v) {
   if (!sw.jank) return "Off";
   if (!sw.wifi) return "On, group " + v.group;
   /* beside WI-FI the group sits on the router's channel: it waits while the router is not joined; status wifi=0|1 is the link */
-  if (v.wifi === "1") return "On, group " + v.group + ", on the router's channel" + (v.wifi_channel ? " " + v.wifi_channel : "");
-  if (v.wifi === "0") return "Waiting for the router: the group runs on its channel";
+  if (v.jank_wait === "1" || v.wifi === "0") return "Waiting for the router: the group runs on its channel";
+  if (v.wifi === "1") return "On, group " + v.group + ", on the router's channel" + (v.wifi_channel ? " " + v.wifi_channel : "") + (v.lock_ch && v.lock_ch !== "0" ? ", locked" : "");
   return "On, group " + v.group + ", on the router's channel";
 }
 
@@ -1702,7 +1702,8 @@ const OLED = (() => {
   const netTitle = page => (page === 1 ? 'JANK' : 'WI-FI'), netPageNo = page => (page === 1 ? '2/2' : '1/2');
   function netRows(c, page) {
     const n = c.net;
-    if (page === 1) return [{ name: 'JANK', val: netJank(c) ? 'ON' : 'OFF', act: 'jank', help: ['GROUP NETWORK. WITH', 'A ROUTER: ITS CHANNEL'] },
+    if (page === 1) return [{ name: 'JANK', val: !netJank(c) ? 'OFF' : n.jankWait ? 'WAIT' : 'ON', act: 'jank',
+                             help: netJank(c) && n.jankWait ? ['WAITING FOR THE ROUTER', '(WI-FI NOT JOINED)'] : netJank(c) && n.lockCh ? ['ON ROUTER CHANNEL ' + n.lockCh, 'GROUP NAMES SESSION'] : ['GROUP NETWORK. WITH', 'A ROUTER: ITS CHANNEL'] },
                             { name: 'GROUP', val: String(n.group), act: 'group', help: ['UNITS ON THE SAME', 'GROUP PLAY TOGETHER'] },
                             { name: 'PEERS', val: String(c.groupPeers), act: null, help: ['JANK DEVICES IN', 'THE GROUP'] }];
     const rows = [{ name: 'WI-FI', val: WIFI_SHORT[n.mode], act: 'mode', help: ['OFF, ROUTER, OWN WIFI', 'NETWORK OR SETUP'] }];
@@ -2947,7 +2948,7 @@ const Stick = (() => {
       clkLateUs: abNum('clock_late_us'), uiLoopUs: abNum('ui_loop_us'), beatLoopUs: abNum('beat_loop_us'),
       lineIn: g.source === 'line' || (!!st && st.audio_source === 'line'), bright: num(g.bright) === null ? 100 : num(g.bright), sleep: Math.max(0, SLEEP.indexOf(g.sleep)), inOff: num(g.lat_trim) || 0, offs: [0, 0, 0], rate: 2,
       boot: false, splash: false, wifi: wifiBars, wifiQ: null, groupPeers: h ? h.air : 0, setup: false, saved: false,
-      net: { mode: net, prev: net, jankOn: g.jank === 'off' ? false : g.jank === 'on' ? true : net === 0, group: num(g.group) || 1, ssid: g.ssid || '', pass: g.pass === 'set' ? '********' : '', appass: '', apName: '',
+      net: { mode: net, prev: net, jankOn: g.jank === 'off' ? false : g.jank === 'on' ? true : net === 0, jankWait: !!st && st.jank_wait === '1', lockCh: st ? num(st.lock_ch) || 0 : 0, group: num(g.group) || 1, ssid: g.ssid || '', pass: g.pass === 'set' ? '********' : '', appass: '', apName: '',
              status: h && h.net && (h.net.kind === 'wifi' || h.net.kind === 'both') ? (h.net.up ? 'CONNECTED' : 'LOOKING') : 'NO NETWORK', ip: st && st.link_ip && st.link_ip !== '0.0.0.0' ? st.link_ip : '-',
              apClients: 0, setupName: '', scan: [] },
       inSrc: Math.max(0, SRC.indexOf(g.source)), usbRole: g.usb === 'host' ? 1 : 0, usbMidi: g.usbmidi === 'off' ? 1 : 0,

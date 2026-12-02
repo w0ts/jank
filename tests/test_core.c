@@ -291,6 +291,16 @@ static void test_lock(void)
     n = jk_lock_frame(&a, 6, JK_LOCK_FLAG_LOCKED, air, sizeof air);
     CHECK(jk_air_to_eth(&b, air, n, -50, 1200, eth_out, sizeof eth_out) == 0 && jk_lock_heard(&b, 1200, &ch) && ch == 6);
     CHECK(jk_set_group(&b, 5) == 0 && !jk_lock_heard(&b, 1200, &ch));
+    /* a unit away on another channel looks at a frame and keeps nothing */
+    {
+        struct jk_lock l;
+        n = jk_lock_frame(&a, 9, JK_LOCK_FLAG_LOCKED | JK_LOCK_FLAG_ROUTER, air, sizeof air);
+        CHECK(jk_lock_peek(3, a.bssid, air, n, &l) && l.channel == 9 && l.group == 3 && l.flags == 3 && !memcmp(l.mac, FM1, 6) && l.counter == a.lock_ctr - 1u);
+        CHECK(!jk_lock_peek(4, b.bssid, air, n, &l));                     /* another group */
+        CHECK(!jk_lock_peek(3, c.bssid, air, n, &l));                     /* another BSSID */
+        CHECK(!jk_lock_peek(3, a.bssid, air, n - 1u, &l));                /* cut short */
+    }
+    n = jk_lock_frame(&a, 6, JK_LOCK_FLAG_LOCKED, air, sizeof air);
     /* a frame of the same EtherType without the magic is just a frame: passed on */
     n = jk_lock_frame(&a, 6, JK_LOCK_FLAG_LOCKED, air, sizeof air);
     air[32] = 'X';

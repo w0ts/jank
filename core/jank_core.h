@@ -125,6 +125,8 @@ int jk_init(struct jk_bridge *b, const uint8_t mac[6], uint32_t group, uint32_t 
 size_t jk_lock_frame(struct jk_bridge *b, uint8_t channel, uint8_t flags, uint8_t *air, size_t cap);
 /* the lock of our group last heard and still held (JK_LOCK_HOLD_MS, LOCKED set): 1 and its channel, else 0 */
 int jk_lock_heard(const struct jk_bridge *b, uint32_t now_ms, uint8_t *channel);
+/* a LOCK frame of group `group` on the air (BSSID bssid), looked at and nothing else: for a unit that is away on another channel (a sweep) and keeps no state. 1 and *out */
+int jk_lock_peek(uint32_t group, const uint8_t bssid[6], const uint8_t *air, size_t len, struct jk_lock *out);
 int jk_set_group(struct jk_bridge *b, uint32_t group);      /* forgets the units heard: another channel */
 
 /* computer -> air. Returns the air frame's length, 0 when dropped. air holds JK_AIR_MAX. */
@@ -417,6 +419,9 @@ struct jk_snapshot {
     uint32_t wifi_ip;                 /* the address DHCP gave, host order; 0: none yet */
     int8_t wifi_rssi;
     uint8_t wifi_channel;
+    uint8_t jank_wait;                /* WI-FI and JANK both on and the router not joined: the group waits (status jank_wait=) */
+    uint8_t lock_ch;                  /* locked on the router's channel (sending LOCK frames), or following one: its channel; 0: none */
+    uint32_t lock_tx;                 /* LOCK frames sent */
     char wifi_ssid[JK_SSID_MAX + 1];  /* the saved network joined (`status` wifi_ssid=); empty while none is */
     const struct jk_nets *nets;       /* the saved networks (`get` nets= net_<i>=, and `set ssid` refuses an 11th); NULL: none. A pointer, not
                                        * the 1 KB list: the firmware's snapshots sit in internal RAM, short in USB host mode */

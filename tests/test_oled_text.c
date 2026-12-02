@@ -363,6 +363,22 @@ static void test_net(void)
     w.ui.npage = 0;
     p = render(&w, 0, "net both on, wifi");
     LINE(p, 1, "WI-FI  ROUTER");
+    /* JANK waits for the router: the row says WAIT and the help lines why; locked: the channel */
+    w.c.net.jank_wait = 1;
+    w.ui.npage = 1;
+    w.ui.ncur = 0;
+    p = render(&w, 0, "net jank waits");
+    LINE(p, 1, "JANK  WAIT");
+    LINE(p, 5, "WAITING FOR THE ROUTER");
+    LINE(p, 6, "(WI-FI NOT JOINED)");
+    w.c.net.jank_wait = 0;
+    w.c.net.lock_ch = 11;
+    p = render(&w, 0, "net jank locked");
+    LINE(p, 1, "JANK  ON");
+    LINE(p, 5, "ON ROUTER CHANNEL 11");
+    LINE(p, 6, "GROUP NAMES SESSION");
+    w.c.net.lock_ch = 0;
+    w.ui.npage = 0;
     /* an own network excludes JANK: choosing it turns JANK off first */
     w.ui.screen = JO_NET;
     w.ui.ncur = 0;

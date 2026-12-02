@@ -282,7 +282,8 @@ const OLED = (() => {
   const netTitle = page => (page === 1 ? 'JANK' : 'WI-FI'), netPageNo = page => (page === 1 ? '2/2' : '1/2');
   function netRows(c, page) {
     const n = c.net;
-    if (page === 1) return [{ name: 'JANK', val: netJank(c) ? 'ON' : 'OFF', act: 'jank', help: ['GROUP NETWORK. WITH', 'A ROUTER: ITS CHANNEL'] },
+    if (page === 1) return [{ name: 'JANK', val: !netJank(c) ? 'OFF' : n.jankWait ? 'WAIT' : 'ON', act: 'jank',
+                             help: netJank(c) && n.jankWait ? ['WAITING FOR THE ROUTER', '(WI-FI NOT JOINED)'] : netJank(c) && n.lockCh ? ['ON ROUTER CHANNEL ' + n.lockCh, 'GROUP NAMES SESSION'] : ['GROUP NETWORK. WITH', 'A ROUTER: ITS CHANNEL'] },
                             { name: 'GROUP', val: String(n.group), act: 'group', help: ['UNITS ON THE SAME', 'GROUP PLAY TOGETHER'] },
                             { name: 'PEERS', val: String(c.groupPeers), act: null, help: ['JANK DEVICES IN', 'THE GROUP'] }];
     const rows = [{ name: 'WI-FI', val: WIFI_SHORT[n.mode], act: 'mode', help: ['OFF, ROUTER, OWN WIFI', 'NETWORK OR SETUP'] }];

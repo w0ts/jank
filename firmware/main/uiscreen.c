@@ -241,6 +241,8 @@ static void net_ctx(struct jo_ctx *c, const struct jk_cfg *cfg, uint32_t now)
     n->prev = n->mode;
     n->jank_known = 1;
     n->jank_on = cfg->jank_on != 0;
+    n->jank_wait = s_snap.jank_wait;
+    n->lock_ch = s_snap.lock_ch;
     n->group = cfg->group;
     snprintf(n->ssid, sizeof n->ssid, "%s", cfg->ssid);
     snprintf(n->pass, sizeof n->pass, "%s", cfg->pass);
