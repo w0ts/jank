@@ -59,6 +59,20 @@ One radio, one channel at a time. MODE WIFI joins a router (locked to its channe
    stage 2). Safe to merge on its own; jank and FM-1 in parallel, Wishes tests that each screen fits the Digitone's page.
 2. **Both ON** on each device behind the probes' results, then a hardware run: both ON, a group of two units, Link on the router.
 
+## Stage 0 result (measured 2026-12-02: jank Jank_6DE0 and an FM-1, both joined to the same router on channel 1)
+
+- **jank:** `esp_wifi_80211_tx` with `en_sys_seq = true`, the radio's own MAC as addr2 and ToDS = FromDS = 0 is **accepted (return 0) while
+  joined** and the frame goes on the air; promiscuous receive works beside the association (67,000 frames seen, the router link stayed up).
+- **FM-1:** with the station's RX filter (no DROP_NOT_MYBSS) and the keys kept, group frames (WCID 8) went out with no error while the
+  station stayed joined, and its router link showed lost 0.
+- **Both directions on the air:** after both were on the same channel, the FM-1 heard 25 of the jank's frames and the jank heard 29 of the
+  FM-1's (about one a second each way); the jank's router link stayed at -53 dBm, the FM-1's at -52 dBm, lost 0.
+- **The channel matters, as designed:** with the FM-1 on a different access point of the same network (channel 11, the jank on 1) both counters
+  stayed at 0. A network of several access points does not keep two units on one channel: the FM-1 joins the strongest access point it
+  sees (it landed on 11 until it was made to rejoin), so the lock rule and the LOCK frame have a real job.
+- **Not measured:** a sustained load, unicast acknowledgements while associated, power save, roaming, other group units (the stick),
+  the real jank group's Link traffic. So stage 2 can go ahead on the radio side, with those as its hardware checks.
+
 ## Decisions (the User, 2026-12-02)
 
 1. **Link: the legs are JOINED** (the User, 2026-12-02, replaces "one peer on each network, no bridging"). When the three legs are up at
