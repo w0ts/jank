@@ -104,7 +104,6 @@ const Stick = (() => {
     ssid: 'set the Wi-Fi name under Settings (Save and restart)', pass: 'set the Wi-Fi password under Settings (Save and restart)',
     apname: 'the device has no own-network mode', appass: 'the device has no own-network mode',
     netmode: 'change the network under Settings (Join, Save and restart): it restarts the device',
-    usbrole: 'the USB role restarts the device: not changed from here',
   };
   const SLEEP = ['never', '30s', '1min', '5min'];   // the menu's SCREEN OFF names, as the control line's `sleep` says them
   const WORDS = { insrc: SRC, autobar: AUTOBAR, lowconf: ['run', 'stop'], usbmidi: ['on', 'off'] };
@@ -128,6 +127,7 @@ const Stick = (() => {
     }
     if (field === 'lowconf') return cmds('set lowconf ' + (val === 1 ? 'stop' : 'run'));
     if (field === 'usbmidi') return cmds('set usbmidi ' + (val === 0 ? 'on' : 'off'));
+    if (field === 'usbrole') return cmds('set usb ' + (val === 1 ? 'host' : 'device'));   // stored; a board on a computer stays a device until it is moved (docs/usb.md)
     if (WORDS[field] && WORDS[field][val] !== undefined) return cmds('set ' + KEYS[field] + ' ' + WORDS[field][val]);
     return refuse('the device does not take ' + field + ' from here');
   }

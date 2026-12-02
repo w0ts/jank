@@ -236,13 +236,13 @@ const tap = (page, k) => { page.clock.t += 60; page.key('keydown', k); page.cloc
   await settle();
   ok(!p.el('msg').classList.contains('bad') && !/err/.test(p.el('msg').textContent), 'another err reply: no line on the page either');
 
-  // an action the device cannot take does nothing; the page adds no line (the device screen shows its state)
+  // an action the device cannot take does nothing; the page adds no line (the device screen shows its state). The USB role is one the device takes: set usb
   ({ page: p, midi } = await connected());
   const n0 = midi.sent.length;
   for (const k of ['ArrowLeft', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', 'ArrowUp']) tap(p, k);      // MENU > USB > a step of the role
   await settle();
-  ok(!p.el('msg').classList.contains('bad') && !/USB role/.test(p.el('msg').textContent), 'USB role from the menu: refused, no line on the page');
-  eq(midi.sent.slice(n0).filter(c => c.startsWith('set ')), [], 'and nothing was sent');
+  ok(!p.el('msg').classList.contains('bad') && !/USB role/.test(p.el('msg').textContent), 'USB role from the menu: no error line on the page');
+  eq(midi.sent.slice(n0).filter(c => c.startsWith('set ')), ['set usb host'], 'and set usb host was sent (it used to be refused: the menu snapped back to DEVICE)');
 
   // ---- the port goes away: back to nothing shown ----
   ({ page: p, midi } = await connected());
