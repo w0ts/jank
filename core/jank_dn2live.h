@@ -407,6 +407,7 @@ struct jdl {
     uint16_t seq;
     uint8_t state;                     /* enum jdl_state */
     uint8_t no_push;                   /* LIVE ON without the note push (jdl_want_push) */
+    uint8_t dn2_proto;                 /* the protocol the Digitone last said in a LIVE STATUS: kept across jdl_restart, forgotten by jdl_init (0: not known) */
     uint8_t play_ok;                   /* PLAY has not been refused (status 2): 1 until it is */
     uint8_t msg_ok;                    /* MESSAGE has not been refused (status 2: a Digitone build without it): 1 until it is */
     uint8_t asked;                     /* a live request has been sent, at sent_ms */
@@ -450,8 +451,13 @@ void jdl9_status(struct jdl *d, const uint8_t *s, size_t n);
 #define JDL_JANK_PAGE_SX_MAX (6u + (3u + JDL_PAGE_ARGS_MAX) + (3u + JDL_PAGE_ARGS_MAX + 6u) / 7u + 1u)   /* 271: the longest page's SysEx */
 
 void jdl_init(struct jdl *d);
-/* LIVE ON asks for the note push (the Launchpad's lights) only while on (jdl_init: on); the Digitone alone (Jank's menu, LINK MODE) needs none. Taken at the next
- * LIVE ON */
+/* live control afresh as jdl_init does, but what the Digitone said about itself (its protocol) is kept: a Launchpad that comes (or a Digitone that stays) does not
+ * make the next LIVE ON forget it. jdl_init (the Digitone went) forgets it. Only on a struct that was jdl_init'ed already. */
+void jdl_restart(struct jdl *d);
+/* the next LIVE ON is sent at once (the role changed: a Launchpad left or came; jdl_want_push says which): what the Digitone said is kept */
+void jdl_reask(struct jdl *d);
+/* LIVE ON asks for the note push (the Launchpad's lights) only while on (jdl_init: on); the Digitone alone (Jank's menu, LINK MODE) needs none: from protocol 15
+ * it says "jank is the audio DAC" instead (bit 1, only after a LIVE STATUS showed protocol >= 15; an older Digitone takes 0). Taken at the next LIVE ON */
 void jdl_want_push(struct jdl *d, int on);
 int jdl_is_live(const struct jdl *d);
 int jdl_can_play(const struct jdl *d);                       /* live, and PLAY has not been refused */

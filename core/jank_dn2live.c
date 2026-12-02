@@ -8,6 +8,8 @@
 #define SUB_ON 1u
 #define SUB_ERASE 3u
 #define WHAT_PUSH_NOTES 1u
+#define WHAT_JANK_DAC 2u               /* protocol 15: jank is the audio DAC, no Launchpad (live control is on while what != 0) */
+#define DAC_PROTO 15u
 #define ST_NOT_UNDERSTOOD 2u
 #define ST_NOT_LIVE 4u
 #define ST_RECORD_BUSY 6u              /* RECORD: GRID or STEP RECORDING is on */
@@ -45,6 +47,21 @@ void jdl_init(struct jdl *d)
 }
 
 void jdl_want_push(struct jdl *d, int on) { d->no_push = (uint8_t)!on; }
+
+void jdl_restart(struct jdl *d)
+{
+    uint8_t proto = d->dn2_proto;
+    jdl_init(d);
+    d->dn2_proto = proto;
+}
+
+void jdl_reask(struct jdl *d)
+{
+    d->state = JDL_DOWN;
+    d->asked = 0;
+    d->on_sent = 0;
+    d->relive = 0;
+}
 
 static int proto7(const struct jdl *d) { return d->st.valid && d->st.proto >= 7u; }
 
@@ -154,7 +171,8 @@ static uint32_t reask_ms(const struct jdl *d)
 
 static size_t send_on(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
 {
-    const uint8_t on[2] = {SUB_ON, d->no_push ? 0u : WHAT_PUSH_NOTES};
+    /* with a Launchpad: the note push; alone: from protocol 15 the DAC role (that Digitone counts live control as on only while what != 0), before it 0 */
+    const uint8_t on[2] = {SUB_ON, !d->no_push ? WHAT_PUSH_NOTES : d->dn2_proto >= DAC_PROTO ? WHAT_JANK_DAC : 0u};
     size_t n = send(d, now_ms, JDL_CMD_LIVE, on, sizeof on, out, cap);
     if (n) {
         d->on_ms = now_ms;
@@ -1171,7 +1189,8 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         const uint8_t *s = r.data;
         d->st.valid = 1;
         d->st.proto = s[0];
-        d->st.push = s[1];
+        d->dn2_proto = s[0];
+        d->st.push = s[1];               /* from protocol 15 a role mask (1 the note push, 2 the DAC role): any nonzero is live */
         d->st.lease = s[2];
         d->st.made = u32be(s + 5);
         d->st.sent = u32be(s + 9);
