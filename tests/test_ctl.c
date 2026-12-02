@@ -417,6 +417,22 @@ static void test_cfg_name(void)
     CHECK(jk_cfg_set_name(&cfg, "ok name") == 0 && !strcmp(cfg.name, "ok name"));
 }
 
+/* the USB / MIDI name: the default name gives the MAC's last octets, a name the User gave replaces them, cut to what fits */
+static void test_unit_name(void)
+{
+    static const uint8_t mac[6] = {0x8c, 0x45, 0x98, 0x8c, 0xfb, 0x58};
+    char out[JK_UNIT_NAME_MAX + 1];
+    setup();
+    CHECK(jk_unit_name(&cfg, mac, out, sizeof out) == 9 && !strcmp(out, "Jank-FB58"));       /* the default "Jank" */
+    CHECK(jk_cfg_set_name(&cfg, "kitchen") == 0 && jk_unit_name(&cfg, mac, out, sizeof out) == 12 && !strcmp(out, "Jank-kitchen"));
+    CHECK(jk_cfg_set_name(&cfg, "ok name") == 0 && !strcmp((jk_unit_name(&cfg, mac, out, sizeof out), out), "Jank-ok name"));
+    CHECK(jk_cfg_set_name(&cfg, "12345678901234567890123") == 0 && jk_unit_name(&cfg, mac, out, sizeof out) == JK_UNIT_NAME_MAX && strlen(out) == JK_UNIT_NAME_MAX);
+    CHECK(jk_unit_name(&cfg, mac, out, 8) == 7 && !strcmp(out, "Jank-12"));                   /* a short buffer: cut, ended */
+    CHECK(jk_unit_name(&cfg, mac, out, 1) == 0 && out[0] == 0 && jk_unit_name(&cfg, mac, out, 0) == 0);
+    jk_cfg_defaults(&cfg);
+    CHECK(jk_unit_name(&cfg, mac, out, sizeof out) == 9 && !strcmp(out, "Jank-FB58"));       /* back to the default name: back to the MAC */
+}
+
 /* the retired BEAT FLASH setting: no key to read, none to set */
 static void test_beat_flash_gone(void)
 {
@@ -932,6 +948,7 @@ int main(void)
     test_scan_command();
     test_short_buffer();
     test_cfg_name();
+    test_unit_name();
     test_led();
     test_beat_flash_gone();
     test_button();
