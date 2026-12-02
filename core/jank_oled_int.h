@@ -115,6 +115,7 @@ struct jo_net_row {
     uint8_t act;
     const char *help[2];
 };
+static inline int jo_net_jank(const struct jo_ctx *c) { return c->net.jank_known ? c->net.jank_on != 0 : c->net.mode == JO_NET_JANK; }
 #define JO_NET_PAGES 2                                              /* 0 WI-FI, 1 JANK */
 int jo_net_rows(const struct jo_ctx *c, int page, struct jo_net_row rows[4]);   /* the rows of one of the two screens */
 const char *jo_net_title(int page);                                 /* "WI-FI" / "JANK" */

@@ -575,7 +575,7 @@ static void net(uint8_t *fb, const struct jo_ui *ui, const struct jo_ctx *c)
                     jo_text(fb, rows[i].help[k], 6, 202 + 18 * k, 1, 1);
     }
     signal_row(fb, ROW0 + n * PITCH, c);
-    if (ui->npage == 1 && c->net.mode == JO_NET_JANK)
+    if (ui->npage == 1 && jo_net_jank(c))
         air_rows(fb, ROW0 + (n + 1) * PITCH, c);
 }
 

@@ -51,6 +51,24 @@ struct jk_stats {
     uint32_t drop_other;              /* a unit's unicast to another unit */
     uint32_t drop_foreign;            /* another source MAC while holding JK_ADOPT_HOLD_MS */
     uint32_t mac_adopted;             /* the computer used another MAC than the one offered and it was adopted */
+    uint32_t lock_out;                /* LOCK frames sent (jk_lock_frame) */
+    uint32_t lock_in;                 /* LOCK frames of our group heard (jk_air_to_eth takes them: not passed to the computer) */
+};
+
+/* The LOCK frame (docs/netsplit.md "LOCK frame"): a unit joined to a router sits on the router's channel and says so, so that units that know the
+ * frame come to it. A group frame with the EtherType 0x88B5 (IEEE local experimental) and 12 bytes of payload: "JLK", version 1, flags, the channel,
+ * the group, 0, a big-endian counter. An old unit takes it as a frame of an unknown EtherType: its computer ignores it. */
+#define JK_LOCK_ETYPE 0x88B5u
+#define JK_LOCK_VERSION 1u
+#define JK_LOCK_PAYLOAD 12u
+#define JK_LOCK_EVERY_MS 500u         /* sent this often while locked */
+#define JK_LOCK_HOLD_MS 3000u         /* a lock not heard for this long is over */
+#define JK_LOCK_FLAG_LOCKED 1u        /* bit 0: locked on the channel (0: UNLOCK, the unit leaves it) */
+#define JK_LOCK_FLAG_ROUTER 2u        /* bit 1: the channel is a router's */
+struct jk_lock {
+    uint8_t flags, channel, group;
+    uint16_t counter;
+    uint8_t mac[6];                   /* the sender */
 };
 
 struct jk_peer {
@@ -82,6 +100,7 @@ struct jk_bridge {
     uint8_t mac[6];                   /* the computer's adapter address, and the stick's on the air */
     uint8_t bssid[6];
     uint8_t group, channel, filter;
+    uint8_t keep_mac;                 /* WI-FI and JANK together: the radio's MAC is the station's and never changes: a computer's other MAC is not adopted */
     uint8_t mac_pending;              /* mac changed: the radio has to follow */
     uint8_t adopted;
     uint16_t seq;
@@ -89,6 +108,9 @@ struct jk_bridge {
     struct jk_peer peer[JK_PEERS];
     struct jk_stats st;
     struct jk_airwin win;
+    uint16_t lock_ctr;                /* the counter of the next LOCK frame */
+    uint8_t lock_chan, lock_flags;    /* the last LOCK frame of our group heard: its channel and flags (lock_t 0: none yet) */
+    uint32_t lock_t;                  /* ms it was heard (0: never) */
 };
 
 uint8_t jk_channel(uint32_t group);                         /* 1, 6, 11 repeating; 0 for a bad group */
@@ -99,6 +121,10 @@ void jk_mac_from_efuse(const uint8_t efuse[6], uint8_t out[6]);
 int jk_mac_is_jank(const uint8_t mac[6]);
 
 int jk_init(struct jk_bridge *b, const uint8_t mac[6], uint32_t group, uint32_t filter);
+/* a LOCK frame of ours, for the channel the radio is on (flags: JK_LOCK_FLAG_*). Returns the air frame's length */
+size_t jk_lock_frame(struct jk_bridge *b, uint8_t channel, uint8_t flags, uint8_t *air, size_t cap);
+/* the lock of our group last heard and still held (JK_LOCK_HOLD_MS, LOCKED set): 1 and its channel, else 0 */
+int jk_lock_heard(const struct jk_bridge *b, uint32_t now_ms, uint8_t *channel);
 int jk_set_group(struct jk_bridge *b, uint32_t group);      /* forgets the units heard: another channel */
 
 /* computer -> air. Returns the air frame's length, 0 when dropped. air holds JK_AIR_MAX. */
@@ -135,7 +161,7 @@ enum jk_transport {
     JK_TRANSPORT_AUTO = 1             /* start at the next bar once a session is joined, stop when it is gone */
 };
 /* The radio's two settings (docs/netsplit.md): WI-FI (a normal network: ssid and pass; read at start-up) and JANK (MODE JANK's air, in GROUP).
- * Until both can run together (stage 2) the radio is exclusive: exactly one is on (jk_cfg_set_wifi / jk_cfg_set_jank keep it so). */
+ * Both can be on (stage 2): the station joined and the group on the router's channel. At least one is always on. */
 #define JK_SSID_MAX 32u
 #define JK_PASS_MIN 8u
 #define JK_PASS_MAX 63u
@@ -200,14 +226,17 @@ struct jk_cfg {
     struct jla lat;
     struct jla_key lat_key;           /* the source beat_latency_ms belongs to now (not stored: usbrole.c follows it) */
     int8_t line_gain_db;              /* LINE IN gain, JK_LINE_GAIN_MIN_DB..MAX (a bench setting: not stored, 0 at every start) */
-    uint8_t jank_on;                  /* JANK on (1) / off (0): not stored on its own yet: while the radio is exclusive it is !wifi_on (jk_cfg_fix_net,
-                                         called after a load) */
+    uint8_t jank_on;                  /* JANK on (1) / off (0). Stored in stored_pad as JK_JANK_MARK | on (jk_cfg_jank_byte); an older build reads that
+                                         byte as nothing (it keeps 0 there) */
 };
 void jk_cfg_defaults(struct jk_cfg *c);
-/* WI-FI / JANK switches. Exclusive for now: turning one on turns the other off; turning one off turns the other on (one always runs) */
+/* WI-FI / JANK switches: independent (both on = the radio on the router's channel with the group on it); the last one off turns the other on */
 void jk_cfg_set_wifi(struct jk_cfg *c, int on);
 void jk_cfg_set_jank(struct jk_cfg *c, int on);
-void jk_cfg_fix_net(struct jk_cfg *c);        /* after a load: jank_on from wifi_on */
+void jk_cfg_set_net(struct jk_cfg *c, int wifi);   /* the old `set net`: exactly one */
+#define JK_JANK_MARK 0xA0u                    /* stored_pad's high bits when JANK's switch is in it (bit 0) */
+uint8_t jk_cfg_jank_byte(const struct jk_cfg *c);   /* what store.c writes at stored_pad */
+void jk_cfg_fix_net(struct jk_cfg *c);        /* after a load: jank_on from stored_pad (else the opposite of wifi_on); stored_pad back to 0 */
 int jk_cfg_set_name(struct jk_cfg *c, const char *name);     /* 0 ok, -1 empty, too long or not printable ASCII */
 /* what store.c keeps: the release's blob (everything up to the bench settings) and, apart, usb and source */
 #define JK_CFG_STORED offsetof(struct jk_cfg, beat)

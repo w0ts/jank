@@ -83,7 +83,8 @@ struct jo_wifiq {
 };
 
 struct jo_net {
-    uint8_t mode, prev, group;            /* enum jo_net_mode; the mode SETUP returns to; GROUP 1..9 */
+    uint8_t mode, prev, group;            /* enum jo_net_mode (WI-FI: JANK = OFF, CLIENT = ROUTER, AP, SETUP); the mode SETUP returns to; GROUP 1..9 */
+    uint8_t jank_on, jank_known;          /* the JANK switch; jank_known 0: not given, JANK is on when WI-FI is OFF (mode JANK), as before the two could be on together */
     char ssid[JO_SSID_MAX + 1];
     char pass[JO_TEXT_MAX + 1];
     char appass[JO_TEXT_MAX + 1];

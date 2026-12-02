@@ -186,9 +186,9 @@ const OLED = (() => {
   function icon(fb, rows, x, y) { rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') px(fb, x + i, y + j, 1); }); }                       // the menu row (LINK TRANSPORT + value fits 21 characters)
   const EDITS = {
     netmode: { title: 'WI-FI', opts: NET_MODES, get: c => c.net.mode, live: false,      // applied on YES, SETUP asks first; OFF = JANK runs (until both can be on)
-               help: [['WI-FI OFF: JANK RUNS', ''], ['JOIN A WIFI ROUTER', ''], ['OWN WIFI NETWORK', ''], ['STOPS THE DEVICE', 'OPENS SETUP HOTSPOT']] },
-    jank: { title: 'JANK', opts: ['OFF', 'ON'], get: c => (c.net.mode === 0 ? 1 : 0), live: false,         // the JANK screen's switch: OFF = a router client, until both can be on
-            help: [['JANK OFF: WI-FI RUNS', ''], ['JANK GROUP NETWORK', '']] },
+               help: [['WI-FI OFF', ''], ['JOIN A WIFI ROUTER', 'JANK RUNS ON ITS CH'], ['OWN WIFI NETWORK', 'TURNS JANK OFF'], ['STOPS THE DEVICE', 'TURNS JANK OFF']] },
+    jank: { title: 'JANK', opts: ['OFF', 'ON'], get: c => (netJank(c) ? 1 : 0), live: false,         // the JANK screen's switch, beside WI-FI's (an own network or SETUP excludes it)
+            help: [['JANK OFF', ''], ['JANK GROUP NETWORK', '']] },
     inoff: { title: 'AUDIO IN', lo: -100, hi: 100, step: 1, unit: ' MS', get: c => c.inOff,     // input latency: moves every output
              help: ['INPUT LATENCY, MOVES', 'ALL OUTPUTS. + LATER'] },
     out0: { title: 'MIDI OUT 1', lo: -50, hi: 50, step: 1, unit: ' MS', get: c => c.offs[0], help: ['MIDI OUT 1 TIMING', LATER] },
@@ -260,13 +260,18 @@ const OLED = (() => {
     e.val = sp.opts ? (e.val + d + n) % n : clamp(e.val + sp.step * d, sp.lo, sp.hi);
     if (sp.live !== false) c.setField(e.field, e.val);              // live
   }
-  function endEdit(ui, c, keep) {
+  const netJank = c => (c.net.jankOn === undefined ? c.net.mode === 0 : !!c.net.jankOn);   // the JANK switch: not given = on when WI-FI is OFF (as before the two could be on together)
+  function endEdit(ui, c, keep, now) {
     const e = ui.edit, sp = EDITS[e.field];
     ui.edit = null; ui.screen = e.ret;
     if (sp.live === false) {                                         // applied only when confirmed (repick: also unchanged)
       if (keep && (e.val !== e.orig || sp.repick)) {
         if (e.field === 'netmode' && e.val === SETUP) ui.screen = 'confirm';      // stopping the device needs a second YES
-        else c.setField(e.field, e.val);
+        else if (e.field === 'jank' && e.val && c.net.mode >= 2) ui.overlay = { until: now + OVERLAY_MS, title: 'OWN NET', value: 'NO JANK' };   // an own network or SETUP excludes JANK
+        else {
+          if (e.field === 'netmode' && e.val >= 2 && netJank(c)) c.setField('jank', 0);
+          c.setField(e.field, e.val);
+        }
       }
     } else if (!keep) c.setField(e.field, e.orig);
   }
@@ -277,7 +282,7 @@ const OLED = (() => {
   const netTitle = page => (page === 1 ? 'JANK' : 'WI-FI'), netPageNo = page => (page === 1 ? '2/2' : '1/2');
   function netRows(c, page) {
     const n = c.net;
-    if (page === 1) return [{ name: 'JANK', val: n.mode === 0 ? 'ON' : 'OFF', act: 'jank', help: ['JANK OFF: WI-FI RUNS', 'ON: GROUP NETWORK'] },
+    if (page === 1) return [{ name: 'JANK', val: netJank(c) ? 'ON' : 'OFF', act: 'jank', help: ['GROUP NETWORK. WITH', 'A ROUTER: ITS CHANNEL'] },
                             { name: 'GROUP', val: String(n.group), act: 'group', help: ['UNITS ON THE SAME', 'GROUP PLAY TOGETHER'] },
                             { name: 'PEERS', val: String(c.groupPeers), act: null, help: ['JANK DEVICES IN', 'THE GROUP'] }];
     const rows = [{ name: 'WI-FI', val: WIFI_SHORT[n.mode], act: 'mode', help: ['OFF, ROUTER, OWN WIFI', 'NETWORK OR SETUP'] }];
@@ -372,14 +377,14 @@ const OLED = (() => {
     } else if (ui.screen === 'netinfo') {
       if (!d) ui.screen = 'net';
     } else if (ui.screen === 'confirm') {
-      if (btn === 'yes') { c.setField('netmode', SETUP); ui.screen = 'net'; }
+      if (btn === 'yes') { if (netJank(c)) c.setField('jank', 0); c.setField('netmode', SETUP); ui.screen = 'net'; }
       else if (btn === 'no') ui.screen = 'net';
     } else if (ui.screen === 'info') {
       if (!d) ui.screen = 'menu';
       else if (ui.page === 'about') { const vis = c.layout === 'lcd2' ? ABOUT_VIS_LCD2 : ABOUT_VIS_OLED; ui.ascroll = clamp(ui.ascroll - d * vis, 0, Math.floor((ABOUT_ROWS - 1) / vis) * vis); }      // ABOUT: a press moves one page (starts are multiples of vis, no row on two pages), clamped
     } else if (ui.screen === 'edit') {
       if (d) stepEdit(ui, c, d);
-      else endEdit(ui, c, btn === 'yes');
+      else endEdit(ui, c, btn === 'yes', now);
     }
   }
 
@@ -989,7 +994,7 @@ const OLED = (() => {
       if (sel) r.help.forEach((l, k) => { if (l) text(fb, l, 6, 202 + 18 * k, 1, 1); });
     });
     drawSignalRowLcd2(fb, L2_ROW0 + rows.length * L2_PITCH, c.rssi);
-    if (ui.npage === 1 && c.net.mode === 0) drawAirRowsLcd2(fb, L2_ROW0 + (rows.length + 1) * L2_PITCH, c);
+    if (ui.npage === 1 && netJank(c)) drawAirRowsLcd2(fb, L2_ROW0 + (rows.length + 1) * L2_PITCH, c);
   }
   function drawScanLcd2(fb, ui, c) {
     const list = c.net.scan, rows = L2_ROWS - 1;

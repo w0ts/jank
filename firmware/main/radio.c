@@ -23,7 +23,8 @@
 static const char *TAG = "radio";
 static radio_rx_fn s_rx;
 static radio_eth_fn s_eth;
-static volatile uint8_t s_up;
+static volatile uint8_t s_chan;         /* the router's channel (radio_network_channel) */
+static volatile uint8_t s_up;           /* WI-FI: the station is associated (STA_CONNECTED .. DISCONNECTED) */
 
 static void on_frame(void *buf, wifi_promiscuous_pkt_type_t type)
 {
@@ -54,23 +55,6 @@ static esp_err_t bring_up(const uint8_t mac[6], uint32_t channel)
     return e;
 }
 
-
-esp_err_t radio_start(const uint8_t mac[6], uint32_t channel, radio_rx_fn rx)
-{
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    esp_err_t e;
-    s_rx = rx;
-    e = esp_netif_init();
-    if (e == ESP_OK)
-        e = esp_event_loop_create_default();
-    if (e == ESP_OK)
-        e = esp_wifi_init(&init);
-    if (e == ESP_OK)
-        e = esp_wifi_set_storage(WIFI_STORAGE_RAM);
-    if (e == ESP_OK)
-        e = esp_wifi_set_mode(WIFI_MODE_STA);
-    return e == ESP_OK ? bring_up(mac, channel) : e;
-}
 
 static esp_err_t on_eth(void *buf, uint16_t len, void *eb)
 {
@@ -206,31 +190,45 @@ static void on_station(void *arg, esp_event_base_t base, int32_t id, void *data)
         s_tried = 0;
         s_connecting = 0;
         esp_wifi_internal_reg_rxcb(WIFI_IF_STA, on_eth);
+        {
+            wifi_ap_record_t ap;
+            s_chan = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.primary : 0;
+        }
         s_up = 1;
     } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
         on_disconnected();
     }
 }
 
-esp_err_t radio_start_network(const uint8_t mac[6], radio_eth_fn rx)
+/* ONE radio start (docs/netsplit.md stage 2): the Wi-Fi driver, the event loop and the station mode are set up once; then WI-FI (air == NULL: the
+ * station joins a saved network, its Ethernet frames go to eth), JANK (eth == NULL: promiscuous group frames to air, the radio on the group's channel),
+ * or both: the station joins and the promiscuous callback hears and sends group frames on the router's channel (the channel is the router's: not set
+ * here, the join sets it). Neither: ESP_ERR_INVALID_ARG */
+esp_err_t radio_start(const uint8_t mac[6], uint32_t channel, radio_rx_fn air, radio_eth_fn eth)
 {
     static const esp_timer_create_args_t retry = {.callback = on_retry, .name = "wifi_retry"};
+    static const wifi_promiscuous_filter_t filter = {.filter_mask = WIFI_PROMIS_FILTER_MASK_DATA};
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     esp_err_t e;
-    s_eth = rx;
-    s_aps = heap_caps_malloc(SCAN_MAX * sizeof *s_aps, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    s_seen = heap_caps_malloc(SCAN_MAX * sizeof *s_seen, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    s_saved = app_nets_alloc();
-    if (!s_aps || !s_seen || !s_saved)
-        return ESP_ERR_NO_MEM;
-    e = esp_timer_create(&retry, &s_retry);
+    if (!air && !eth)
+        return ESP_ERR_INVALID_ARG;
+    s_rx = air;
+    s_eth = eth;
+    if (eth) {
+        s_aps = heap_caps_malloc(SCAN_MAX * sizeof *s_aps, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_seen = heap_caps_malloc(SCAN_MAX * sizeof *s_seen, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_saved = app_nets_alloc();
+        if (!s_aps || !s_seen || !s_saved)
+            return ESP_ERR_NO_MEM;
+    }
+    e = eth ? esp_timer_create(&retry, &s_retry) : ESP_OK;
     if (e == ESP_OK)
         e = esp_netif_init();
     if (e == ESP_OK)
         e = esp_event_loop_create_default();
-    if (e == ESP_OK)
+    if (e == ESP_OK && eth)
         e = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_station, NULL);
-    if (e == ESP_OK)
+    if (e == ESP_OK && eth)
         e = esp_event_handler_register(JANK_RADIO_EVENT, JANK_RADIO_RETRY, on_station, NULL);
     if (e == ESP_OK)
         e = esp_wifi_init(&init);
@@ -244,6 +242,16 @@ esp_err_t radio_start_network(const uint8_t mac[6], radio_eth_fn rx)
         e = esp_wifi_start();
     if (e == ESP_OK)
         e = esp_wifi_set_ps(WIFI_PS_NONE);   /* power save would hold multicast back to the DTIM */
+    if (e == ESP_OK && air)
+        e = esp_wifi_config_80211_tx_rate(WIFI_IF_STA, RATE);
+    if (e == ESP_OK && air)
+        e = esp_wifi_set_promiscuous_filter(&filter);
+    if (e == ESP_OK && air)
+        e = esp_wifi_set_promiscuous_rx_cb(on_frame);
+    if (e == ESP_OK && air)
+        e = esp_wifi_set_promiscuous(true);
+    if (e == ESP_OK && air && !eth)
+        e = radio_channel(channel);          /* (with WI-FI on the join decides the channel) */
     return e;
 }
 
@@ -253,6 +261,9 @@ esp_err_t radio_network_tx(const uint8_t *eth, size_t len)
 }
 
 int radio_network_up(void) { return s_up; }
+
+/* the channel of the router joined (0: none): read when the join is reported, in the event task, so the bridge never calls the driver for it */
+uint8_t radio_network_channel(void) { return s_up ? s_chan : 0; }
 
 void radio_network_ssid(char *out, size_t cap) { strlcpy(out, s_up ? s_ssid : "", cap); }
 
@@ -297,5 +308,6 @@ esp_err_t radio_set_mac(const uint8_t mac[6], uint32_t channel)
 
 esp_err_t radio_tx(const uint8_t *frame, size_t len)
 {
-    return esp_wifi_80211_tx(WIFI_IF_STA, frame, (int)len, false);      /* our sequence numbers */
+    /* our sequence numbers while not associated; once associated the driver insists on its own (en_sys_seq), measured on hardware 2026-12-02 */
+    return esp_wifi_80211_tx(WIFI_IF_STA, frame, (int)len, s_up != 0);
 }

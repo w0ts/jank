@@ -194,6 +194,9 @@ static void test_net_show(void)
     CHECK(jlg_color(&s, c) && same(c, JLG_NET_JANK_RGB), "MODE JANK: purple");
     s.net_show = 2;
     CHECK(jlg_color(&s, c) && same(c, JLG_NET_WIFI_RGB), "MODE WIFI: cyan");
+    s.net_show = 3;
+    CHECK(jlg_color(&s, c) && same(c, JLG_NET_BOTH_RGB), "both on: blue-violet");
+    s.net_show = 2;
     s.joined = 1;
     s.running = 1;
     s.armed = 1;

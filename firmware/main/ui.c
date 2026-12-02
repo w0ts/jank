@@ -127,7 +127,7 @@ static void led_step(uint32_t now)
     if (BOARD_LED_RGB_GPIO >= 0) {
         struct jlg_state s = {now, s_led.batt_pct, s_led.on_usb, (uint8_t)joined, s_led.running, s_led.armed, s_led.low_conf,
                               s_led.bar_locked, beat, mpb, cfg.quantum,
-                              (uint8_t)(now < JLG_NET_SHOW_MS ? (cfg.wifi_on ? 2u : 1u) : 0u), host_look()};
+                              (uint8_t)(now < JLG_NET_SHOW_MS ? (cfg.wifi_on ? (cfg.jank_on ? 3u : 2u) : 1u) : 0u), host_look()};
         if (!s_led.valid)
             s.batt_pct = -1;
         jlg_color(&s, c);
@@ -140,22 +140,29 @@ static void led_step(uint32_t now)
         led_show_host(flip, JK_LED_ONE_RGB);   /* AUTO BAR locked: the bar's 1 flashes amber (the music's 1) */
     else if (!lit)
         led_show_host(flip, 0, 0, 0);
+    else if (cfg.wifi_on && cfg.jank_on)
+        led_show_host(flip, 0, 20, 30);        /* (an RGB LED: blue on a network, green in MODE JANK, between them for both) */
     else if (cfg.wifi_on)
-        led_show_host(flip, 0, 0, 40);         /* (an RGB LED: blue on a network, green in MODE JANK) */
+        led_show_host(flip, 0, 0, 40);
     else
         led_show_host(flip, 0, 30, 0);
 }
 
-/* MODE JANK <-> the Wi-Fi network: the radio is set up at start-up, so a restart. No network saved: red pulses */
+/* MODE JANK -> the Wi-Fi network -> both -> MODE JANK: the radio is set up at start-up, so a restart. No network saved: red pulses */
 static void switch_network(void)
 {
     struct jk_cfg cfg;
     app_cfg_get(&cfg);
-    if (cfg.jank_on && !cfg.ssid[0]) {
+    if (!cfg.wifi_on && !cfg.ssid[0]) {
         led_event(JL_NO_GROUP, cfg.group);
         return;
     }
-    jk_cfg_set_wifi(&cfg, !cfg.wifi_on);
+    if (!cfg.wifi_on)
+        jk_cfg_set_net(&cfg, 1);
+    else if (!cfg.jank_on)
+        jk_cfg_set_jank(&cfg, 1);
+    else
+        jk_cfg_set_net(&cfg, 0);
     app_cfg_set(&cfg);
     app_reboot();
 }
@@ -195,8 +202,8 @@ static void scan_groups(void)
     struct js_scan seen;
     uint32_t next;
     app_cfg_get(&cfg);
-    if (!cfg.jank_on)
-        return;                          /* groups are MODE JANK's */
+    if (!cfg.jank_on || cfg.wifi_on)
+        return;                          /* groups are MODE JANK's; with WI-FI on the group sits on the router's channel: no hopping (docs/netsplit.md) */
     xSemaphoreTake(s_scanning, portMAX_DELAY);
     led_event(JL_SCANNING, cfg.group);
     led_step(bridge_ms() + LED_EVERY_MS);
@@ -226,7 +233,7 @@ static void auto_scan(uint32_t now)
     struct js_scan seen;
     uint32_t next;
     app_cfg_get(&cfg);
-    if (!cfg.jank_on || !js_auto_step(&s_auto, bridge_peers_heard(), now))
+    if (!cfg.jank_on || cfg.wifi_on || !js_auto_step(&s_auto, bridge_peers_heard(), now))
         return;
     if (xSemaphoreTake(s_scanning, 0) != pdTRUE)
         return;
@@ -253,7 +260,7 @@ esp_err_t ui_scan_table(struct js_table *out)
 {
     struct jk_cfg cfg;
     app_cfg_get(&cfg);
-    if (!s_scanning || !cfg.jank_on)
+    if (!s_scanning || !cfg.jank_on || cfg.wifi_on)
         return ESP_ERR_INVALID_STATE;
     xSemaphoreTake(s_scanning, portMAX_DELAY);
     led_event(JL_SCANNING, cfg.group);

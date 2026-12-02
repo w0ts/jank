@@ -93,11 +93,18 @@ static void test_home_line(void)
     s.beat_ub = -1;                                             /* just below zero: the bar's last hundredth */
     CHECK(jhm_home_line(&c, &s, 0, out, sizeof out) > 0 && !strncmp(out + 13, "299 ", 4));
     /* on the Wi-Fi network: w1 / w0 and no air peers */
-    jk_cfg_set_wifi(&c, 1);
+    jk_cfg_set_net(&c, 1);
     s.wifi_up = 0;
     CHECK(jhm_home_line(&c, &s, 0, out, sizeof out) > 0 && !strncmp(out, "h 12000 w0 ", 11));
     s.wifi_up = 1;
     CHECK(jhm_home_line(&c, &s, 0, out, sizeof out) > 0 && !strncmp(out, "h 12000 w1 ", 11));
+    /* both on: the router's state then the group in one field ("w1j3": the page reads both), the group's peers counted again */
+    jk_cfg_set_jank(&c, 1);
+    s.b.group = 3;
+    CHECK(jhm_home_line(&c, &s, 0, out, sizeof out) > 0 && !strncmp(out, "h 12000 w1j3 ", 13));
+    s.wifi_up = 0;
+    CHECK(jhm_home_line(&c, &s, 0, out, sizeof out) > 0 && !strncmp(out, "h 12000 w0j3 ", 13));
+    jk_cfg_set_net(&c, 1);
     /* the widest line fits a push frame */
     s.mpb = 60061;                                              /* 999 BPM */
     c.quantum = 16;

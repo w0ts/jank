@@ -29,6 +29,7 @@
 
 #define JP_TO_AIR 1u
 #define JP_TO_USB 2u
+#define JP_TO_NET 4u                   /* the router leg while JANK is on too (jp_set_router); with WI-FI alone the network is JP_TO_AIR, as before */
 #define JP_HOSTS 8u
 #define JP_ALONE_MS 8000u              /* longer than a peer's 5 s ttl */
 #define JP_DEFAULT_MPB 500000          /* 120 BPM, only until the session's tempo is known */
@@ -49,6 +50,8 @@ struct jank_peer {
     uint8_t air_mac[6], usb_mac[6];
     uint32_t ip;
     uint32_t net_mask;                 /* a normal network's: 0 on the air of MODE JANK */
+    uint32_t net_ip;                   /* our address on the router leg beside JANK (jp_set_router); 0: none */
+    uint8_t patch[LK_MSG_MAX];         /* a message with another leg's endpoint in it */
     uint8_t on_network;
     uint32_t rnd;
     uint8_t allowed;                   /* the setting */
@@ -73,6 +76,7 @@ void jp_allow(struct jank_peer *p, int allowed, int64_t now_us);          /* the
 void jp_set_air_mac(struct jank_peer *p, const uint8_t mac[6]);           /* the bridge adopted another M */
 /* a normal network: the address is the network's, 0 until there is one, and the peer is silent without it. Called once
  * before anything is sent; never back to link-local */
+void jp_set_router(struct jank_peer *p, uint32_t ip, uint32_t mask);   /* the router leg beside JANK: its address (0: down) */
 void jp_set_network(struct jank_peer *p, uint32_t ip, uint32_t mask, int64_t now_us);
 /* a frame seen by the bridge, from JP_TO_AIR or JP_TO_USB: 1 pass it on, 0 it was for the peer alone */
 int jp_input(struct jank_peer *p, const uint8_t *eth, size_t len, uint32_t from, int64_t now_us);

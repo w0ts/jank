@@ -67,11 +67,11 @@ const Stick = (() => {
     const net = g.net === 'wifi' ? 1 : 0;
     // the signal for the lcd2's bars: Wi-Fi client = the router's RSSI (status wifi_rssi), jank = the best peer's (status rssi); 0 = none
     // heard; null = the stick has not said (no fresh status). Nothing is made up.
-    const wifiMode = !!(h && h.net && h.net.kind === 'wifi');
+    const wifiMode = !!(h && h.net && (h.net.kind === 'wifi' || h.net.kind === 'both'));
     const rssiRaw = st ? num(wifiMode ? st.wifi_rssi : st.rssi) : null, rssi = wifiMode && !h.net.up ? 0 : rssiRaw;
     // the peers' air over the last 10 s window (status air_*, rssi_min / rssi_max): null = not known (no fresh status, or the firmware's -1); a level of 0 = none
     const pctOf = v => (num(v) === null || num(v) < 0 ? null : num(v));
-    const wifiBars = h && h.net && h.net.kind === 'wifi' && !h.net.up ? 'none' : st && num(st.rssi) !== null && num(st.rssi) !== 0 ? (num(st.rssi) > -70 ? 'good' : 'weak') : 'unknown';
+    const wifiBars = h && h.net && (h.net.kind === 'wifi' || h.net.kind === 'both') && !h.net.up ? 'none' : st && num(st.rssi) !== null && num(st.rssi) !== 0 ? (num(st.rssi) > -70 ? 'good' : 'weak') : 'unknown';
     return {
       link: !audio, bpm: audio && h.bpm > 0 ? h.bpm : null, linkBpm: !audio && h && h.bpm > 0 ? h.bpm : null, mode: 'steady',
       conf: h && h.conf !== null ? h.conf / 100 : 0, confKnown: !!h && h.conf !== null, rssi, airLost: st ? pctOf(st.air_lost_pct) : null, airRetry: st ? pctOf(st.air_retry_pct) : null,
@@ -86,8 +86,8 @@ const Stick = (() => {
       clkLateUs: abNum('clock_late_us'), uiLoopUs: abNum('ui_loop_us'), beatLoopUs: abNum('beat_loop_us'),
       lineIn: g.source === 'line' || (!!st && st.audio_source === 'line'), bright: num(g.bright) === null ? 100 : num(g.bright), sleep: Math.max(0, SLEEP.indexOf(g.sleep)), inOff: num(g.lat_trim) || 0, offs: [0, 0, 0], rate: 2,
       boot: false, splash: false, wifi: wifiBars, wifiQ: null, groupPeers: h ? h.air : 0, setup: false, saved: false,
-      net: { mode: net, prev: net, group: num(g.group) || 1, ssid: g.ssid || '', pass: g.pass === 'set' ? '********' : '', appass: '', apName: '',
-             status: h && h.net && h.net.kind === 'wifi' ? (h.net.up ? 'CONNECTED' : 'LOOKING') : 'NO NETWORK', ip: st && st.link_ip && st.link_ip !== '0.0.0.0' ? st.link_ip : '-',
+      net: { mode: net, prev: net, jankOn: g.jank === 'off' ? false : g.jank === 'on' ? true : net === 0, group: num(g.group) || 1, ssid: g.ssid || '', pass: g.pass === 'set' ? '********' : '', appass: '', apName: '',
+             status: h && h.net && (h.net.kind === 'wifi' || h.net.kind === 'both') ? (h.net.up ? 'CONNECTED' : 'LOOKING') : 'NO NETWORK', ip: st && st.link_ip && st.link_ip !== '0.0.0.0' ? st.link_ip : '-',
              apClients: 0, setupName: '', scan: [] },
       inSrc: Math.max(0, SRC.indexOf(g.source)), usbRole: g.usb === 'host' ? 1 : 0, usbMidi: g.usbmidi === 'off' ? 1 : 0,
       autoBar: Math.max(0, AUTOBAR.indexOf(g.autobar)),

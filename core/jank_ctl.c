@@ -36,22 +36,43 @@ void jk_cfg_defaults(struct jk_cfg *c)
     strcpy(c->name, "Jank");
 }
 
+/* The two switches are independent (docs/netsplit.md stage 2); at least one radio mode always runs, so turning the last one off turns the other on. */
 void jk_cfg_set_wifi(struct jk_cfg *c, int on)
 {
     c->wifi_on = on ? 1u : 0u;
-    c->jank_on = on ? 0u : 1u;
+    if (!c->wifi_on && !c->jank_on)
+        c->jank_on = 1u;
 }
 
 void jk_cfg_set_jank(struct jk_cfg *c, int on)
 {
     c->jank_on = on ? 1u : 0u;
-    c->wifi_on = on ? 0u : 1u;
+    if (!c->jank_on && !c->wifi_on)
+        c->wifi_on = 1u;
 }
+
+/* the old `set net jank|wifi`: one of them only, as before the split */
+void jk_cfg_set_net(struct jk_cfg *c, int wifi)
+{
+    c->wifi_on = wifi ? 1u : 0u;
+    c->jank_on = wifi ? 0u : 1u;
+}
+
+/* the stored byte of JANK (jk_cfg.stored_pad): JK_JANK_MARK | on. An older build kept its Bluetooth setting there (0 or 1) and a release before
+ * the split wrote 0: neither carries the mark, and JANK is then the opposite of WI-FI, as it was */
+uint8_t jk_cfg_jank_byte(const struct jk_cfg *c) { return (uint8_t)(JK_JANK_MARK | (c->jank_on ? 1u : 0u)); }
 
 void jk_cfg_fix_net(struct jk_cfg *c)
 {
+    uint8_t b = c->stored_pad;
     c->wifi_on = c->wifi_on ? 1u : 0u;
-    c->jank_on = c->wifi_on ? 0u : 1u;
+    if ((b & 0xFEu) == JK_JANK_MARK)
+        c->jank_on = b & 1u;
+    else
+        c->jank_on = c->wifi_on ? 0u : 1u;
+    if (!c->wifi_on && !c->jank_on)
+        c->jank_on = 1u;
+    c->stored_pad = 0;
 }
 
 int jk_cfg_set_name(struct jk_cfg *c, const char *name)
@@ -513,7 +534,7 @@ static int set_value(struct jk_cfg *c, const char *key, const char *val)
         uint8_t wifi = 0;
         if (parse_pair(val, "jank", "wifi", &wifi))
             return -1;
-        jk_cfg_set_wifi(c, wifi);
+        jk_cfg_set_net(c, wifi);
         return 0;
     }
     if (!strcmp(key, "wifi") || !strcmp(key, "jank")) {  /* the two switches (exclusive until both can run together) */

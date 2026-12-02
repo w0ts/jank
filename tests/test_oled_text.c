@@ -312,8 +312,8 @@ static void test_net(void)
     LINE(p, 2, "GROUP  1");
     LINE(p, 3, "PEERS  2");
     LINE(p, 4, "");
-    LINE(p, 5, "JANK OFF: WI-FI RUNS");
-    LINE(p, 6, "ON: GROUP NETWORK");
+    LINE(p, 5, "GROUP NETWORK. WITH");
+    LINE(p, 6, "A ROUTER: ITS CHANNEL");
     world_press(&w, JO_DOWN, 1);
     p = render(&w, 0, "net group");
     CHECK(p->sel == 2, "net group: sel %u", p->sel);
@@ -355,6 +355,29 @@ static void test_net(void)
     w.c.net.mode = JO_NET_CLIENT;
     p = render(&w, 0, "net jank off");
     LINE(p, 1, "JANK  OFF");
+    /* both on: WI-FI ROUTER and JANK ON together */
+    w.c.net.jank_known = 1;
+    w.c.net.jank_on = 1;
+    p = render(&w, 0, "net both on, jank");
+    LINE(p, 1, "JANK  ON");
+    w.ui.npage = 0;
+    p = render(&w, 0, "net both on, wifi");
+    LINE(p, 1, "WI-FI  ROUTER");
+    /* an own network excludes JANK: choosing it turns JANK off first */
+    w.ui.screen = JO_NET;
+    w.ui.ncur = 0;
+    world_press(&w, JO_YES, 1);
+    world_press(&w, JO_UP, 1);
+    world_press(&w, JO_YES, 1);
+    CHECK(w.c.net.mode == JO_NET_AP && w.c.net.jank_on == 0, "own network: mode %u, jank %u", w.c.net.mode, w.c.net.jank_on);
+    /* ... and JANK cannot be turned on beside it: an overlay says so */
+    w.ui.screen = JO_NET;
+    w.ui.npage = 1;
+    w.ui.ncur = 0;
+    world_press(&w, JO_YES, 1);
+    world_press(&w, JO_UP, 1);
+    world_press(&w, JO_YES, 1);
+    CHECK(w.c.net.jank_on == 0 && w.ui.overlay.on, "JANK on beside an own network is refused with an overlay");
 }
 
 static void test_scan(void)

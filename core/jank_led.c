@@ -54,7 +54,7 @@ static int background(const struct jlg_state *s, uint8_t rgb[3])
 int jlg_color(const struct jlg_state *s, uint8_t rgb[3])
 {
     if (s->net_show)
-        return s->net_show == 1u ? put(rgb, JLG_NET_JANK_RGB) : put(rgb, JLG_NET_WIFI_RGB);
+        return s->net_show == 1u ? put(rgb, JLG_NET_JANK_RGB) : s->net_show == 3u ? put(rgb, JLG_NET_BOTH_RGB) : put(rgb, JLG_NET_WIFI_RGB);
     if (!s->on_usb && s->batt_pct >= 0 && s->batt_pct < JLG_BATT_LOW_PCT &&
         s->now_ms % jlg_batt_period_ms(s->batt_pct) < JLG_BATT_FLASH_MS)
         return put(rgb, JLG_BATT_RGB);

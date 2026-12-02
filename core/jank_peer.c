@@ -33,7 +33,9 @@ static uint32_t next_rand(struct jank_peer *p)
 }
 
 static uint32_t link_local(uint32_t b1, uint32_t b0) { return LINK_LOCAL | (1u + b1 % 254u) << 8 | (1u + b0 % 254u); }
-static const uint8_t *our_mac(const struct jank_peer *p, uint32_t where) { return where == JP_TO_USB ? p->usb_mac : p->air_mac; }
+static const uint8_t *our_mac(const struct jank_peer *p, uint32_t where) { return where == JP_TO_USB ? p->usb_mac : p->air_mac; }   /* (the router leg: the station's MAC is the radio's) */
+/* our address on a leg: the router leg (JP_TO_NET, both WI-FI and JANK on) has its own; the others share the link-local one (or, with WI-FI alone, the network's) */
+static uint32_t ip_of(const struct jank_peer *p, uint32_t where) { return where == JP_TO_NET ? p->net_ip : p->ip; }
 
 void jp_init(struct jank_peer *p, const uint8_t usb_mac[6], const uint8_t air_mac[6], uint32_t seed, jp_out_fn out, void *ctx)
 {
@@ -49,8 +51,10 @@ void jp_init(struct jank_peer *p, const uint8_t usb_mac[6], const uint8_t air_ma
 void jp_set_air_mac(struct jank_peer *p, const uint8_t mac[6]) { memcpy(p->air_mac, mac, 6); }
 
 /* the addresses it learns: on MODE JANK's air all of them are link-local, on a normal network they are the subnet's */
-static int reachable(const struct jank_peer *p, uint32_t ip)
+static int reachable(const struct jank_peer *p, uint32_t ip, uint32_t where)
 {
+    if (where == JP_TO_NET)
+        return p->net_mask && ((ip ^ p->net_ip) & p->net_mask) == 0u;
     if (p->on_network)
         return p->net_mask && ((ip ^ p->ip) & p->net_mask) == 0u;
     return (ip & 0xFFFF0000u) == LINK_LOCAL;
@@ -67,7 +71,7 @@ static const struct jp_host *find_host(const struct jank_peer *p, uint32_t ip)
 static void learn(struct jank_peer *p, uint32_t ip, const uint8_t *mac, uint32_t where)
 {
     struct jp_host *h = (struct jp_host *)find_host(p, ip);
-    if (!reachable(p, ip) || ip == p->ip)
+    if (!reachable(p, ip, where) || ip == ip_of(p, where))
         return;
     for (uint32_t i = 0; !h && i < JP_HOSTS; i++)
         if (!p->host[i].where)
@@ -90,7 +94,7 @@ static uint32_t ip_checksum(const uint8_t *h)
 }
 
 /* the datagram in p->tx: Ethernet addresses left to emit */
-static size_t build_udp(struct jank_peer *p, uint32_t dst_ip, uint16_t port, const uint8_t *data, uint32_t n)
+static size_t build_udp(struct jank_peer *p, uint32_t src_ip, uint32_t dst_ip, uint16_t port, const uint8_t *data, uint32_t n)
 {
     uint8_t *f = p->tx, *ip = f + ETH_HDR, *udp = ip + IP_HDR;
     int multicast = (dst_ip & 0xF0000000u) == 0xE0000000u;
@@ -102,7 +106,7 @@ static size_t build_udp(struct jank_peer *p, uint32_t dst_ip, uint16_t port, con
     wr16(ip + 6, 0x4000u);
     ip[8] = multicast ? 1u : 64u;
     ip[9] = 17;
-    wr32(ip + 12, p->ip);
+    wr32(ip + 12, src_ip);
     wr32(ip + 16, dst_ip);
     wr16(ip + 10, ip_checksum(ip));
     wr16(udp, LK_MCAST_PORT);
@@ -121,6 +125,16 @@ static void emit(struct jank_peer *p, uint32_t where, const uint8_t *dst, size_t
     p->out(p->ctx, where, p->tx, len);
 }
 
+/* a state message ends with its measurement endpoint (key "mep4", 6 bytes: our address and port): on another leg the address is that leg's */
+static const uint8_t *with_endpoint(struct jank_peer *p, const uint8_t *data, uint32_t n, uint32_t ip)
+{
+    if (n < 14u || memcmp(data + n - 14u, "mep4", 4) || rd32(data + n - 10u) != 6u || rd32(data + n - 6u) == ip)
+        return data;
+    memcpy(p->patch, data, n);
+    wr32(p->patch + n - 6u, ip);
+    return p->patch;
+}
+
 static int link_send(void *ctx, uint32_t ip, uint16_t port, const uint8_t *data, uint32_t n)
 {
     static const uint8_t group[6] = {0x01, 0x00, 0x5E, 0x4C, 0x4E, 0x4B};
@@ -130,9 +144,13 @@ static int link_send(void *ctx, uint32_t ip, uint16_t port, const uint8_t *data,
     if (n > LK_MSG_MAX || !p->allowed || !p->ip)
         return -1;                                  /* the setting off, or no address yet: a session of its own, silent */
     if (ip == LK_MCAST_IP) {
-        len = build_udp(p, ip, port, data, n);
+        len = build_udp(p, p->ip, ip, port, data, n);
         emit(p, JP_TO_AIR, group, len);
         emit(p, JP_TO_USB, group, len);
+        if (p->net_ip) {                            /* the router leg: the same state, our address there */
+            len = build_udp(p, p->net_ip, ip, port, with_endpoint(p, data, n, p->net_ip), n);
+            emit(p, JP_TO_NET, group, len);
+        }
         return 0;
     }
     h = find_host(p, ip);
@@ -140,7 +158,9 @@ static int link_send(void *ctx, uint32_t ip, uint16_t port, const uint8_t *data,
         p->no_route++;                              /* (a peer's multicast came first, always, so this is rare) */
         return -1;
     }
-    emit(p, h->where, h->mac, build_udp(p, ip, port, data, n));
+    if (h->where == JP_TO_NET)
+        data = with_endpoint(p, data, n, p->net_ip);
+    emit(p, h->where, h->mac, build_udp(p, ip_of(p, h->where), ip, port, data, n));
     return 0;
 }
 
@@ -191,6 +211,23 @@ void jp_set_network(struct jank_peer *p, uint32_t ip, uint32_t mask, int64_t now
     }
 }
 
+/* the router leg while JANK is on too (WI-FI and JANK together, docs/netsplit.md): our address there and its mask; 0: the leg is down. The node stays
+ * one (one id, one session) with an address on each leg, so a peer on any leg joins the session and a change of tempo or start made on one leg is
+ * broadcast on all of them by the node's own rules: nothing is relayed, so nothing can loop */
+void jp_set_router(struct jank_peer *p, uint32_t ip, uint32_t mask)
+{
+    if (ip == p->net_ip && mask == p->net_mask)
+        return;
+    p->net_ip = ip;
+    p->net_mask = ip ? mask : 0u;
+    if (!ip)
+        for (uint32_t i = 0; i < JP_HOSTS; i++)
+            if (p->host[i].where == JP_TO_NET)
+                memset(&p->host[i], 0, sizeof p->host[i]);
+    if (p->on)
+        p->k.next_bc = p->k.last_bc;                /* tell the leg at once */
+}
+
 void jp_leave(struct jank_peer *p, int64_t now_us)
 {
     if (!(p->on && p->solo && !lk_peers(&p->k)))   /* alone in a session of its own: it goes on in the new GROUP */
@@ -217,7 +254,7 @@ static void reply_arp(struct jank_peer *p, const uint8_t *a, uint32_t where)
     memcpy(r, a, 6);                                /* hardware and protocol types and sizes */
     wr16(r + 6, 2u);
     memcpy(r + 8, mine, 6);
-    wr32(r + 14, p->ip);
+    wr32(r + 14, ip_of(p, where));
     memcpy(r + 18, a + 8, 6);
     memcpy(r + 24, a + 14, 4);
     emit(p, where, a + 8, ETH_HDR + ARP_LEN);
@@ -230,12 +267,13 @@ static int input_arp(struct jank_peer *p, const uint8_t *a, size_t n, uint32_t f
         return 1;
     spa = rd32(a + 14);
     tpa = rd32(a + 24);
-    if (spa == p->ip && memcmp(a + 8, our_mac(p, from), 6)) {
-        redraw_address(p);
+    if (spa == ip_of(p, from) && memcmp(a + 8, our_mac(p, from), 6)) {
+        if (from != JP_TO_NET)                      /* (the router's to give: not ours to redraw) */
+            redraw_address(p);
         return 1;
     }
     learn(p, spa, a + 8, from);
-    if (rd16(a + 6) != 1u || tpa != p->ip)
+    if (rd16(a + 6) != 1u || tpa != ip_of(p, from))
         return 1;
     reply_arp(p, a, from);
     return 0;
@@ -253,11 +291,11 @@ static void deliver(struct jank_peer *p, const uint8_t *ip, size_t ihl, size_t n
 }
 
 /* 1 when this datagram is Link's to the peer */
-static int link_for_us(const struct jank_peer *p, const uint8_t *ip, size_t ihl, size_t n, int *multicast)
+static int link_for_us(const struct jank_peer *p, const uint8_t *ip, size_t ihl, size_t n, uint32_t from, int *multicast)
 {
     uint32_t dst = rd32(ip + 16);
     *multicast = dst == LK_MCAST_IP;
-    return ip[9] == 17u && n >= ihl + UDP_HDR && rd16(ip + ihl + 2u) == LK_MCAST_PORT && (*multicast || dst == p->ip);
+    return ip[9] == 17u && n >= ihl + UDP_HDR && rd16(ip + ihl + 2u) == LK_MCAST_PORT && (*multicast || dst == ip_of(p, from));
 }
 
 static int input_ipv4(struct jank_peer *p, const uint8_t *eth, size_t n, uint32_t from, int64_t now)
@@ -268,23 +306,24 @@ static int input_ipv4(struct jank_peer *p, const uint8_t *eth, size_t n, uint32_
     n -= ETH_HDR;
     if (n < IP_HDR || (ip[0] >> 4) != 4u || ihl < IP_HDR || n < ihl)
         return 1;
-    if (rd32(ip + 12) == p->ip && memcmp(eth + 6, our_mac(p, from), 6)) {
-        redraw_address(p);
+    if (rd32(ip + 12) == ip_of(p, from) && memcmp(eth + 6, our_mac(p, from), 6)) {
+        if (from != JP_TO_NET)
+            redraw_address(p);
         return 1;
     }
     learn(p, rd32(ip + 12), eth + 6, from);
-    if (link_for_us(p, ip, ihl, n, &multicast))
+    if (link_for_us(p, ip, ihl, n, from, &multicast))
         deliver(p, ip, ihl, n, multicast, now);
-    return rd32(ip + 16) != p->ip;
+    return rd32(ip + 16) != ip_of(p, from);
 }
 
 int jp_input(struct jank_peer *p, const uint8_t *eth, size_t len, uint32_t from, int64_t now_us)
 {
     uint32_t type;
     int for_p;
-    if (!p->allowed || len < ETH_HDR || !p->ip)
+    if (!p->allowed || len < ETH_HDR || !p->ip || (from == JP_TO_NET && !p->net_ip))
         return 1;
-    for_p = from == JP_TO_USB && !memcmp(eth, p->usb_mac, 6);
+    for_p = (from == JP_TO_USB && !memcmp(eth, p->usb_mac, 6)) || (from == JP_TO_NET && !memcmp(eth, p->air_mac, 6));
     type = rd16(eth + 12);
     if (type == 0x0806u)
         return input_arp(p, eth + ETH_HDR, len - ETH_HDR, from) && !for_p;

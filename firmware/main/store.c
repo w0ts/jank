@@ -98,8 +98,7 @@ void store_load(struct jk_cfg *c)
     e = nvs_get_blob(h, KEY, &r, &n);
     if (e == ESP_OK && n == STORED_SIZE && valid(&r)) {
         memcpy(c, &r, STORED_SIZE);           /* the bench settings keep their defaults */
-        c->stored_pad = 0;                    /* an older build kept its Bluetooth setting here: gone, whatever it was */
-        jk_cfg_fix_net(c);                    /* the old `net` byte is WI-FI on / off; JANK is the other one */
+        jk_cfg_fix_net(c);                    /* the old `net` byte is WI-FI on / off; JANK's is stored_pad's marked bit, else the other one; stored_pad 0 */
     } else if (e != ESP_ERR_NVS_NOT_FOUND)
         ESP_LOGW(TAG, "stored settings ignored: %s, %u bytes", esp_err_to_name(e), (unsigned)n);
     load_usb(h, c);
@@ -161,7 +160,9 @@ esp_err_t store_save(const struct jk_cfg *c)
     esp_err_t e = nvs_open(NS, NVS_READWRITE, &h);
     if (e != ESP_OK)
         return e;
-    e = nvs_set_blob(h, KEY, c, STORED_SIZE);
+    struct jk_cfg w = *c;
+    w.stored_pad = jk_cfg_jank_byte(c);        /* JANK's switch in the byte the release kept for nothing (an older build ignores it) */
+    e = nvs_set_blob(h, KEY, &w, STORED_SIZE);
     if (e == ESP_OK) {
         const uint8_t u[9] = {c->usb, c->source, c->autobar, c->usbmidi, c->lowconf, c->threshold, c->rate, 0, (uint8_t)-(int)c->pause_db};
         e = nvs_set_blob(h, KEY_USB, u, sizeof u);

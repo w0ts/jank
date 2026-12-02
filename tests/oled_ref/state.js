@@ -35,6 +35,7 @@ function dumpState(out, s) {
   L('bar', s.bar ? s.bar.state + ' ' + s.bar.conf : 'null');
   const n = s.net;
   for (const k of ['mode', 'prev', 'group', 'apClients']) L('net.' + k, n[k]);
+  if (n.jankOn !== undefined) L('net.jankOn', n.jankOn ? 1 : 0);        // only when given: a case that does not say it has JANK on exactly when WI-FI is OFF
   for (const k of ['ssid', 'pass', 'appass', 'apName', 'status', 'ip', 'setupName']) L('net.' + k, n[k]);
   for (const r of n.scan) L('scan', r.bars + ' ' + r.name);
 }

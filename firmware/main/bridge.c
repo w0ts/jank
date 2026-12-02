@@ -45,7 +45,13 @@ static SemaphoreHandle_t s_lock;
 static struct jk_bridge s_b;
 static struct jank_peer s_peer;
 static struct jank_net s_net;
-static uint8_t s_on_network;          /* cfg.wifi_on, from start-up on */
+static uint8_t s_wifi, s_jank;        /* cfg.wifi_on, cfg.jank_on, from start-up on */
+static uint8_t s_multi;               /* both: the station joined and the group on the router's channel; no L2 bridge to the router (docs/netsplit.md) */
+static uint32_t s_wait_drop;          /* group frames not sent or heard because the router is not joined (JANK waits) */
+static uint32_t s_lock_sent;          /* LOCK frames sent */
+static int64_t s_lock_at;             /* us of the last one */
+static uint8_t s_last_chan;           /* the router's channel while it was joined */
+static uint8_t s_was_up;              /* the router leg was joined at the last step: a change restarts the LOCK clock */
 static uint8_t s_net_was_up;
 static struct jk_cfg s_cfg;
 static uint8_t s_bssid[6];
@@ -84,6 +90,9 @@ static void give_slot(int i)
     xQueueSend(s_free, &v, 0);
 }
 
+/* JANK waits while the router is not joined (the radio is the station's, scanning or connecting: the group's channel is the router's, docs/netsplit.md) */
+static int jank_waits(void) { return s_multi && !radio_network_up(); }
+
 /* the Wi-Fi task */
 static void on_air(const uint8_t *f, size_t len, int8_t rssi)
 {
@@ -93,6 +102,10 @@ static void on_air(const uint8_t *f, size_t len, int8_t rssi)
     uint8_t v;
     if (!g)
         return;
+    if (jank_waits()) {                  /* WI-FI and JANK: the radio is scanning or connecting, on any channel: nothing of the group counts */
+        s_wait_drop++;
+        return;
+    }
     js_note(&s_scan, g, bridge_ms());
     if (s_table_on)
         js_table_note(&s_table, g, f + 10, rssi);
@@ -170,20 +183,25 @@ static void to_computer(const uint8_t *eth, size_t len, int64_t at)
     s_lat_air_max = us > s_lat_air_max ? us : s_lat_air_max;
 }
 
-static void to_air(const uint8_t *eth, size_t len, int64_t at)
+static void to_net(const uint8_t *eth, size_t len)
+{
+    if (radio_network_tx(eth, len) != ESP_OK)
+        s_tx_fail++;
+}
+
+static void to_group(const uint8_t *eth, size_t len, int64_t at)
 {
     uint32_t us;
     size_t n;
-    if (s_on_network) {
-        if (radio_network_tx(eth, len) != ESP_OK)
-            s_tx_fail++;
-        return;
-    }
     n = jk_eth_to_air(&s_b, eth, len, bridge_ms(), s_air, sizeof s_air);
     if (!n)
         return;
     if (s_away) {
         s_scan_lost++;
+        return;
+    }
+    if (jank_waits()) {
+        s_wait_drop++;
         return;
     }
     if (radio_tx(s_air, n) != ESP_OK) {
@@ -195,12 +213,23 @@ static void to_air(const uint8_t *eth, size_t len, int64_t at)
     s_lat_usb_max = us > s_lat_usb_max ? us : s_lat_usb_max;
 }
 
+/* where a frame bound for "the air side" goes: the group, or with WI-FI alone the network */
+static void to_air(const uint8_t *eth, size_t len, int64_t at)
+{
+    if (s_wifi && !s_jank)
+        to_net(eth, len);
+    else
+        to_group(eth, len, at);
+}
+
 static void peer_out(void *ctx, uint32_t where, const uint8_t *eth, size_t len)
 {
     int64_t now = midi_now_us();
     (void)ctx;
     if (where == JP_TO_AIR)
         to_air(eth, len, now);
+    else if (where == JP_TO_NET)
+        to_net(eth, len);
     else
         to_computer(eth, len, now);
 }
@@ -217,7 +246,7 @@ static void note_computer(const uint8_t *eth, size_t len)
 static void net_out(void *ctx, const uint8_t *eth, size_t len)
 {
     (void)ctx;
-    to_air(eth, len, midi_now_us());
+    to_net(eth, len);
 }
 
 static void handle(struct slot *s, int i)
@@ -233,8 +262,8 @@ static void handle(struct slot *s, int i)
             give_slot(i);
             return;
         }
-        pass = !jn_input(&s_net, s->data, s->len, bridge_ms()) && jp_input(&s_peer, s->data, s->len, JP_TO_AIR, s->at);
-        if (pass && jn_to_computer(s->data, s->len))  /* an address for the computer, never a way out (jank_net.h) */
+        pass = !jn_input(&s_net, s->data, s->len, bridge_ms()) && jp_input(&s_peer, s->data, s->len, s_multi ? JP_TO_NET : JP_TO_AIR, s->at);
+        if (pass && !s_multi && jn_to_computer(s->data, s->len))  /* an address for the computer, never a way out (jank_net.h); not beside JANK: no bridge */
             to_computer(s->data, s->len, s->at);
         give_slot(i);
         return;
@@ -244,7 +273,7 @@ static void handle(struct slot *s, int i)
         if (n && jp_input(&s_peer, eth, n, JP_TO_AIR, s->at))
             to_computer(eth, n, s->at);
     } else {
-        if (s_on_network)
+        if (s_wifi && !s_jank)
             note_computer(s->data, s->len);
         if (jp_input(&s_peer, s->data, s->len, JP_TO_USB, s->at))
             to_air(s->data, s->len, s->at);
@@ -260,7 +289,7 @@ static void follow_mac(void)
     memcpy(s_own, s_b.mac, 6);
     jp_set_air_mac(&s_peer, s_b.mac);
     jn_set_mac(&s_net, s_b.mac);
-    esp_err_t e = s_on_network ? radio_network_set_mac(s_b.mac) : radio_set_mac(s_b.mac, s_b.channel);
+    esp_err_t e = s_multi ? ESP_OK : s_wifi ? radio_network_set_mac(s_b.mac) : radio_set_mac(s_b.mac, s_b.channel);   /* (together: the station's MAC stays) */
     if (e != ESP_OK)
         ESP_LOGE(TAG, "radio to the computer's MAC: %s", esp_err_to_name(e));
 }
@@ -315,14 +344,17 @@ static void publish(int64_t now)
 static void follow_network(int64_t now)
 {
     int up = radio_network_up();
-    if (!s_on_network)
+    if (!s_wifi)
         return;
     if (up != s_net_was_up) {
         s_net_was_up = (uint8_t)up;
         jn_link(&s_net, up, bridge_ms());
     }
     jn_poll(&s_net, bridge_ms());
-    jp_set_network(&s_peer, jn_ip(&s_net), jn_mask(&s_net), now);
+    if (s_multi)
+        jp_set_router(&s_peer, jn_ip(&s_net), jn_mask(&s_net));
+    else
+        jp_set_network(&s_peer, jn_ip(&s_net), jn_mask(&s_net), now);
     for (int i = 0; i < 3; i++) {        /* the Wi-Fi diagnostics' answers, a few datagrams a pass (one buffer: only this task sends them) */
         static uint8_t f[JW_FRAME_MAX];
         size_t n = wsvc_next_frame(s_net.mac, jn_ip(&s_net), f, sizeof f);
@@ -330,6 +362,35 @@ static void follow_network(int64_t now)
             break;
         net_out(NULL, f, n);
     }
+}
+
+/* WI-FI and JANK together, joined: the unit is locked on the router's channel and says so every JK_LOCK_EVERY_MS (the LOCK frame, core/jank_core.h) */
+static void follow_lock(int64_t now)
+{
+    size_t n;
+    uint8_t ch = radio_network_channel();
+    int up = radio_network_up();
+    if (!s_multi || s_away)
+        return;
+    if (up != s_was_up) {
+        s_was_up = (uint8_t)up;
+        s_lock_at = 0;                   /* joined: the first frame at once */
+        if (!up) {                       /* the router is gone: say UNLOCK, once, if the radio can still send (it is not associated: our own sequence numbers) */
+            n = jk_lock_frame(&s_b, s_last_chan, JK_LOCK_FLAG_ROUTER, s_air, sizeof s_air);
+            if (n)
+                (void)radio_tx(s_air, n);
+        }
+    }
+    if (up && ch)
+        s_last_chan = ch;
+    if (!up || !ch || now - s_lock_at < (int64_t)JK_LOCK_EVERY_MS * 1000)
+        return;
+    s_lock_at = now;
+    n = jk_lock_frame(&s_b, ch, JK_LOCK_FLAG_LOCKED | JK_LOCK_FLAG_ROUTER, s_air, sizeof s_air);
+    if (n && radio_tx(s_air, n) == ESP_OK)
+        s_lock_sent++;
+    else
+        s_tx_fail++;
 }
 
 static void bridge_task(void *arg)
@@ -352,6 +413,7 @@ static void bridge_task(void *arg)
         publish(now);
         follow_mac();
         follow_network(now);
+        follow_lock(now);
         xSemaphoreGive(s_lock);
     }
 }
@@ -360,7 +422,7 @@ void bridge_apply(const struct jk_cfg *cfg)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     int64_t now = midi_now_us();
-    int moved = cfg->group != s_b.group && !s_on_network;   /* a network's channel is the access point's */
+    int moved = cfg->group != s_b.group && !(s_wifi && !s_jank);   /* a network's channel is the access point's */
     s_cfg = *cfg;
     s_b.filter = cfg->filter;
     jp_allow(&s_peer, cfg->peer, now);
@@ -370,7 +432,7 @@ void bridge_apply(const struct jk_cfg *cfg)
         s_hop_until = now + HOP_HOLD_US;
         if (!jk_set_group(&s_b, cfg->group)) {
             memcpy(s_bssid, s_b.bssid, 6);
-            esp_err_t e = radio_channel(s_b.channel);
+            esp_err_t e = s_wifi ? ESP_OK : radio_channel(s_b.channel);   /* (with WI-FI on the group names the session: the channel is the router's) */
             if (e != ESP_OK)
                 ESP_LOGE(TAG, "channel %u: %s", s_b.channel, esp_err_to_name(e));
         }
@@ -557,7 +619,7 @@ uint32_t bridge_peers_heard(void)
 {
     uint32_t n;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    n = s_on_network ? jp_peers(&s_peer) : jk_peers_heard(&s_b, bridge_ms());
+    n = s_jank ? jk_peers_heard(&s_b, bridge_ms()) : jp_peers(&s_peer);
     xSemaphoreGive(s_lock);
     return n;
 }
@@ -585,9 +647,12 @@ esp_err_t bridge_start(const struct jk_cfg *cfg, const uint8_t mac[6], const uin
     if (uis_started_get())
         jho_set(&s_hold, 0);           /* ... unless the user's last press was Start (stored): as that Start, nothing sent to a Link session */
     jp_init(&s_peer, peer_mac, mac, esp_random(), peer_out, NULL);
-    s_on_network = cfg->wifi_on != 0;
+    s_wifi = cfg->wifi_on != 0;
+    s_jank = cfg->jank_on != 0 || !s_wifi;           /* at least one runs */
+    s_multi = s_wifi && s_jank;
+    s_b.keep_mac = s_multi;
     jn_init(&s_net, mac, esp_random(), cfg->name, LK_MCAST_IP, net_out, NULL);
-    if (s_on_network)
+    if (s_wifi && !s_jank)
         jp_set_network(&s_peer, 0, 0, 0);
     e = midi_start();
     if (e != ESP_OK)
@@ -597,13 +662,13 @@ esp_err_t bridge_start(const struct jk_cfg *cfg, const uint8_t mac[6], const uin
     e = usb_start(mac, on_usb, on_usb_tx_done, ctl_serial_rx);
     if (e != ESP_OK)
         return e;
-    e = s_on_network ? radio_start_network(mac, on_network) : radio_start(mac, s_b.channel, on_air);
+    e = radio_start(mac, s_b.channel, s_jank ? on_air : NULL, s_wifi ? on_network : NULL);
     if (e != ESP_OK) {
         if (usb_is_host())               /* the radio after a host start that used the memory: a restart as a device, with the reason kept */
             usbrole_host_failed(JHD_STEP_RADIO, e);
         return e;
     }
-    if (s_on_network)                    /* read-only diagnostics over the network (core/jank_wsvc.h); not fatal: without it the rest runs */
+    if (s_wifi)                          /* read-only diagnostics over the network (core/jank_wsvc.h); not fatal: without it the rest runs */
         (void)wsvc_start();
     hostdiag_mark(JHD_STEP_BRIDGE);      /* the heap before the bridge task's 6 KB stack (host mode only) */
     if (xTaskCreatePinnedToCore(bridge_task, "bridge", 6144, NULL, TASK_PRIO, NULL, 0) != pdPASS) {

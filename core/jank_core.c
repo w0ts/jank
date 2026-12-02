@@ -71,6 +71,7 @@ int jk_set_group(struct jk_bridge *b, uint32_t group)
     b->channel = jk_channel(group);
     memset(b->peer, 0, sizeof b->peer);
     memset(&b->win, 0, sizeof b->win);
+    b->lock_t = 0;                    /* a lock of the old group is not ours */
     return 0;
 }
 
@@ -100,7 +101,7 @@ static int passes_filter(const struct jk_bridge *b, const uint8_t *eth, size_t l
 /* a source address that is not ours: the computer overrode the one offered */
 static int follow_source(struct jk_bridge *b, const uint8_t *src, uint32_t now_ms)
 {
-    if (!memcmp(src, b->mac, 6))
+    if (!memcmp(src, b->mac, 6) || b->keep_mac)
         return 1;
     if (b->adopted && now_ms - b->t_adopt < JK_ADOPT_HOLD_MS) {
         b->st.drop_foreign++;
@@ -216,6 +217,53 @@ static int note_peer(struct jk_bridge *b, const uint8_t *a, int8_t rssi, uint32_
     return 0;
 }
 
+size_t jk_lock_frame(struct jk_bridge *b, uint8_t channel, uint8_t flags, uint8_t *air, size_t cap)
+{
+    uint8_t eth[JK_ETH_HDR + JK_LOCK_PAYLOAD];
+    uint8_t *p = eth + JK_ETH_HDR;
+    if (cap < JK_DOT11_LEN + JK_LLC_LEN + JK_LOCK_PAYLOAD)
+        return 0;
+    memset(eth, 0xFF, 6);
+    memcpy(eth + 6, b->mac, 6);
+    eth[12] = (uint8_t)(JK_LOCK_ETYPE >> 8);
+    eth[13] = (uint8_t)JK_LOCK_ETYPE;
+    p[0] = 'J';
+    p[1] = 'L';
+    p[2] = 'K';
+    p[3] = JK_LOCK_VERSION;
+    p[4] = flags;
+    p[5] = channel;
+    p[6] = b->group;
+    p[7] = 0;
+    p[8] = (uint8_t)(b->lock_ctr >> 8);
+    p[9] = (uint8_t)b->lock_ctr;
+    p[10] = p[11] = 0;
+    b->lock_ctr++;
+    b->st.lock_out++;
+    return write_air(b, eth, JK_LOCK_PAYLOAD, air);
+}
+
+/* 1: a LOCK frame (taken: noted, never passed on) */
+static int take_lock(struct jk_bridge *b, const uint8_t *a, size_t hdr, size_t len, uint32_t now_ms)
+{
+    const uint8_t *p = a + hdr + JK_LLC_LEN;
+    if (rd16(a + hdr + 6u) != JK_LOCK_ETYPE || len < hdr + JK_LLC_LEN + JK_LOCK_PAYLOAD || memcmp(p, "JLK", 3) || p[3] != JK_LOCK_VERSION || p[6] != b->group)
+        return 0;
+    b->st.lock_in++;
+    b->lock_flags = p[4];
+    b->lock_chan = p[5];
+    b->lock_t = now_ms ? now_ms : 1u;
+    return 1;
+}
+
+int jk_lock_heard(const struct jk_bridge *b, uint32_t now_ms, uint8_t *channel)
+{
+    if (!b->lock_t || !(b->lock_flags & JK_LOCK_FLAG_LOCKED) || now_ms - b->lock_t >= JK_LOCK_HOLD_MS)
+        return 0;
+    *channel = b->lock_chan;
+    return 1;
+}
+
 size_t jk_air_to_eth(struct jk_bridge *b, const uint8_t *a, size_t len, int8_t rssi, uint32_t now_ms, uint8_t *eth, size_t cap)
 {
     size_t hdr, pl;
@@ -235,6 +283,8 @@ size_t jk_air_to_eth(struct jk_bridge *b, const uint8_t *a, size_t len, int8_t r
         b->st.drop_dup++;
         return 0;
     }
+    if (take_lock(b, a, hdr, len, now_ms))
+        return 0;
     if (!mac_is_group(a + 4) && memcmp(a + 4, b->mac, 6)) {
         b->st.drop_other++;
         return 0;

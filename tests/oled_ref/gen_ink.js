@@ -54,8 +54,8 @@ function setters(s, log) {
     else if (f === 'gain') s.gain = v; else if (f === 'bright') s.bright = v; else if (f === 'sleep') s.sleep = v;
     else if (f === 'inoff') s.inOff = v; else if (f === 'out0') s.offs[0] = v; else if (f === 'out1') s.offs[1] = v;
     else if (f === 'out2') s.offs[2] = v; else if (f === 'rate') s.rate = v;
-    else if (f === 'netmode') { if (v === 3) { if (n.mode !== 3) n.prev = n.mode; n.mode = 3; } else n.mode = v; }
-    else if (f === 'jank') { if (v) { if (n.mode !== 0) n.prev = n.mode; n.mode = 0; } else n.mode = 1; }
+    else if (f === 'netmode') { if (v === 3) { if (n.mode !== 3) n.prev = n.mode; n.mode = 3; } else n.mode = v; if (n.jankOn !== undefined) { if (v === 0) n.jankOn = true; else if (v >= 2) n.jankOn = false; } }
+    else if (f === 'jank') { if (v) { if (n.mode < 2) n.jankOn = true; } else { n.jankOn = false; if (n.mode === 0) n.mode = 1; } }
     else if (f === 'group') n.group = v + 1; else if (f === 'insrc') s.inSrc = v; else if (f === 'usbrole') s.usbRole = v;
     else if (f === 'autobar') s.autoBar = v; else if (f === 'usbmidi') s.usbMidi = v;
     else if (f === 'ssid') n.ssid = v; else if (f === 'pass') n.pass = v;
@@ -261,6 +261,9 @@ scenario('net jank group', null, [...presses(toNet), ['press', 'down', 10], ['pr
 scenario('net wifi page', null, [...presses(toNet), draw(10), ['press', 'yes', 11], draw(12), ['press', 'down', 13], ['press', 'yes', 14], draw(15)]);
 scenario('net jank page', null, [...presses(toNet), ['press', 'up', 10], ['press', 'down', 11], ['press', 'down', 12], ['press', 'down', 13], ['press', 'down', 14], draw(15), ['press', 'down', 16], draw(17)]);
 scenario('net jank switch', null, [...presses(toNet), ['press', 'down', 10], ['press', 'down', 11], ['press', 'down', 12], ['press', 'down', 13], ['press', 'yes', 14], draw(15), ['press', 'up', 16], ['press', 'yes', 17], draw(18), ['press', 'down', 19], draw(20), ['press', 'up', 21], ['press', 'up', 22], draw(23)]);
+scenario('net both on', s => { s.net.mode = 1; s.net.jankOn = true; }, [...presses(toNet), draw(10), ['press', 'down', 11], ['press', 'down', 12], ['press', 'down', 13], ['press', 'down', 14], draw(15), ['press', 'yes', 16], draw(17), ['press', 'up', 18], ['press', 'yes', 19], draw(20)]);
+scenario('net own net turns jank off', s => { s.net.mode = 1; s.net.jankOn = true; }, [...presses(toNet), ['press', 'yes', 10], ['press', 'down', 11], ['press', 'yes', 12], draw(13), ['press', 'down', 14], draw(15)]);
+scenario('net jank on beside own net', s => { s.net.mode = 2; s.net.jankOn = false; }, [...presses(toNet), ['press', 'down', 10], ['press', 'down', 11], ['press', 'down', 12], ['press', 'down', 13], ['press', 'yes', 14], ['press', 'down', 15], ['press', 'yes', 16], draw(17), draw(1200)]);
 scenario('net client', audio({ net: Object.assign(baseState().net, { mode: 1 }) }), [...presses(toNet), draw(10), ...walk(['down', 'down', 'down', 'down'], 20)]);
 scenario('net client connecting', audio({ net: Object.assign(baseState().net, { mode: 1, status: 'CONNECTING', pass: 'abc', ssid: 'A Very Long Network Name' }) }),
          [...presses(toNet), draw(10), ...walk(['down', 'down', 'down', 'yes'], 20), ['press', 'no', 70], draw(71)]);

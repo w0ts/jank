@@ -230,34 +230,56 @@ static void test_network_settings(void)
     CHECK(run("set net jank") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 0 && cfg.jank_on == 1);
 }
 
-/* docs/netsplit.md stage 1: WI-FI and JANK as two switches, exclusive until the radio can run both. `get` prints wifi, jank and still net= */
+/* docs/netsplit.md: WI-FI and JANK as two switches, independent (both on = the group on the router's channel); at least one always runs.
+ * `get` prints wifi, jank and still net= (wifi when WI-FI is on); `set net` is the old exclusive switch */
 static void test_two_switches(void)
 {
     setup();
     CHECK(run("get") == JK_CTL_NONE && strstr(out, "wifi=off\n") && strstr(out, "jank=on\n") && strstr(out, "net=jank\n"));
-    CHECK(run("set wifi on") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 0);      /* WI-FI on turns JANK off */
+    CHECK(run("set wifi on") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 1);      /* both on */
+    CHECK(run("get") == JK_CTL_NONE && strstr(out, "wifi=on\n") && strstr(out, "jank=on\n") && strstr(out, "net=wifi\n"));
+    CHECK(run("set jank off") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 0);
     CHECK(run("get") == JK_CTL_NONE && strstr(out, "wifi=on\n") && strstr(out, "jank=off\n") && strstr(out, "net=wifi\n"));
-    CHECK(run("set jank on") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 0 && cfg.jank_on == 1);      /* and the reverse */
-    CHECK(run("set jank off") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 0);     /* one of them always runs */
-    CHECK(run("set wifi off") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 0 && cfg.jank_on == 1);
-    CHECK(run("set wifi maybe") == JK_CTL_NONE && cfg.wifi_on == 0 && cfg.jank_on == 1);
+    CHECK(run("set wifi off") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 0 && cfg.jank_on == 1);     /* the last one off turns the other on */
+    CHECK(run("set jank off") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 0);
+    CHECK(run("set jank on") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 1);
+    CHECK(run("set wifi maybe") == JK_CTL_NONE && cfg.wifi_on == 1 && cfg.jank_on == 1);
     CHECK(run("set jank") == JK_CTL_NONE && cfg.jank_on == 1);
-    CHECK(run("set net wifi") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 0);     /* the old line still works */
-    CHECK(run("get") == JK_CTL_NONE && strstr(out, "wifi=on\n") && strstr(out, "net=wifi\n"));
-    CHECK(run("set net jank") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 0 && cfg.jank_on == 1);
-    /* an old blob: the byte at `net`'s place is wifi_on, and jank_on follows it */
+    CHECK(run("set net jank") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 0 && cfg.jank_on == 1);     /* the old line: exactly one, as before */
+    CHECK(run("set net wifi") == JK_CTL_CFG_CHANGED && cfg.wifi_on == 1 && cfg.jank_on == 0);
+    CHECK(run("get") == JK_CTL_NONE && strstr(out, "wifi=on\n") && strstr(out, "jank=off\n") && strstr(out, "net=wifi\n"));
+    /* the stored blob: wifi_on is where `net` was; JANK's switch is the marked bit in stored_pad; an older blob (pad 0, or its Bluetooth 0 / 1) has JANK
+     * as the opposite of WI-FI, as it was */
     cfg.wifi_on = 1;
     cfg.jank_on = 1;
+    CHECK(jk_cfg_jank_byte(&cfg) == (JK_JANK_MARK | 1u));
+    cfg.stored_pad = jk_cfg_jank_byte(&cfg);
+    jk_cfg_fix_net(&cfg);
+    CHECK(cfg.wifi_on == 1 && cfg.jank_on == 1 && cfg.stored_pad == 0);
+    cfg.wifi_on = 1;
+    cfg.stored_pad = JK_JANK_MARK;                        /* marked, JANK off */
     jk_cfg_fix_net(&cfg);
     CHECK(cfg.wifi_on == 1 && cfg.jank_on == 0);
+    for (unsigned old = 0; old < 2; old++) {              /* an older firmware's blob: pad 0 (nothing) or 1 (Bluetooth on) */
+        cfg.wifi_on = 1;
+        cfg.stored_pad = (uint8_t)old;
+        jk_cfg_fix_net(&cfg);
+        CHECK(cfg.wifi_on == 1 && cfg.jank_on == 0);
+        cfg.wifi_on = 0;
+        cfg.stored_pad = (uint8_t)old;
+        jk_cfg_fix_net(&cfg);
+        CHECK(cfg.wifi_on == 0 && cfg.jank_on == 1);
+    }
     cfg.wifi_on = 7;                                      /* anything else than 0 is on */
+    cfg.stored_pad = 0;
     jk_cfg_fix_net(&cfg);
     CHECK(cfg.wifi_on == 1 && cfg.jank_on == 0);
     cfg.wifi_on = 0;
+    cfg.stored_pad = JK_JANK_MARK;                        /* both off cannot be: JANK runs */
     jk_cfg_fix_net(&cfg);
     CHECK(cfg.wifi_on == 0 && cfg.jank_on == 1);
     /* the saved blob keeps its size and its byte: wifi_on sits where `net` sat */
-    CHECK(JK_CFG_STORED == 130u && offsetof(struct jk_cfg, wifi_on) == 4u);   /* measured before the change: 130 and 4 */
+    CHECK(JK_CFG_STORED == 130u && offsetof(struct jk_cfg, wifi_on) == 4u && offsetof(struct jk_cfg, stored_pad) < JK_CFG_STORED);   /* measured before the change: 130 and 4 */
 }
 
 /* owner 2026-11-25: up to 10 saved networks; an 11th is refused, `forget` makes room. The firmware saves the network of

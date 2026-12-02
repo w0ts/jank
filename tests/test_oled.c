@@ -78,14 +78,25 @@ static void set_field(void *user, enum jo_field f, int v)
             c->net.mode = 3;
         } else
             c->net.mode = (uint8_t)v;
+        if (c->net.jank_known) {
+            if (v == 0)
+                c->net.jank_on = 1;
+            else if (v >= 2)
+                c->net.jank_on = 0;
+        }
         break;
     case JO_F_JANK:
         if (v) {
-            if (c->net.mode != 0)
-                c->net.prev = c->net.mode;
-            c->net.mode = 0;
-        } else
-            c->net.mode = 1;
+            if (c->net.mode < 2) {
+                c->net.jank_known = 1;
+                c->net.jank_on = 1;
+            }
+        } else {
+            c->net.jank_known = 1;
+            c->net.jank_on = 0;
+            if (c->net.mode == 0)
+                c->net.mode = 1;
+        }
         break;
     case JO_F_GROUP: c->net.group = (uint8_t)(v + 1); break;
     case JO_F_INSRC: c->in_src = (uint8_t)v; break;
@@ -269,6 +280,7 @@ static void parse_state(struct jo_ctx *c, const char *key, const char *v)
     } else if (!strcmp(key, "usbMidi")) c->usb_midi = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.mode")) n->mode = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.prev")) n->prev = (uint8_t)atoi(v);
+    else if (!strcmp(key, "net.jankOn")) n->jank_known = 1, n->jank_on = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.group")) n->group = (uint8_t)atoi(v);
     else if (!strcmp(key, "net.apClients")) n->ap_clients = atoi(v);
     else if (!strcmp(key, "net.ssid")) snprintf(n->ssid, sizeof n->ssid, "%s", v);

@@ -38,6 +38,7 @@
 #define JLG_NET_SHOW_MS 2000u               /* after a start (a long press restarts the unit), the network mode shows this long: */
 #define JLG_NET_JANK_RGB 30, 0, 40          /* ... MODE JANK: purple, */
 #define JLG_NET_WIFI_RGB 0, 30, 30          /* ... MODE WIFI (Wi-Fi / Ableton Link): cyan */
+#define JLG_NET_BOTH_RGB 20, 20, 40         /* ... both on (WI-FI and JANK): blue-violet */
 #define JLG_HOST_ON 1u                      /* jlg_state.host: hosting, a device attached */
 #define JLG_HOST_SCANNING 2u                /* ... hosting, no device yet */
 #define JLG_HOST_STREAMING 3u               /* ... hosting, the Digitone's audio streams */
@@ -53,7 +54,7 @@ struct jlg_state {
     int64_t beat_ub;                     /* the session's beat now, micro-beats */
     int32_t mpb;                         /* us a beat */
     uint32_t quantum;
-    uint8_t net_show;                    /* 0, or 1 MODE JANK / 2 MODE WIFI while the unit is JLG_NET_SHOW_MS old (before host: the firmware fills the fields by position) */
+    uint8_t net_show;                    /* 0, or 1 MODE JANK / 2 MODE WIFI / 3 both while the unit is JLG_NET_SHOW_MS old (before host: the firmware fills the fields by position) */
     uint8_t host;                        /* 0: no host stack; else JLG_HOST_ON / _SCANNING / _STREAMING: the colour of the two flashes (the last field: the firmware fills the others by position) */
 };
 

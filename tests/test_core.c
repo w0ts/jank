@@ -249,6 +249,55 @@ static void test_mac_adoption(void)
     CHECK(!memcmp(b.mac, THIRD, 6) && b.st.mac_adopted == 2);
 }
 
+/* WI-FI and JANK together: the radio's MAC is the station's, a computer's other MAC is not adopted (and the frame goes out with the radio's) */
+static void test_keep_mac(void)
+{
+    struct jk_bridge b;
+    static const uint8_t OTHER[6] = {0x06, 1, 2, 3, 4, 5};
+    uint8_t arp[28] = {0};
+    bridge(&b, JK_FILTER_LINK);
+    b.keep_mac = 1;
+    CHECK(jk_eth_to_air(&b, tmp, eth(BCAST, OTHER, 0x0806, arp, 28), 100, abuf, sizeof abuf) != 0);
+    CHECK(!memcmp(abuf + 10, HOST, 6) && !memcmp(b.mac, HOST, 6) && !b.mac_pending && b.st.mac_adopted == 0);
+}
+
+/* the LOCK frame (docs/netsplit.md): 44 bytes on the air, EtherType 0x88B5, "JLK", version, flags, channel, group, counter; the group's units take it */
+static void test_lock(void)
+{
+    struct jk_bridge a, b, c;
+    uint8_t air[JK_AIR_MAX], eth_out[JK_AIR_MAX], ch = 0;
+    size_t n;
+    jk_init(&a, FM1, 3, JK_FILTER_LINK);
+    jk_init(&b, FM2, 3, JK_FILTER_LINK);
+    jk_init(&c, HOST, 4, JK_FILTER_LINK);             /* another group */
+    n = jk_lock_frame(&a, 11, JK_LOCK_FLAG_LOCKED | JK_LOCK_FLAG_ROUTER, air, sizeof air);
+    CHECK(n == 24u + 8u + 12u);
+    CHECK(air[0] == 0x08 && air[1] == 0x00 && !memcmp(air + 4, BCAST, 6) && !memcmp(air + 10, FM1, 6) && !memcmp(air + 16, a.bssid, 6));
+    CHECK(air[30] == 0x88 && air[31] == 0xB5 && !memcmp(air + 32, "JLK", 3) && air[35] == 1 && air[36] == 3 && air[37] == 11 && air[38] == 3 && air[39] == 0);
+    CHECK(air[40] == 0 && air[41] == 0 && a.st.lock_out == 1);
+    CHECK(jk_lock_frame(&a, 11, 1, air, 10) == 0);    /* no room */
+    /* a unit of the group takes it: not passed to the computer, remembered */
+    CHECK(!jk_lock_heard(&b, 1000, &ch));
+    CHECK(jk_air_to_eth(&b, air, n, -50, 1000, eth_out, sizeof eth_out) == 0);
+    CHECK(b.st.lock_in == 1 && jk_lock_heard(&b, 1000, &ch) && ch == 11);
+    CHECK(jk_lock_heard(&b, 1000 + JK_LOCK_HOLD_MS - 1, &ch) && !jk_lock_heard(&b, 1000 + JK_LOCK_HOLD_MS, &ch));   /* held 3 s */
+    /* another group's unit does not (not its BSSID) */
+    CHECK(jk_air_to_eth(&c, air, n, -50, 1000, eth_out, sizeof eth_out) == 0 && c.st.lock_in == 0 && !jk_lock_heard(&c, 1000, &ch));
+    /* an UNLOCK ends it at once for the reader; the counter moves on */
+    n = jk_lock_frame(&a, 11, JK_LOCK_FLAG_ROUTER, air, sizeof air);
+    CHECK(air[41] == 1);
+    CHECK(jk_air_to_eth(&b, air, n, -50, 1100, eth_out, sizeof eth_out) == 0 && !jk_lock_heard(&b, 1100, &ch));
+    /* a new group forgets the lock */
+    n = jk_lock_frame(&a, 6, JK_LOCK_FLAG_LOCKED, air, sizeof air);
+    CHECK(jk_air_to_eth(&b, air, n, -50, 1200, eth_out, sizeof eth_out) == 0 && jk_lock_heard(&b, 1200, &ch) && ch == 6);
+    CHECK(jk_set_group(&b, 5) == 0 && !jk_lock_heard(&b, 1200, &ch));
+    /* a frame of the same EtherType without the magic is just a frame: passed on */
+    n = jk_lock_frame(&a, 6, JK_LOCK_FLAG_LOCKED, air, sizeof air);
+    air[32] = 'X';
+    jk_set_group(&b, 3);
+    CHECK(jk_air_to_eth(&b, air, n, -50, 1300, eth_out, sizeof eth_out) != 0 && !jk_lock_heard(&b, 1300, &ch));
+}
+
 static void test_rx_vector(void)
 {
     struct jk_bridge b;
@@ -534,6 +583,8 @@ int main(void)
     test_filter_all();
     test_tx_bad();
     test_mac_adoption();
+    test_keep_mac();
+    test_lock();
     test_rx_vector();
     test_rx_unicast();
     test_rx_rejects();

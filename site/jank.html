@@ -462,13 +462,13 @@ header #c-midi[aria-pressed="true"] { color: #000; background: var(--accent); bo
       </div>
 
       <h3>Network</h3>
-      <p class="note" id="net-intro">WI-FI and JANK are two settings. For now the radio does one at a time: turning one on turns the other off. Nothing changes until Save and restart.</p>
+      <p class="note" id="net-intro">WI-FI and JANK are two settings. Both can be on: the group then runs on the router's channel (it waits while the router is not joined). An own network or SETUP (on the device) excludes JANK. Nothing changes until Save and restart.</p>
       <div class="netboxes">
         <div class="netbox" id="box-wifi">
           <h4>WI-FI</h4>
           <p id="wifi-state" class="note">-</p>
           <div class="grid">
-            <label title="Joins a Wi-Fi network (client). Turning it on turns JANK off. Nothing changes until Save and restart.">Switch <select id="wifi-on"><option value="off">OFF</option><option value="on">ON</option></select></label>
+            <label title="Joins a Wi-Fi network (client). Nothing changes until Save and restart.">Switch <select id="wifi-on"><option value="off">OFF</option><option value="on">ON</option></select></label>
             <label title="The Wi-Fi network's name (up to 32 characters), used when WI-FI is on. Sent with Save and restart.">Wi-Fi name <input id="net-ssid" maxlength="32" autocomplete="off"></label>
             <label title="8 to 63 characters, sent over USB only; empty keeps the saved one. The device keeps it in its flash, unencrypted, and never sends it back.">Password <input id="net-pass" type="password" maxlength="63" autocomplete="off" placeholder="stays as it is if empty"></label>
           </div>
@@ -482,7 +482,7 @@ header #c-midi[aria-pressed="true"] { color: #000; background: var(--accent); bo
           <h4>JANK</h4>
           <p id="jank-state" class="note">-</p>
           <div class="grid">
-            <label title="MODE JANK: the group network, with no router. Turning it on turns WI-FI off. Nothing changes until Save and restart.">Switch <select id="jank-on"><option value="off">OFF</option><option value="on">ON</option></select></label>
+            <label title="MODE JANK: the group network. With WI-FI on too it runs on the router's channel. Nothing changes until Save and restart.">Switch <select id="jank-on"><option value="off">OFF</option><option value="on">ON</option></select></label>
           </div>
           <p class="note">The group is set on the device (its JANK screen).</p>
         </div>
@@ -626,9 +626,9 @@ function splitLines(buffer, chunk) {
   return { lines: parts.map((l) => l.replace(/\r$/, "")), rest };
 }
 
-/* the two switches as the one radio mode they mean while the radio does one at a time: WI-FI on is "wifi", else "jank". `set net` is what every firmware
- * understands, an older one included */
-function netModeOf(wifiOn) { return wifiOn ? "wifi" : "jank"; }
+/* the two switches as the radio mode they mean: "wifi", "jank", or "both" (WI-FI and JANK together). The one-mode lines are `set net`, which every firmware
+ * understands, an older one included; "both" needs a firmware with the two switches (get has wifi= and jank=) */
+function netModeOf(wifiOn, jankOn) { return wifiOn && jankOn ? "both" : wifiOn ? "wifi" : "jank"; }
 
 /* the switches from get: wifi= / jank= (on / off) of a firmware that has them (a status line's wifi=0|1 is the link, not the switch), else net= */
 function netSwitches(v) {
@@ -646,7 +646,8 @@ function networkCommands(mode, ssid, pass, passStored) {
   const commands = ["set ssid " + ssid];
   if (pass) commands.push("set pass " + pass);
   else if (!passStored) commands.push("set pass");
-  commands.push("set net wifi", "reboot");
+  if (mode === "both") commands.push("set wifi on", "set jank on", "reboot");
+  else commands.push("set net wifi", "reboot");
   return commands;
 }
 
@@ -664,7 +665,15 @@ function networkLine(v) {
 
 /* the two boxes' lines: each setting on its own (off, or what it does now) */
 function wifiLine(v) { return netSwitches(v).wifi ? networkLine({ ...v, net: "wifi" }) : "Off"; }
-function jankLine(v) { return netSwitches(v).jank ? "On, group " + v.group : "Off"; }
+function jankLine(v) {
+  const sw = netSwitches(v);
+  if (!sw.jank) return "Off";
+  if (!sw.wifi) return "On, group " + v.group;
+  /* beside WI-FI the group sits on the router's channel: it waits while the router is not joined; status wifi=0|1 is the link */
+  if (v.wifi === "1") return "On, group " + v.group + ", on the router's channel" + (v.wifi_channel ? " " + v.wifi_channel : "");
+  if (v.wifi === "0") return "Waiting for the router: the group runs on its channel";
+  return "On, group " + v.group + ", on the router's channel";
+}
 
 /* the saved Wi-Fi networks' names, from get (nets=<n>, net_1= .. net_<n>=); none from a firmware without the list */
 function savedNetworks(v) {
@@ -707,7 +716,9 @@ function parseHome(text) {
   const num = (s) => (s === "-" || !/^-?\d+$/.test(s) ? null : Number(s));
   const hold = /^\d+h$/.test(f[10]);
   const coast = /^\d+c$/.test(f[10]);
-  const net = /^j(\d)$/.exec(f[2]) ? { kind: "jank", group: Number(f[2].slice(1)) } : /^w[01]$/.test(f[2]) ? { kind: "wifi", up: f[2] === "w1" } : null;
+  const both = /^w([01])j(\d)$/.exec(f[2]);   // WI-FI and JANK together: the router's state, then the group
+  const net = /^j(\d)$/.exec(f[2]) ? { kind: "jank", group: Number(f[2].slice(1)) } : /^w[01]$/.test(f[2]) ? { kind: "wifi", up: f[2] === "w1" }
+    : both ? { kind: "both", up: both[1] === "1", group: Number(both[2]) } : null;
   const transport = ["stopped", "playing", "armed"][Number(f[3])];
   const quantum = num(f[5]);
   if (!net || !transport || !quantum) return null;
@@ -1294,21 +1305,13 @@ async function nudge(kind, command) {
     linkFailed(e);
   }
 }
-/* WI-FI on or JANK on, the radio doing one at a time: the box just switched on wins; both off keeps the saved one running */
-let lastSwitched = "";
-function netChoice() {
-  const wifi = $("wifi-on").value === "on", jank = $("jank-on").value === "on";
-  if (wifi && jank) return lastSwitched === "wifi";
-  if (!wifi && !jank) return netSwitches(S.lastGet).wifi;
-  return wifi;
-}
-for (const [id, other, name] of [["wifi-on", "jank-on", "wifi"], ["jank-on", "wifi-on", "jank"]])
+/* the two switches are independent; both off cannot be (the last one off turns the other on, as the device does) */
+for (const [id, other] of [["wifi-on", "jank-on"], ["jank-on", "wifi-on"]])
   $(id).addEventListener("change", () => {
-    lastSwitched = name;
-    $(other).value = $(id).value === "on" ? "off" : "on";   /* the radio does one at a time: this one on is the other off, and the reverse */
+    if ($(id).value === "off" && $(other).value === "off") $(other).value = "on";
   });
 $("net-apply").addEventListener("click", async () => {
-  const commands = networkCommands(netModeOf(netChoice()), $("net-ssid").value, $("net-pass").value, S.lastGet.pass === "set");
+  const commands = networkCommands(netModeOf($("wifi-on").value === "on", $("jank-on").value === "on"), $("net-ssid").value, $("net-pass").value, S.lastGet.pass === "set");
   if (!commands) {
     say("Check the Wi-Fi name, and that the password is 8 to 63 characters.", true);
     return;
@@ -1603,9 +1606,9 @@ const OLED = (() => {
   function icon(fb, rows, x, y) { rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') px(fb, x + i, y + j, 1); }); }                       // the menu row (LINK TRANSPORT + value fits 21 characters)
   const EDITS = {
     netmode: { title: 'WI-FI', opts: NET_MODES, get: c => c.net.mode, live: false,      // applied on YES, SETUP asks first; OFF = JANK runs (until both can be on)
-               help: [['WI-FI OFF: JANK RUNS', ''], ['JOIN A WIFI ROUTER', ''], ['OWN WIFI NETWORK', ''], ['STOPS THE DEVICE', 'OPENS SETUP HOTSPOT']] },
-    jank: { title: 'JANK', opts: ['OFF', 'ON'], get: c => (c.net.mode === 0 ? 1 : 0), live: false,         // the JANK screen's switch: OFF = a router client, until both can be on
-            help: [['JANK OFF: WI-FI RUNS', ''], ['JANK GROUP NETWORK', '']] },
+               help: [['WI-FI OFF', ''], ['JOIN A WIFI ROUTER', 'JANK RUNS ON ITS CH'], ['OWN WIFI NETWORK', 'TURNS JANK OFF'], ['STOPS THE DEVICE', 'TURNS JANK OFF']] },
+    jank: { title: 'JANK', opts: ['OFF', 'ON'], get: c => (netJank(c) ? 1 : 0), live: false,         // the JANK screen's switch, beside WI-FI's (an own network or SETUP excludes it)
+            help: [['JANK OFF', ''], ['JANK GROUP NETWORK', '']] },
     inoff: { title: 'AUDIO IN', lo: -100, hi: 100, step: 1, unit: ' MS', get: c => c.inOff,     // input latency: moves every output
              help: ['INPUT LATENCY, MOVES', 'ALL OUTPUTS. + LATER'] },
     out0: { title: 'MIDI OUT 1', lo: -50, hi: 50, step: 1, unit: ' MS', get: c => c.offs[0], help: ['MIDI OUT 1 TIMING', LATER] },
@@ -1677,13 +1680,18 @@ const OLED = (() => {
     e.val = sp.opts ? (e.val + d + n) % n : clamp(e.val + sp.step * d, sp.lo, sp.hi);
     if (sp.live !== false) c.setField(e.field, e.val);              // live
   }
-  function endEdit(ui, c, keep) {
+  const netJank = c => (c.net.jankOn === undefined ? c.net.mode === 0 : !!c.net.jankOn);   // the JANK switch: not given = on when WI-FI is OFF (as before the two could be on together)
+  function endEdit(ui, c, keep, now) {
     const e = ui.edit, sp = EDITS[e.field];
     ui.edit = null; ui.screen = e.ret;
     if (sp.live === false) {                                         // applied only when confirmed (repick: also unchanged)
       if (keep && (e.val !== e.orig || sp.repick)) {
         if (e.field === 'netmode' && e.val === SETUP) ui.screen = 'confirm';      // stopping the device needs a second YES
-        else c.setField(e.field, e.val);
+        else if (e.field === 'jank' && e.val && c.net.mode >= 2) ui.overlay = { until: now + OVERLAY_MS, title: 'OWN NET', value: 'NO JANK' };   // an own network or SETUP excludes JANK
+        else {
+          if (e.field === 'netmode' && e.val >= 2 && netJank(c)) c.setField('jank', 0);
+          c.setField(e.field, e.val);
+        }
       }
     } else if (!keep) c.setField(e.field, e.orig);
   }
@@ -1694,7 +1702,7 @@ const OLED = (() => {
   const netTitle = page => (page === 1 ? 'JANK' : 'WI-FI'), netPageNo = page => (page === 1 ? '2/2' : '1/2');
   function netRows(c, page) {
     const n = c.net;
-    if (page === 1) return [{ name: 'JANK', val: n.mode === 0 ? 'ON' : 'OFF', act: 'jank', help: ['JANK OFF: WI-FI RUNS', 'ON: GROUP NETWORK'] },
+    if (page === 1) return [{ name: 'JANK', val: netJank(c) ? 'ON' : 'OFF', act: 'jank', help: ['GROUP NETWORK. WITH', 'A ROUTER: ITS CHANNEL'] },
                             { name: 'GROUP', val: String(n.group), act: 'group', help: ['UNITS ON THE SAME', 'GROUP PLAY TOGETHER'] },
                             { name: 'PEERS', val: String(c.groupPeers), act: null, help: ['JANK DEVICES IN', 'THE GROUP'] }];
     const rows = [{ name: 'WI-FI', val: WIFI_SHORT[n.mode], act: 'mode', help: ['OFF, ROUTER, OWN WIFI', 'NETWORK OR SETUP'] }];
@@ -1789,14 +1797,14 @@ const OLED = (() => {
     } else if (ui.screen === 'netinfo') {
       if (!d) ui.screen = 'net';
     } else if (ui.screen === 'confirm') {
-      if (btn === 'yes') { c.setField('netmode', SETUP); ui.screen = 'net'; }
+      if (btn === 'yes') { if (netJank(c)) c.setField('jank', 0); c.setField('netmode', SETUP); ui.screen = 'net'; }
       else if (btn === 'no') ui.screen = 'net';
     } else if (ui.screen === 'info') {
       if (!d) ui.screen = 'menu';
       else if (ui.page === 'about') { const vis = c.layout === 'lcd2' ? ABOUT_VIS_LCD2 : ABOUT_VIS_OLED; ui.ascroll = clamp(ui.ascroll - d * vis, 0, Math.floor((ABOUT_ROWS - 1) / vis) * vis); }      // ABOUT: a press moves one page (starts are multiples of vis, no row on two pages), clamped
     } else if (ui.screen === 'edit') {
       if (d) stepEdit(ui, c, d);
-      else endEdit(ui, c, btn === 'yes');
+      else endEdit(ui, c, btn === 'yes', now);
     }
   }
 
@@ -2406,7 +2414,7 @@ const OLED = (() => {
       if (sel) r.help.forEach((l, k) => { if (l) text(fb, l, 6, 202 + 18 * k, 1, 1); });
     });
     drawSignalRowLcd2(fb, L2_ROW0 + rows.length * L2_PITCH, c.rssi);
-    if (ui.npage === 1 && c.net.mode === 0) drawAirRowsLcd2(fb, L2_ROW0 + (rows.length + 1) * L2_PITCH, c);
+    if (ui.npage === 1 && netJank(c)) drawAirRowsLcd2(fb, L2_ROW0 + (rows.length + 1) * L2_PITCH, c);
   }
   function drawScanLcd2(fb, ui, c) {
     const list = c.net.scan, rows = L2_ROWS - 1;
@@ -2920,11 +2928,11 @@ const Stick = (() => {
     const net = g.net === 'wifi' ? 1 : 0;
     // the signal for the lcd2's bars: Wi-Fi client = the router's RSSI (status wifi_rssi), jank = the best peer's (status rssi); 0 = none
     // heard; null = the stick has not said (no fresh status). Nothing is made up.
-    const wifiMode = !!(h && h.net && h.net.kind === 'wifi');
+    const wifiMode = !!(h && h.net && (h.net.kind === 'wifi' || h.net.kind === 'both'));
     const rssiRaw = st ? num(wifiMode ? st.wifi_rssi : st.rssi) : null, rssi = wifiMode && !h.net.up ? 0 : rssiRaw;
     // the peers' air over the last 10 s window (status air_*, rssi_min / rssi_max): null = not known (no fresh status, or the firmware's -1); a level of 0 = none
     const pctOf = v => (num(v) === null || num(v) < 0 ? null : num(v));
-    const wifiBars = h && h.net && h.net.kind === 'wifi' && !h.net.up ? 'none' : st && num(st.rssi) !== null && num(st.rssi) !== 0 ? (num(st.rssi) > -70 ? 'good' : 'weak') : 'unknown';
+    const wifiBars = h && h.net && (h.net.kind === 'wifi' || h.net.kind === 'both') && !h.net.up ? 'none' : st && num(st.rssi) !== null && num(st.rssi) !== 0 ? (num(st.rssi) > -70 ? 'good' : 'weak') : 'unknown';
     return {
       link: !audio, bpm: audio && h.bpm > 0 ? h.bpm : null, linkBpm: !audio && h && h.bpm > 0 ? h.bpm : null, mode: 'steady',
       conf: h && h.conf !== null ? h.conf / 100 : 0, confKnown: !!h && h.conf !== null, rssi, airLost: st ? pctOf(st.air_lost_pct) : null, airRetry: st ? pctOf(st.air_retry_pct) : null,
@@ -2939,8 +2947,8 @@ const Stick = (() => {
       clkLateUs: abNum('clock_late_us'), uiLoopUs: abNum('ui_loop_us'), beatLoopUs: abNum('beat_loop_us'),
       lineIn: g.source === 'line' || (!!st && st.audio_source === 'line'), bright: num(g.bright) === null ? 100 : num(g.bright), sleep: Math.max(0, SLEEP.indexOf(g.sleep)), inOff: num(g.lat_trim) || 0, offs: [0, 0, 0], rate: 2,
       boot: false, splash: false, wifi: wifiBars, wifiQ: null, groupPeers: h ? h.air : 0, setup: false, saved: false,
-      net: { mode: net, prev: net, group: num(g.group) || 1, ssid: g.ssid || '', pass: g.pass === 'set' ? '********' : '', appass: '', apName: '',
-             status: h && h.net && h.net.kind === 'wifi' ? (h.net.up ? 'CONNECTED' : 'LOOKING') : 'NO NETWORK', ip: st && st.link_ip && st.link_ip !== '0.0.0.0' ? st.link_ip : '-',
+      net: { mode: net, prev: net, jankOn: g.jank === 'off' ? false : g.jank === 'on' ? true : net === 0, group: num(g.group) || 1, ssid: g.ssid || '', pass: g.pass === 'set' ? '********' : '', appass: '', apName: '',
+             status: h && h.net && (h.net.kind === 'wifi' || h.net.kind === 'both') ? (h.net.up ? 'CONNECTED' : 'LOOKING') : 'NO NETWORK', ip: st && st.link_ip && st.link_ip !== '0.0.0.0' ? st.link_ip : '-',
              apClients: 0, setupName: '', scan: [] },
       inSrc: Math.max(0, SRC.indexOf(g.source)), usbRole: g.usb === 'host' ? 1 : 0, usbMidi: g.usbmidi === 'off' ? 1 : 0,
       autoBar: Math.max(0, AUTOBAR.indexOf(g.autobar)),

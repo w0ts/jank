@@ -55,8 +55,10 @@ static void step_edit(struct jo_ui *ui, int d, int lcd2, const struct jo_ops *op
         set_field(ops, e->field, e->val);
 }
 
-static void end_edit(struct jo_ui *ui, int keep, int lcd2, const struct jo_ops *ops)
+/* WI-FI as an own network or SETUP excludes JANK (docs/netsplit.md decision 2): choosing one turns JANK off, and JANK cannot be turned on beside one */
+static void end_edit(struct jo_ui *ui, int keep, uint32_t now, const struct jo_ctx *c, const struct jo_ops *ops)
 {
+    int lcd2 = c->layout_lcd2;
     struct jo_edit e = ui->edit;
     const struct jo_spec *sp = jo_spec_l(e.field, lcd2);
     ui->screen = e.ret;
@@ -64,8 +66,13 @@ static void end_edit(struct jo_ui *ui, int keep, int lcd2, const struct jo_ops *
         if (keep && (e.val != e.orig || sp->repick)) {
             if (e.field == JO_F_NETMODE && e.val == JO_SETUP)
                 ui->screen = JO_CONFIRM;            /* stopping the device needs a second YES */
-            else
+            else if (e.field == JO_F_JANK && e.val && c->net.mode >= JO_NET_AP)
+                overlay(ui, now, "OWN NET", "NO JANK");
+            else {
+                if (e.field == JO_F_NETMODE && e.val >= JO_NET_AP && jo_net_jank(c))
+                    set_field(ops, JO_F_JANK, 0);
                 set_field(ops, e.field, e.val);
+            }
         }
     } else if (!keep)
         set_field(ops, e.field, e.orig);
@@ -256,6 +263,8 @@ void jo_press(struct jo_ui *ui, enum jo_btn b, uint32_t now, const struct jo_ctx
         break;
     case JO_CONFIRM:
         if (b == JO_YES) {
+            if (jo_net_jank(c))
+                set_field(ops, JO_F_JANK, 0);
             set_field(ops, JO_F_NETMODE, JO_SETUP);
             ui->screen = JO_NET;
         } else if (b == JO_NO)
@@ -274,7 +283,7 @@ void jo_press(struct jo_ui *ui, enum jo_btn b, uint32_t now, const struct jo_ctx
         if (d)
             step_edit(ui, d, c->layout_lcd2, ops);
         else
-            end_edit(ui, b == JO_YES, c->layout_lcd2, ops);
+            end_edit(ui, b == JO_YES, now, c, ops);
         break;
     default: break;
     }

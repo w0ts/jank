@@ -777,7 +777,7 @@ const dev = { sw: false, boot: false, powerOnAt: 0, held: { up: false, down: fal
 const PANEL_KEY = 'beatEmuPanel', DEV_KEY = 'beatEmuDevice';
 const PANEL_IDS = ['wifi', 'usb', 'bat', 'battlvl', 'linein', 'usbaudio'];
 const DEV_FIELDS = ['ltMode', 'gain', 'bright', 'sleep', 'offs', 'rate', 'inSrc', 'usbRole', 'usbMidi'];
-const NET_FIELDS = ['mode', 'group', 'ssid', 'apName'];
+const NET_FIELDS = ['mode', 'jankOn', 'group', 'ssid', 'apName'];
 const loadJson = key => { try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { return {}; } };
 const saveJson = (key, obj) => { try { localStorage.setItem(key, JSON.stringify(obj)); } catch (e) { /* not remembered */ } };
 function savePanel() {
@@ -880,7 +880,10 @@ function setField(field, val) {
   else if (field === 'rate') dev.rate = val;                // emu
   else if (field === 'mode') { dev.link = val === 1; dev.clocks = true; dev.startAsked = false; dev.foldK = 1; hold('fold'); api('fold', { factor: 1 }); api('mode', { mode: dev.link ? 'link' : 'audio' }); }     // from the line-in plug detect
   else if (field === 'netmode') setNetMode(val);            // network fields are emu only
-  else if (field === 'jank') setNetMode(val ? 0 : 1);       // the JANK switch: until both can be on, OFF is a router client
+  else if (field === 'jank') {                                // the JANK switch, beside WI-FI's: an own network or SETUP excludes it; the last one off turns the other on
+    if (val) { if (dev.net.mode < 2) dev.net.jankOn = true; }
+    else { dev.net.jankOn = false; if (dev.net.mode === 0) setNetMode(1); }
+  }
   else if (field === 'ssid') { dev.net.ssid = val; dev.net.changedAt = performance.now(); }
   else if (field === 'pass') { dev.net.pass = val; dev.net.changedAt = performance.now(); }
   else if (field === 'appass') dev.net.appass = val;
@@ -918,6 +921,7 @@ function setNetMode(v) {
   if (v === 3) { if (n.mode !== 3) n.prev = n.mode; n.mode = 3; setHold(true); return; }     // SETUP: stop operating, open hotspot
   const wasSetup = n.mode === 3;
   n.mode = v;
+  if (n.jankOn !== undefined) { if (v === 0) n.jankOn = true; else if (v >= 2) n.jankOn = false; }
   if (wasSetup) { setHold(false); spClose(); }                                               // leaving SETUP: resync and run
 }
 // emu: the Wi-Fi quality the firmware would measure (Optimist's plat_wifi_quality: rssi, tx rate, frames sent / retried /
@@ -940,7 +944,7 @@ function netCtx(now) {
     else if (n.pass.length < 8) status = 'FAILED';
     else { status = 'CONNECTED'; ip = '192.168.1.42'; }
   }
-  return { mode: n.mode, prev: n.prev, group: n.group, ssid: n.ssid, pass: n.pass, appass: n.appass, apName: n.apName, status, ip,
+  return { mode: n.mode, prev: n.prev, jankOn: n.jankOn, group: n.group, ssid: n.ssid, pass: n.pass, appass: n.appass, apName: n.apName, status, ip,
            apClients: w === 'none' ? 0 : 1, setupName: SETUP_NAME,
            scan: w === 'none' ? [] : SCAN.map(x => ({ name: x.name, bars: w === 'weak' ? 1 : x.bars })) };
 }

@@ -24,9 +24,9 @@ const char *const jo_autobar_short[3] = {"OFF", "START", "ALWAYS"};
 static const char *const INSRC_LCD2[] = {"AUTO", "LINE IN", "USB AUDIO", "LINK"};
 static const char *const AUTOBAR_LCD2[] = {"OFF", "AT START", "ALWAYS"};
 
-static const char *const H_JANK[][2] = {{"JANK OFF: WI-FI RUNS", ""}, {"JANK GROUP NETWORK", ""}};
-static const char *const H_NETMODE[][2] = {{"WI-FI OFF: JANK RUNS", ""}, {"JOIN A WIFI ROUTER", ""}, {"OWN WIFI NETWORK", ""},
-                                           {"STOPS THE DEVICE", "OPENS SETUP HOTSPOT"}};
+static const char *const H_JANK[][2] = {{"JANK OFF", ""}, {"JANK GROUP NETWORK", ""}};
+static const char *const H_NETMODE[][2] = {{"WI-FI OFF", ""}, {"JOIN A WIFI ROUTER", "JANK RUNS ON ITS CH"},
+                                           {"OWN WIFI NETWORK", "TURNS JANK OFF"}, {"STOPS THE DEVICE", "TURNS JANK OFF"}};
 static const char *const H_INOFF[][2] = {{"INPUT LATENCY, MOVES", "ALL OUTPUTS. + LATER"}};
 static const char *const H_OUT0[][2] = {{"MIDI OUT 1 TIMING", LATER}};
 static const char *const H_OUT1[][2] = {{"MIDI OUT 2 TIMING", LATER}};
@@ -101,7 +101,7 @@ int jo_spec_get(enum jo_field f, const struct jo_ctx *c)
 {
     switch (f) {
     case JO_F_NETMODE: return c->net.mode;
-    case JO_F_JANK: return c->net.mode == JO_NET_JANK ? 1 : 0;
+    case JO_F_JANK: return jo_net_jank(c);
     case JO_F_INOFF: return c->in_off;
     case JO_F_OUT0: return c->offs[0];
     case JO_F_OUT1: return c->offs[1];
@@ -269,8 +269,8 @@ int jo_net_rows(const struct jo_ctx *c, int page, struct jo_net_row rows[4])
     const struct jo_net *n = &c->net;
     memset(rows, 0, 4 * sizeof rows[0]);
     if (page == 1) {
-        rows[0] = (struct jo_net_row){"JANK", "", JO_ACT_JANK, {"JANK OFF: WI-FI RUNS", "ON: GROUP NETWORK"}};
-        snprintf(rows[0].val, sizeof rows[0].val, "%s", n->mode == JO_NET_JANK ? "ON" : "OFF");
+        rows[0] = (struct jo_net_row){"JANK", "", JO_ACT_JANK, {"GROUP NETWORK. WITH", "A ROUTER: ITS CHANNEL"}};
+        snprintf(rows[0].val, sizeof rows[0].val, "%s", jo_net_jank(c) ? "ON" : "OFF");
         rows[1] = (struct jo_net_row){"GROUP", "", JO_ACT_GROUP, {"UNITS ON THE SAME", "GROUP PLAY TOGETHER"}};
         snprintf(rows[1].val, sizeof rows[1].val, "%u", n->group);
         rows[2] = (struct jo_net_row){"PEERS", "", JO_ACT_NONE, {"JANK DEVICES IN", "THE GROUP"}};

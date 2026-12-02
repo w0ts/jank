@@ -584,7 +584,7 @@ const qr = { size: 25, mod: Array.from({ length: 25 }, (_, y) => Array.from({ le
     eq(airRows(n, '-', 0, '-', '-', 0), Array(6).fill(true), 'NETWORK, the air not known: LOST, LEVEL and RX RETRY read "-"');
     eq(n.ink.every(v => v === 0), true, '... and there is no ink'); }
   for (const mode of [1, 2]) {
-    const n = airD({ airLost: 20, airRetry: 40, rssiMin: -80, rssiMax: -50 }, { rssi: null, net: { ...batt.net, mode } });
+    const n = airD({ airLost: 20, airRetry: 40, rssiMin: -80, rssiMax: -50 }, { rssi: null, net: { ...batt.net, mode, jankOn: false } });
     eq([litIn(n, 0, AY + 19, 320, 40).length, n.ink.every(v => v === 0)], [0, true], 'NETWORK, mode ' + mode + ': no air rows, no ink');
   }
   d = drawn({ ...batt, net: { ...batt.net, scan: [{ name: 'home-wifi', bars: 3 }, { name: 'cafe', bars: 1 }, { name: 'x', bars: 2 }] } }, { ui: { ...OLED.create(), screen: 'scan', scur: 1, stop: 0 } }); noInk(d, 'the scan list');

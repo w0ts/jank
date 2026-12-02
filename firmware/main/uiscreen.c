@@ -239,6 +239,8 @@ static void net_ctx(struct jo_ctx *c, const struct jk_cfg *cfg, uint32_t now)
     c->rssi = rssi;
     n->mode = cfg->wifi_on ? JO_NET_CLIENT : JO_NET_JANK;
     n->prev = n->mode;
+    n->jank_known = 1;
+    n->jank_on = cfg->jank_on != 0;
     n->group = cfg->group;
     snprintf(n->ssid, sizeof n->ssid, "%s", cfg->ssid);
     snprintf(n->pass, sizeof n->pass, "%s", cfg->pass);
@@ -253,7 +255,7 @@ static void net_ctx(struct jo_ctx *c, const struct jk_cfg *cfg, uint32_t now)
     n->nscan = 0;                       /* no scan for networks in the firmware yet */
     n->setup_name[0] = 0;
     c->wifi = rssi == 0 ? JO_WIFI_NONE : rssi < -75 ? JO_WIFI_WEAK : JO_WIFI_GOOD;
-    c->has_wifiq = cfg->jank_on != 0;   /* MODE JANK's air: its signal at 1 Mbit/s; no retry / lost counts kept */
+    c->has_wifiq = cfg->jank_on != 0 && !(cfg->wifi_on && !s_snap.wifi_up);   /* (JANK waits for the router: no air to count) */   /* MODE JANK's air: its signal at 1 Mbit/s; no retry / lost counts kept */
     c->wifiq = (struct jo_wifiq){rssi, 1000.0, 0, 0, 0};
     c->group_peers = (int)jk_peers_heard(&s_snap.b, now);
     air_ctx(c, now);
@@ -498,20 +500,20 @@ static int tempo_step(void *user, int d, double *bpm)
 
 static void say(const char *title, const char *value) { jo_show_overlay(&s_ui, bridge_ms(), title, value); }
 
-/* the WI-FI and JANK switches: the radio is set up at start-up, so a change is a restart. Exclusive for now (docs/netsplit.md): WI-FI on is JANK off.
- * No network saved: WI-FI cannot be turned on */
-static void set_wifi_switch(int wifi)
+/* the WI-FI and JANK switches: independent (both on = the group on the router's channel, docs/netsplit.md); the radio is set up at start-up, so a change
+ * is a restart. No network saved: WI-FI cannot be turned on. Turning the last one off turns the other on (jk_cfg_set_wifi / set_jank) */
+static void set_switch(int is_wifi, int on)
 {
     struct jk_cfg cfg;
     app_cfg_get(&cfg);
-    if (cfg.wifi_on == (wifi != 0))
+    if ((is_wifi ? cfg.wifi_on : cfg.jank_on) == (on != 0))
         return;
-    if (wifi && !cfg.ssid[0]) {
+    if (is_wifi && on && !cfg.ssid[0]) {
         say("WI-FI", "NO SSID");
         return;
     }
-    if (ctl_set("set wifi %s", wifi ? "on" : "off") == 0) {
-        say(wifi ? "WI-FI ON" : "WI-FI OFF", "RESTART");
+    if (ctl_set("set %s %s", is_wifi ? "wifi" : "jank", on ? "on" : "off") == 0) {
+        say(is_wifi ? (on ? "WI-FI ON" : "WI-FI OFF") : (on ? "JANK ON" : "JANK OFF"), "RESTART");
         s_reboot = 1;
         s_reboot_at = bridge_ms() + REBOOT_MS;
     }
@@ -524,7 +526,7 @@ static void set_network(int v)
         say(v == JO_NET_AP ? "OWN NETWORK" : "SETUP", "NOT YET");
         return;
     }
-    set_wifi_switch(v == JO_NET_CLIENT);
+    set_switch(1, v == JO_NET_CLIENT);
 }
 
 static void set_field(void *user, enum jo_field f, int v)
@@ -534,7 +536,7 @@ static void set_field(void *user, enum jo_field f, int v)
     (void)user;
     switch (f) {
     case JO_F_NETMODE: set_network(v); break;
-    case JO_F_JANK: set_wifi_switch(!v); break;
+    case JO_F_JANK: set_switch(0, v); break;
     case JO_F_INOFF: ctl_set("set beat_latency %d", v); break;
     case JO_F_OUT0: ctl_set("set offset %d", v); break;
     case JO_F_LTMODE:                   /* IGNORE: transport auto; FOLLOW / FOLLOW+LEAD: transport link, and the lead kept here */
