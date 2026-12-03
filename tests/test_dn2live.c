@@ -80,6 +80,24 @@ static void test_asks_for_live_control_until_answered(void)
     CHECK(jdl_track(&d, 5000, 3, out, sizeof out) == 0 && jdl_play(&d, 5000, 3, JDL_PLAY_ON, 60, 100, out, sizeof out) == 0);   /* nothing else until live */
 }
 
+/* bit 15 of a request's seq is the transfer's "pause the engine" mark: jank counts 1..0x7FFF and starts again at 1 (2026-12-03: after
+ * 32768 requests every poll carried it, and the Digitone showed TRANSFER: ENGINE PAUSED for good) */
+static void test_seq_never_sets_the_pause_bit(void)
+{
+    struct jdl d = live(1000);
+    uint8_t out[64], body[16];
+    size_t n;
+    d.seq = 0x7FFEu;
+    n = jdl_track(&d, 2000, 1, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) >= 2 && body[0] == 0x7F && body[1] == 0xFF);
+    n = jdl_track(&d, 2100, 2, out, sizeof out);
+    CHECK(n > 0 && request_body(out, n, body) >= 2 && body[0] == 0x00 && body[1] == 0x01);   /* not 0x8000, not 0 */
+    CHECK((out[6] & 0x40u) == 0u);                                                            /* the packed head's bit: what the Digitone tests */
+    CHECK(jdl_seq_next(0u) == 1u && jdl_seq_next(0x7FFFu) == 1u && jdl_seq_next(0xFFFFu) == 1u);
+    CHECK(jdl_seq_after(1u, 0x7FFFu) == 2u && jdl_seq_after(5u, 3u) == 2u);
+    CHECK(jdl_seq_after(3u, 5u) > JDL_SEQ_HALF);                                              /* before, not after */
+}
+
 static void test_keepalive_while_live(void)
 {
     struct jdl d = live(0);
@@ -1980,6 +1998,7 @@ static void test_an_older_digitone_gets_no_dac_bit(void)
 
 int main(void)
 {
+    test_seq_never_sets_the_pause_bit();
     test_stat_counts_classes_statuses_and_timeouts();
     test_stat_per_second_figures();
     test_rate_poll_alone_answered_and_not();

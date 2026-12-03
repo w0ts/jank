@@ -149,9 +149,21 @@ uint16_t jdl_stat_mean10x10(const struct jdl_stat *s)
     return (uint16_t)(t > 65535u ? 65535u : t);   /* the sum over 10 s = the mean a second times 10 */
 }
 
+uint16_t jdl_seq_next(uint16_t seq)
+{
+    uint16_t next = (uint16_t)((seq + 1u) & JDL_SEQ_MASK);
+    return next ? next : 1u;
+}
+
+uint16_t jdl_seq_after(uint16_t a, uint16_t b)
+{
+    return (uint16_t)((uint16_t)(a - b) & JDL_SEQ_MASK);
+}
+
 static size_t send(struct jdl *d, uint32_t now_ms, uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *out, size_t cap)
 {
-    size_t n = jd2_request(++d->seq, cmd, args, nargs, out, cap);
+    d->seq = jdl_seq_next(d->seq);
+    size_t n = jd2_request(d->seq, cmd, args, nargs, out, cap);
     if (n) {
         jdl_stat_sent(&d->stat, now_ms, d->seq, cmd);
         d->asked = 1;
@@ -1178,8 +1190,8 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
             return JDL_IN_REPLY;
         }
         if (r.status == 0 && mine && r.n >= 1u && r.data[0] <= 15u) {
-            unsigned after = (uint16_t)(d->read_seq - d->select_seq);   /* the read must have been sent after the last select */
-            if (!d->has_select || (after >= 1u && after <= 0x7FFFu)) {
+            unsigned after = jdl_seq_after(d->read_seq, d->select_seq);   /* the read must have been sent after the last select */
+            if (!d->has_select || (after >= 1u && after <= JDL_SEQ_HALF)) {
                 d->active = r.data[0];
                 d->fresh = 1;
             }
@@ -1202,8 +1214,8 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         d->st.rec_bits = d->st.rec_valid ? s[JDL_REC_BYTE] : 0u;
         take_live7(d, s, r.n);         /* protocol 7: the transport, the patterns, the chain */
         if (d->st.p7_valid && d->st.p7.p11_valid && d->st.p7.active_trk <= 15u) {   /* protocol 11: the active track comes with the status (FOLLOW sends no TRACK read); a status sent before the last select may carry the old track */
-            unsigned after = (uint16_t)(r.seq - d->select_seq);
-            if (!d->has_select || (after >= 1u && after <= 0x7FFFu)) {
+            unsigned after = jdl_seq_after(r.seq, d->select_seq);
+            if (!d->has_select || (after >= 1u && after <= JDL_SEQ_HALF)) {
                 d->active = d->st.p7.active_trk;
                 d->fresh = 1;
             }

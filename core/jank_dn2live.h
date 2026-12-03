@@ -333,6 +333,13 @@ void jdl_stat_sent(struct jdl_stat *s, uint32_t now_ms, uint16_t seq, uint8_t cm
 uint32_t jdl_stat_total(const struct jdl_stat *s);                 /* requests sent in all */
 uint16_t jdl_stat_mean10x10(const struct jdl_stat *s);            /* requests a second over the last 10 full seconds, times 10 */
 
+/* A request's seq counts in bits 0..14 only: bit 15 is the host's "pause the engine" mark of a transfer (Multitone docs/protocol-7d03.md), and a
+ * Digitone with Wishes shows TRANSFER: ENGINE PAUSED while messages carry it. 1..0x7FFF, then 1 again (0 is never sent). */
+#define JDL_SEQ_MASK 0x7FFFu
+uint16_t jdl_seq_next(uint16_t seq);
+uint16_t jdl_seq_after(uint16_t a, uint16_t b);                  /* how far a is after b, 0..0x7FFF; "after" when 1..0x3FFF */
+#define JDL_SEQ_HALF 0x3FFFu
+
 /* What jank knows of the lpcmd commands: UNKNOWN until one of them is answered. A status 0 to any of them is YES. A status 2 to a one while UNKNOWN is a build without them: that command is
  * latched off (chord_ok, notes_ok, mute_ok, grid_ok), and a refused PROBE (the first STEP NOTES read, or the GRID read at connect) latches all of them (NO). With YES a status 2 is that one request
  * refused (a full chord, a mute of a step with no trig): counted, nothing is latched */

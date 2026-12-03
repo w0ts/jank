@@ -16,7 +16,8 @@ static uint16_t u16be(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]);
 
 static size_t send(struct jdl *d, uint32_t now_ms, uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *out, size_t cap)
 {
-    size_t n = jd2_request(++d->seq, cmd, args, nargs, out, cap);
+    d->seq = jdl_seq_next(d->seq);
+    size_t n = jd2_request(d->seq, cmd, args, nargs, out, cap);
     if (n) {
         jdl_stat_sent(&d->stat, now_ms, d->seq, cmd);   /* the one count of every request (jank_dn2live.c) */
         d->asked = 1;
@@ -179,7 +180,7 @@ static int take_link_request(struct jdl *d, const struct jd2_reply *r)
  * on their way), else stage 9 itself */
 static void page_refused(struct jdl *d, const struct jd2_reply *r)
 {
-    if (d->page_bits && (uint16_t)(d->page_seq - r->seq) < 0x8000u) {
+    if (d->page_bits && jdl_seq_after(d->page_seq, r->seq) <= JDL_SEQ_HALF) {
         if (d->align_ok)
             d->page_resend = 1;
         d->align_ok = 0;
