@@ -372,9 +372,10 @@ static void test_push_lag(void)
     jhd_push_lag(&d, 8000, 0);
     jhd_push_lag(&d, 20000, 33000);
     jhd_push_lag(&d, 5000, 90000);
+    d.dn2_waited = 12;
     jhd_push_lag(&d, 0, 400000);       /* the clock stopped: not a stall */
     jhd_format(&d, out, sizeof out);
-    CHECK(strstr(out, "hostdiag_pushlag=n:3,age_mean_us:11000,age_max_us:20000,gap_max_us:90000,gap_over50:1\n"));
+    CHECK(strstr(out, "hostdiag_pushlag=n:3,age_mean_us:11000,age_max_us:20000,gap_max_us:90000,gap_over50:1,dn2_waited:12\n"));
 }
 
 int main(void)

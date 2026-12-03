@@ -113,9 +113,9 @@ size_t jhd_format(const struct jhd *d, char *out, size_t cap)
             (unsigned long)d->live_plays, (unsigned long)d->live_selects, (unsigned long)d->live_pushes, (unsigned long)d->live_notes,
             (unsigned long)d->live_dropped, (unsigned long)d->live_reads, (unsigned long)d->live_msgs, (unsigned long)d->live_msgs_sent, d->live_msg_ok);
     }
-    put(out, cap, &n, "hostdiag_pushlag=n:%lu,age_mean_us:%lu,age_max_us:%lu,gap_max_us:%lu,gap_over50:%lu\n", (unsigned long)d->push_age_n,
+    put(out, cap, &n, "hostdiag_pushlag=n:%lu,age_mean_us:%lu,age_max_us:%lu,gap_max_us:%lu,gap_over50:%lu,dn2_waited:%lu\n", (unsigned long)d->push_age_n,
         (unsigned long)(d->push_age_n ? d->push_age_sum_us / d->push_age_n : 0u), (unsigned long)d->push_age_max_us, (unsigned long)d->push_gap_max_us,
-        (unsigned long)d->push_gap_over50);
+        (unsigned long)d->push_gap_over50, (unsigned long)d->dn2_waited);
     put(out, cap, &n, "hostdiag_scale=dn2:%u,root:%d,reads:%lu,sets:%lu,read_ok:%u,set_ok:%u\n", d->dn2_scale, d->dn2_root_known ? (int)d->dn2_root : -1,
         (unsigned long)d->live_scale_reads, (unsigned long)d->live_scale_sets, d->scale_ok, d->scale_set_ok);
     put(out, cap, &n, "hostdiag_steps=edits:%lu,reads:%lu,busy:%lu,refused:%lu,mixreads:%lu,mixsets:%lu\n", (unsigned long)d->live_edits, (unsigned long)d->live_pagereads,

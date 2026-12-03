@@ -360,6 +360,7 @@ static void sync_live(void)
     g_hostdiag.dn2_lost = s_jdl.st.lost;
     g_hostdiag.dn2_dropped = s_jdl.st.dropped;
     g_hostdiag.dn2_pushmsgs = s_jdl.st.msgs;
+    g_hostdiag.dn2_waited = s_jdl.st.waited;      /* passes the Digitone held a push for room in its USB ring */
     g_hostdiag.live_msg_ok = s_jdl.msg_ok;
     memcpy(g_hostdiag.rate_cls, s_jdl.stat.cls, sizeof g_hostdiag.rate_cls);   /* the request rate (hostdiag_rate) */
     memcpy(g_hostdiag.rate_st, s_jdl.stat.st, sizeof g_hostdiag.rate_st);

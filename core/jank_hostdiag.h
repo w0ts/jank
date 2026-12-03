@@ -86,7 +86,7 @@ struct jhd {
     uint32_t live_pushes;              /* note pushes received */
     uint32_t live_notes;               /* notes in them */
     uint32_t push_age_n, push_age_sum_us, push_age_max_us;   /* a push's age: us from the Digitone's last MIDI clock tick to the push's arrival (lag measurement, 2026-12-03) */
-    uint32_t push_gap_max_us, push_gap_over50;                 /* the longest wait between two pushes while the clock runs; gaps over 50 ms */
+    uint32_t push_gap_max_us, push_gap_over50, dn2_waited;                 /* the longest wait between two pushes while the clock runs; gaps over 50 ms */
     uint32_t live_dropped;             /* requests that found no room in the Digitone's packet FIFO, and were not sent */
     uint32_t live_reads;               /* active-track reads sent (FOLLOW) */
     uint32_t live_msgs;                /* messages the Launchpad logic made (shown on Jank's screen if it has one; the Digitone's MESSAGE command is not used yet) */
