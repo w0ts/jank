@@ -343,9 +343,15 @@ eq(box.setCommand("group", "1.5"), null);
 eq(box.setCommand("offset", "-0.05"), "set offset -0.05");
 eq(box.setCommand("offset", "1.275"), null);
 eq(box.setCommand("quantum", "16"), "set quantum 16");
-eq(box.setCommand("name", "front of house"), "set name front of house");
+eq(box.setCommand("name", "ktch"), "set name KTCH");                 /* the last 4 characters of Jank-XXXX, upper case */
+eq(box.setCommand("name", "a-_9"), "set name A-_9");
+eq(box.setCommand("name", "fb58", { mac: "02:6a:6b:8c:fb:58" }), "set name Jank");   /* the unit's own 4 characters: back to the default */
+eq(box.setCommand("name", "KTCH", { mac: "02:6a:6b:8c:fb:58" }), "set name KTCH");
 eq(box.setCommand("name", ""), null);
-eq(box.setCommand("name", "x\nreboot"), null);
+eq(box.setCommand("name", "abc"), null);                              /* exactly 4 */
+eq(box.setCommand("name", "abcde"), null);
+eq(box.setCommand("name", "a b1"), null);
+eq(box.setCommand("name", "x\nre"), null);
 eq(box.setCommand("name", "café"), null);
 eq(box.setCommand("filter", "all"), "set filter all");
 eq(box.setCommand("filter", "some"), null);

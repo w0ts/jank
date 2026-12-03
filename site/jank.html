@@ -458,7 +458,8 @@ header #c-midi[aria-pressed="true"] { color: #000; background: var(--accent); bo
   <details id="sec-settings" class="sec"><summary title="Shows or hides the settings: the name and the Wi-Fi. Only this page."><h2>Settings</h2></summary>
     <section id="menu">
       <div class="grid">
-        <label title="The device's name, up to 23 printable characters. It also replaces the 4 characters of the USB and MIDI name (Jank-kitchen instead of Jank-FB58) after the next restart; the name Jank gives the 4 characters back. Kept after a restart.">Name <input id="c-name" maxlength="23"></label>
+        <label title="The last 4 characters of the USB and MIDI name: Jank-FB58 becomes Jank-KTCH when you type KTCH. Letters, digits, - and _. The unit's own 4 characters give the original back. Takes effect at the next restart.">Name <span class="num">Jank-</span><input id="c-name" maxlength="4" size="4" autocomplete="off" spellcheck="false" style="width:5em;text-transform:uppercase"></label>
+        <p class="note" id="c-name-now"></p>
       </div>
 
       <h3>Network</h3>
@@ -869,8 +870,18 @@ function audioView(v) {
 }
 
 
+/* the unit's own last 4 characters: its address's last two bytes ("02:6a:6b:8c:fb:58" -> "FB58"; jank_core.c jk_unit_name) */
+function macTail(v) {
+  const m = v && v.mac ? v.mac.split(":") : [];
+  return m.length === 6 ? (m[4] + m[5]).toUpperCase() : "";
+}
+/* the 4 characters now in the unit's name: the name it was given (first 4; a longer name from an older page shows only its start), else its own */
+function unitTail(v) {
+  return v && v.name && v.name !== "Jank" ? v.name.slice(0, 4).toUpperCase() : macTail(v);
+}
+
 /* a setting's command, or null when the value is not one the Jank takes */
-function setCommand(key, raw) {
+function setCommand(key, raw, last) {
   const value = String(raw).trim();
   if (key === "offset") {        /* ms, 10 us steps */
     if (!/^-?\d{1,3}(\.\d{1,2})?$/.test(value) || Math.abs(Number(value)) > 100) return null;
@@ -886,7 +897,10 @@ function setCommand(key, raw) {
                     source: ["auto", "line", "usb", "link"], autobar: ["off", "start", "always"], usbmidi: ["on", "off"],
                     lowconf: ["run", "stop"], follower: ["tuned", "robust"], skip: ["off", "act", "pat"], graded: ["on", "off"], rate: ["on", "off"] }[key];
   if (choices) return choices.includes(value) ? "set " + key + " " + value : null;
-  if (key === "name" && /^[\x20-\x7e]{1,23}$/.test(value)) return "set name " + value;
+  if (key === "name") {                                   /* the last 4 characters of "Jank-XXXX": the unit's own (from its address) are the default, set as "Jank" */
+    if (!/^[A-Za-z0-9_-]{4}$/.test(value)) return null;
+    return value.toUpperCase() === macTail(last) ? "set name Jank" : "set name " + value.toUpperCase();
+  }
   return null;
 }
 
@@ -998,8 +1012,9 @@ function showSettings({ values: v }) {
   if (document.activeElement !== $("net-ssid") && v.ssid !== undefined) $("net-ssid").value = v.ssid;
   for (const key of SETTINGS) {
     const el = $("c-" + key);
-    if (document.activeElement !== el && v[key] !== undefined) el.value = key === "beat_latency" ? latField(v) : v[key];
+    if (document.activeElement !== el && v[key] !== undefined) el.value = key === "beat_latency" ? latField(v) : key === "name" ? unitTail(v) : v[key];
   }
+  $("c-name-now").textContent = "USB and MIDI name now: Jank-" + (v.name && v.name !== "Jank" ? v.name : macTail(v));
   showNetLines(v);
   showSavedNetworks(savedNetworks(v));
   if (v.beat_latency_src) $("c-beat_latency_src").textContent = latNote(v.beat_latency_src, v);
@@ -1025,7 +1040,7 @@ function linkFailed(e) {
 }
 
 async function change(key) {
-  const command = setCommand(key, $("c-" + key).value);
+  const command = setCommand(key, $("c-" + key).value, S.lastGet);
   if (!command) {
     say("That value is not allowed for " + key + ".", true);
     return;
