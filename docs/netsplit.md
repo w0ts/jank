@@ -135,7 +135,7 @@ One radio, one channel at a time. MODE WIFI joins a router (locked to its channe
   works as before. `status` keeps its own `wifi=0|1` (the link), which is NOT the switch: pages read the switch from `get`.
 - **Device screens.** NETWORK in the menu opens two screens, WI-FI (1/2) and JANK (2/2); the 4-button device has no LEFT / RIGHT, so DOWN below
   the last row crosses to the other screen and UP above the first row crosses back (a host with real arrows can map them to the same press).
-  WI-FI: the switch row (OFF, ROUTER, OWN NET, SETUP), then NETWORK, PASSKEY, STATUS (own network: NAME, PASSKEY, STATUS). JANK: the switch row
+  WI-FI: the switch row (OFF, AUTO, AP AUTO, SETUP), then NETWORK, PASSKEY, STATUS (own network: NAME, PASSKEY, STATUS). JANK: the switch row
   (OFF / ON), GROUP, PEERS. At most 4 rows, title in line 0 with "1/2" / "2/2", the selected row's two help lines under them: 7 lines on the
   Digitone's page, no line over 24 characters (the page rule checks 31).
 - **Manager page.** Two boxes, WI-FI and JANK, each with its switch; one Save and restart sends `set net jank|wifi` (what every firmware knows).
@@ -199,7 +199,7 @@ addr3 is a group BSSID while it is a station with DROP_NOT_MYBSS off (the FM-1 w
 - **Settings.** Both switches are stored: `wifi_on` where `net` sat (130-byte blob unchanged), `jank_on` in the marked byte `stored_pad` (`0xA0 | on`; an
   older firmware keeps 0 there and ignores it, and a blob without the mark reads as JANK = not WI-FI, so an older write degrades to one at a time). The last
   switch cannot be turned off. `set net jank|wifi` is still one of them only. AP (own network) and SETUP exclude JANK on the screens (choosing one turns JANK
-  off, JANK ON beside one shows "OWN NET / NO JANK"); the firmware has neither mode yet ("NOT YET").
+  off, JANK ON beside one shows "AP / NO JANK"); the firmware has neither mode yet ("NOT YET").
 - **Both on.** The eth leg and the group's air stay one L2 segment as in MODE JANK (the computer sees the group). The router leg is separate: no L2 bridge
   to it, the station's MAC stays the radio's (a computer's other MAC is not adopted: `jk_bridge.keep_mac`). The group's channel is the router's; the group
   number names the session. No group scan, no auto sweep, no scan that leaves the channel. While the router is not joined (scanning, connecting, lost) JANK

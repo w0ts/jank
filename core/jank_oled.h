@@ -26,7 +26,7 @@ enum jo_screen { JO_HOME = 0, JO_MENU, JO_SUB, JO_NET, JO_SCAN, JO_TEXT, JO_NETI
 
 /* what the screens change (the emulator's setField names). Numbers and choices first (EDIT), then the texts */
 enum jo_field {
-    JO_F_NETMODE = 0,   /* the WI-FI screen's row: 0 OFF (= JANK runs, until both can be on), 1 ROUTER (LINK CLIENT), 2 OWN NETWORK (LINK AP), 3 SETUP */
+    JO_F_NETMODE = 0,   /* the WI-FI screen's row: 0 OFF (= JANK runs, until both can be on), 1 AUTO (LINK CLIENT), 2 AP AUTO (LINK AP), 3 SETUP */
     JO_F_INOFF,         /* AUDIO IN, ms -100..100 */
     JO_F_OUT0,          /* MIDI OUT 1, ms -50..50 */
     JO_F_OUT1,          /* MIDI OUT 2 */

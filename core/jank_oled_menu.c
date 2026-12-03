@@ -6,9 +6,9 @@
 
 static const char *const RATES[] = {"1/4", "1/8", "1/16", "1/32", "24 PPQN"};
 const char *const jo_rates_short[5] = {"1/4", "1/8", "1/16", "1/32", "24P"};
-static const char *const NET_MODES[] = {"OFF", "ROUTER", "OWN NETWORK", "SETUP"};
+static const char *const NET_MODES[] = {"OFF", "AUTO", "AP AUTO", "SETUP"};
 const char *const jo_net_short[4] = {"JANK", "CLIENT", "AP", "SETUP"};
-const char *const jo_wifi_short[4] = {"OFF", "ROUTER", "OWN NET", "SETUP"};
+const char *const jo_wifi_short[4] = {"OFF", "AUTO", "AP AUTO", "SETUP"};
 #define LATER "+ LATER  - EARLIER"
 static const char *const SLEEP_NAMES[] = {"NEVER", "30 S", "1 MIN", "5 MIN"};
 static const char *const LT_MODES[] = {"IGNORE", "FOLLOW", "FOLLOW+LEAD"};
@@ -286,7 +286,7 @@ static int usbnet_rows(const struct jo_ctx *c, struct jo_net_row rows[4])
     return 3;
 }
 
-/* The two NETWORK screens (docs/netsplit.md). WI-FI: its switch row (OFF, ROUTER, OWN NET, SETUP) and the router's NETWORK, PASSKEY, STATUS
+/* The two NETWORK screens (docs/netsplit.md). WI-FI: its switch row (OFF, AUTO, AP AUTO, SETUP) and the router's NETWORK, PASSKEY, STATUS
  * (or the own network's NAME, PASSKEY, STATUS). JANK: its switch row, GROUP, PEERS. Until both can be ON together the radio is exclusive:
  * WI-FI OFF is MODE JANK, and JANK OFF is a router client. At most 4 rows (the Digitone's page: title, 4 rows, 2 help lines) */
 int jo_net_rows(const struct jo_ctx *c, int page, struct jo_net_row rows[4])

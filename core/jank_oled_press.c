@@ -67,7 +67,7 @@ static void end_edit(struct jo_ui *ui, int keep, uint32_t now, const struct jo_c
             if (e.field == JO_F_NETMODE && e.val == JO_SETUP)
                 ui->screen = JO_CONFIRM;            /* stopping the device needs a second YES */
             else if (e.field == JO_F_JANK && e.val && c->net.mode >= JO_NET_AP)
-                overlay(ui, now, "OWN NET", "NO JANK");
+                overlay(ui, now, "AP", "NO JANK");
             else {
                 if (e.field == JO_F_NETMODE && e.val >= JO_NET_AP && jo_net_jank(c))
                     set_field(ops, JO_F_JANK, 0);

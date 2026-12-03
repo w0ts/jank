@@ -381,7 +381,7 @@ static void test_net(void)
     CHECK(w.ui.npage == 0 && w.ui.ncur == 3, "UP above JANK's first row crosses to WI-FI's last: page %u row %u", w.ui.npage, w.ui.ncur);
     world_press(&w, JO_UP, 9);
     CHECK(w.ui.npage == 0 && w.ui.ncur == 0, "UP at the start stays");
-    world_press(&w, JO_YES, 1);                 /* the WI-FI switch: an edit of OFF / ROUTER / OWN NETWORK / SETUP */
+    world_press(&w, JO_YES, 1);                 /* the WI-FI switch: an edit of OFF / AUTO / AP AUTO / SETUP */
     p = render(&w, 0, "net wifi edit");
     LINE(p, 0, "WI-FI");
     LINE(p, 2, "OFF");
@@ -391,7 +391,7 @@ static void test_net(void)
     w.ui.screen = JO_NET;
     w.ui.npage = 0;
     p = render(&w, 0, "net client");
-    LINE(p, 1, "WI-FI  ROUTER");
+    LINE(p, 1, "WI-FI  AUTO");
     LINE(p, 2, "NETWORK  TESTNET-5G-E");
     LINE(p, 3, "PASSKEY  ******");
     LINE(p, 4, "STATUS  CONNECTED");
@@ -402,7 +402,7 @@ static void test_net(void)
     w.c.net.mode = JO_NET_AP;
     w.ui.npage = 0;
     p = render(&w, 0, "net ap");
-    LINE(p, 1, "WI-FI  OWN NET");
+    LINE(p, 1, "WI-FI  AP AUTO");
     LINE(p, 2, "NAME  Jank");
     LINE(p, 3, "PASSKEY");
     LINE(p, 4, "STATUS  0 CLIENTS");
@@ -417,7 +417,7 @@ static void test_net(void)
     LINE(p, 1, "JANK  ON");
     w.ui.npage = 0;
     p = render(&w, 0, "net both on, wifi");
-    LINE(p, 1, "WI-FI  ROUTER");
+    LINE(p, 1, "WI-FI  AUTO");
     /* JANK waits for the router: the row says WAIT and the help lines why; locked: the channel */
     w.c.net.jank_wait = 1;
     w.ui.npage = 1;

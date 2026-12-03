@@ -164,7 +164,7 @@ static void text_pages(struct world *w, int row, const char *what)
 
 static void network_pages(struct world *w)
 {
-    static const char *const MODES[3] = {"WI-FI OFF (JANK)", "WI-FI ROUTER", "WI-FI OWN NETWORK"};
+    static const char *const MODES[3] = {"WI-FI OFF (JANK)", "WI-FI AUTO", "WI-FI AP AUTO"};
     for (int pg = 0; pg < JO_NET_PAGES; pg++)
         for (int m = 0; m < 3; m++) {
             struct jo_net_row rows[4];

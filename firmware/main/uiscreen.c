@@ -546,7 +546,7 @@ static void set_usbnet(int on)
 static void set_network(int v)
 {
     if (v >= JO_NET_AP) {
-        say(v == JO_NET_AP ? "OWN NETWORK" : "SETUP", "NOT YET");
+        say(v == JO_NET_AP ? "AP AUTO" : "SETUP", "NOT YET");
         return;
     }
     set_switch(1, v == JO_NET_CLIENT);
