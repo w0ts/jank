@@ -18,6 +18,13 @@
 
 typedef void (*jn_out_fn)(void *ctx, const uint8_t *eth, size_t len);
 
+/* the DHCP exchange counted, for `diag` (where it stops when no address comes): asked, and the server's replies heard */
+struct jn_counts {
+    uint32_t discover, request;        /* sent */
+    uint32_t offer, ack, nak;          /* ours (our transaction ID and MAC) */
+    uint32_t other;                    /* a server's reply that was not ours (another xid or MAC: the computer's, another unit's) */
+};
+
 struct jank_net {
     uint8_t mac[6];
     uint8_t state;
@@ -27,6 +34,7 @@ struct jank_net {
     uint32_t ip, mask, offered, server;
     uint32_t backoff_ms;
     uint32_t t_next, t_renew, t_expire, t_igmp;
+    struct jn_counts cnt;
     jn_out_fn out;
     void *ctx;
     uint8_t tx[JN_FRAME_MAX];
@@ -44,6 +52,7 @@ int jn_input(struct jank_net *n, const uint8_t *eth, size_t len, uint32_t now_ms
 int jn_to_computer(uint8_t *eth, size_t len);
 uint32_t jn_ip(const struct jank_net *n);                    /* host order; 0: none */
 uint32_t jn_mask(const struct jank_net *n);
+uint32_t jn_state(const struct jank_net *n);                 /* 0 down, 1 selecting, 2 requesting, 3 bound */
 uint32_t jn_sum(const uint8_t *data, size_t n);              /* the one's complement sum; 0 over a checksummed block */
 
 #endif

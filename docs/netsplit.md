@@ -85,6 +85,17 @@ One radio, one channel at a time. MODE WIFI joins a router (locked to its channe
 - **Not measured yet:** Link across the three legs with a Link app on each (Live on the computer over USB, one on the router, the FM-1 on the group),
   JANK waiting when the router goes away and coming back, a JANK-only unit following a lock to another channel, sustained load, unicast ACK, roaming.
 
+## Four units, both on (measured 2026-12-03, BeCentral, channel 1 and 11, four units plugged into one Mac with USB ETH on)
+
+- **Found:** a unit joined to the router does not acknowledge the group's unicast frames. Each was resent to the retry limit at 1 Mbps (95 % of what
+  a unit heard were repeats with the Retry bit), the Wi-Fi driver's queue stayed full and refused both the air frames and the router's frames
+  (`ESP_ERR_NO_MEM`). One unit never got its DHCP address (40 DISCOVERs, 0 offers, 27 refused by the driver; with JANK off it got one in one
+  round), so its Link was not on the router; the page showed Link flipping between 2 peers and none.
+- **Fixed:** with both on, a unicast to a jank address goes out group-addressed (docs/air.md). After it, all four: an address at the first
+  DHCP round, 3 Link peers held for 60 s, the Link clock settled, 0 refused frames on the air and the router legs.
+- `diag` now says `air_tx`, `air_tx_fail`, `air_tx_err`, `net_tx_err`, `net_rx`, `net_tx`, `net_tx_fail`, `dhcp_state` and
+  `dhcp=discover,request,offer,ack,nak,other`.
+
 ## Decisions (the User, 2026-12-02)
 
 1. **Link: the legs are JOINED** (the User, 2026-12-02, replaces "one peer on each network, no bridging"). When the three legs are up at

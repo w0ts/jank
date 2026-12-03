@@ -135,6 +135,10 @@ static void send_dhcp(struct jank_net *n, uint8_t type)
     wr16(udp, PORT_CLIENT);
     wr16(udp + 2, PORT_SERVER);
     wr16(udp + 4, len - ETH_HDR - IP_HDR);
+    if (type == DISCOVER)
+        n->cnt.discover++;
+    else
+        n->cnt.request++;
     n->out(n->ctx, f, len);            /* no UDP checksum: allowed in IPv4, as the Link peer's frames */
 }
 
@@ -274,9 +278,19 @@ int jn_input(struct jank_net *n, const uint8_t *eth, size_t len, uint32_t now_ms
     if (rd16(ip + ihl) != PORT_SERVER || rd16(ip + ihl + 2u) != PORT_CLIENT)
         return 0;
     b = ip + ihl + UDP_HDR;
-    if (b[0] != 2u || rd32(b + 4) != n->xid || memcmp(b + 28, n->mac, 6) || rd32(b + BOOTP_LEN) != COOKIE)
+    if (b[0] != 2u || rd32(b + BOOTP_LEN) != COOKIE)
         return 0;
+    if (rd32(b + 4) != n->xid || memcmp(b + 28, n->mac, 6)) {
+        n->cnt.other++;
+        return 0;
+    }
     read_options(b + BOOTP_LEN + 4u, len - (size_t)(b + BOOTP_LEN + 4u - eth), &r);
+    if (r.type == OFFER)
+        n->cnt.offer++;
+    else if (r.type == ACK)
+        n->cnt.ack++;
+    else if (r.type == NAK)
+        n->cnt.nak++;
     if (r.type == OFFER && n->state == SELECTING && r.server) {
         n->offered = rd32(b + 16);
         n->server = r.server;
@@ -293,6 +307,7 @@ int jn_input(struct jank_net *n, const uint8_t *eth, size_t len, uint32_t now_ms
 }
 
 uint32_t jn_ip(const struct jank_net *n) { return n->ip; }
+uint32_t jn_state(const struct jank_net *n) { return n->state; }
 uint32_t jn_mask(const struct jank_net *n) { return n->mask; }
 
 /* DHCP options the computer must not get from the stick: router, DNS, domain, search, routes (classless, Microsoft's) */

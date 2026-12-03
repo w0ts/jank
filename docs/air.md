@@ -9,6 +9,10 @@ Open data frames at 1 Mb/s, as the FM-1 sends them:
 
 - Frame control `08 00`: ToDS = FromDS = 0.
 - addr1 the destination, addr2 the sender, addr3 the group's BSSID `02:66:6D:31:6A:GROUP`.
+- **A unit beside a router (WI-FI and JANK both on) marks a unicast to a jank address as group-addressed**: `02:6A:6B:..` (a unit, its computer)
+  and `06:6A:6B:..` (its Link node) go out as `03:6A:6B:..` / `07:6A:6B:..`; every receiver, in any mode, clears the bit back
+  (`jk_air_mark` / `jk_air_unmark`). A unit joined to a router does not acknowledge the group's unicast, so each frame was resent to the retry
+  limit at 1 Mbps; a group-addressed frame is never acknowledged nor resent. No multicast group starts with `03:6A:6B` or `07:6A:6B`.
 - Sequence number in the top 12 bits of the sequence field, then LLC/SNAP `AA AA 03 00 00 00` + EtherType, then the
   payload.
 - GROUP 1..9 on channels 1, 6, 11 in turn (1, 4, 7 on 1; 2, 5, 8 on 6; 3, 6, 9 on 11); addresses 169.254.x.y; no

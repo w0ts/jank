@@ -261,6 +261,45 @@ static void test_keep_mac(void)
     CHECK(!memcmp(abuf + 10, HOST, 6) && !memcmp(b.mac, HOST, 6) && !b.mac_pending && b.st.mac_adopted == 0);
 }
 
+/* WI-FI and JANK together (air_group): a unicast to a jank address goes out group-addressed, so nobody acknowledges it and nothing is resent;
+   the receiving unit, in any mode, takes it back as the unicast it was. Real groups and other addresses are never marked */
+static void test_air_group(void)
+{
+    struct jk_bridge a, b;
+    static const uint8_t A[6] = {0x02, 0x6A, 0x6B, 0x00, 0x00, 0x01}, B[6] = {0x02, 0x6A, 0x6B, 0x00, 0x00, 0x02};
+    static const uint8_t B_NODE[6] = {0x06, 0x6A, 0x6B, 0x00, 0x00, 0x02}, IPV6_MC[6] = {0x33, 0x33, 0x00, 0x00, 0x00, 0xFB};
+    uint8_t ip[28] = {0x45}, m[6];
+    size_t n;
+    CHECK(jk_init(&a, A, 3, JK_FILTER_LINK) == 0 && jk_init(&b, B, 3, JK_FILTER_LINK) == 0);
+    a.air_group = 1;
+    n = jk_eth_to_air(&a, tmp, eth(B, A, 0x0800, ip, 20), 100, abuf, sizeof abuf);
+    CHECK(n && abuf[4] == 0x03 && !memcmp(abuf + 5, B + 1, 5));          /* 03:6a:6b..: group-addressed */
+    CHECK(jk_air_to_eth(&b, abuf, n, -40, 100, ebuf, sizeof ebuf) == n - 24u - 8u + 14u);
+    CHECK(!memcmp(ebuf, B, 6) && !memcmp(ebuf + 6, A, 6) && b.st.drop_other == 0);
+    n = jk_eth_to_air(&a, tmp, eth(B_NODE, A, 0x0800, ip, 20), 200, abuf, sizeof abuf);
+    CHECK(n && abuf[4] == 0x07);                                             /* the Link node's 06:6a:6b.. too */
+    n = jk_eth_to_air(&a, tmp, eth(BCAST, A, 0x0806, ip, 28), 300, abuf, sizeof abuf);
+    CHECK(n && !memcmp(abuf + 4, BCAST, 6));
+    n = jk_eth_to_air(&a, tmp, eth(HOST, A, 0x0800, ip, 20), 400, abuf, sizeof abuf);
+    CHECK(n && !memcmp(abuf + 4, HOST, 6));                                  /* not a jank address: as it was */
+    a.air_group = 0;                                                          /* JANK alone: unicast as before */
+    n = jk_eth_to_air(&a, tmp, eth(B, A, 0x0800, ip, 20), 500, abuf, sizeof abuf);
+    CHECK(n && !memcmp(abuf + 4, B, 6));
+    memcpy(m, BCAST, 6);
+    jk_air_unmark(m);
+    CHECK(!memcmp(m, BCAST, 6));
+    memcpy(m, IPV6_MC, 6);
+    jk_air_unmark(m);
+    CHECK(!memcmp(m, IPV6_MC, 6));
+    memcpy(m, LINK_MC, 6);
+    jk_air_mark(m);
+    jk_air_unmark(m);
+    CHECK(!memcmp(m, LINK_MC, 6));
+    memcpy(m, FM1, 6);
+    jk_air_mark(m);
+    CHECK(!memcmp(m, FM1, 6));
+}
+
 /* the LOCK frame (docs/netsplit.md): 44 bytes on the air, EtherType 0x88B5, "JLK", version, flags, channel, group, counter; the group's units take it */
 static void test_lock(void)
 {
@@ -594,6 +633,7 @@ int main(void)
     test_tx_bad();
     test_mac_adoption();
     test_keep_mac();
+    test_air_group();
     test_lock();
     test_rx_vector();
     test_rx_unicast();

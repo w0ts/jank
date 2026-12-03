@@ -101,6 +101,10 @@ struct jk_bridge {
     uint8_t bssid[6];
     uint8_t group, channel, filter;
     uint8_t keep_mac;                 /* WI-FI and JANK together: the radio's MAC is the station's and never changes: a computer's other MAC is not adopted */
+    uint8_t air_group;                /* WI-FI and JANK together: a unicast to a jank address goes out group-addressed (jk_air_mark). A unit
+                                       * joined to a router does not acknowledge the group's unicast, so each frame was resent to the retry
+                                       * limit at 1 Mbps (95 % repeats heard, measured 2026-12-03) and the full queue refused the router's
+                                       * frames (ESP_ERR_NO_MEM: no DHCP, no Link). A group-addressed frame is never acknowledged nor resent */
     uint8_t mac_pending;              /* mac changed: the radio has to follow */
     uint8_t adopted;
     uint16_t seq;
@@ -131,6 +135,9 @@ int jk_set_group(struct jk_bridge *b, uint32_t group);      /* forgets the units
 
 /* computer -> air. Returns the air frame's length, 0 when dropped. air holds JK_AIR_MAX. */
 size_t jk_eth_to_air(struct jk_bridge *b, const uint8_t *eth, size_t len, uint32_t now_ms, uint8_t *air, size_t cap);
+/* the air's mark for a unicast between units beside a router (jk_bridge.air_group): the group bit on a jank address, and back */
+void jk_air_mark(uint8_t dst[6]);
+void jk_air_unmark(uint8_t dst[6]);
 
 /* cheap test for the radio's receive callback: does this look like our group's data frame? (no state changed) */
 int jk_air_is_group(const uint8_t bssid[6], const uint8_t *air, size_t len);

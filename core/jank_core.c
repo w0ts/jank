@@ -140,6 +140,22 @@ static int follow_source(struct jk_bridge *b, const uint8_t *src, uint32_t now_m
     return 1;
 }
 
+/* a jank address (02:6a:6b.., its Link node's 06:6a:6b..) with the group bit set: 03:6a:6b.. / 07:6a:6b.., which no multicast group uses */
+static int is_jank_unicast(const uint8_t *m) { return (m[0] == 0x02u || m[0] == 0x06u) && m[1] == JANK_PREFIX[1] && m[2] == JANK_PREFIX[2]; }
+static int is_marked(const uint8_t *m) { return (m[0] == 0x03u || m[0] == 0x07u) && m[1] == JANK_PREFIX[1] && m[2] == JANK_PREFIX[2]; }
+
+void jk_air_mark(uint8_t dst[6])
+{
+    if (is_jank_unicast(dst))
+        dst[0] |= 0x01u;
+}
+
+void jk_air_unmark(uint8_t dst[6])
+{
+    if (is_marked(dst))
+        dst[0] &= (uint8_t)~0x01u;
+}
+
 static size_t write_air(struct jk_bridge *b, const uint8_t *eth, size_t pl, uint8_t *air)
 {
     uint32_t sc = (uint32_t)b->seq << 4;
@@ -147,6 +163,8 @@ static size_t write_air(struct jk_bridge *b, const uint8_t *eth, size_t pl, uint
     memset(air, 0, JK_DOT11_LEN);
     air[0] = FC_DATA;
     memcpy(air + 4, eth, 6);
+    if (b->air_group)
+        jk_air_mark(air + 4);
     memcpy(air + 10, b->mac, 6);
     memcpy(air + 16, b->bssid, 6);
     air[22] = (uint8_t)sc;
@@ -309,6 +327,7 @@ int jk_lock_heard(const struct jk_bridge *b, uint32_t now_ms, uint8_t *channel)
 size_t jk_air_to_eth(struct jk_bridge *b, const uint8_t *a, size_t len, int8_t rssi, uint32_t now_ms, uint8_t *eth, size_t cap)
 {
     size_t hdr, pl;
+    uint8_t dst[6];
     if (!jk_air_is_group(b->bssid, a, len))
         return 0;
     hdr = data_offset(a, len);
@@ -327,7 +346,9 @@ size_t jk_air_to_eth(struct jk_bridge *b, const uint8_t *a, size_t len, int8_t r
     }
     if (take_lock(b, a, hdr, len, now_ms))
         return 0;
-    if (!mac_is_group(a + 4) && memcmp(a + 4, b->mac, 6)) {
+    memcpy(dst, a + 4, 6);
+    jk_air_unmark(dst);                /* (any unit's: marked by one beside a router, read in every mode) */
+    if (!mac_is_group(dst) && memcmp(dst, b->mac, 6)) {
         b->st.drop_other++;
         return 0;
     }
@@ -336,7 +357,7 @@ size_t jk_air_to_eth(struct jk_bridge *b, const uint8_t *a, size_t len, int8_t r
         b->st.drop_big++;
         return 0;
     }
-    memcpy(eth, a + 4, 6);
+    memcpy(eth, dst, 6);
     memcpy(eth + 6, a + 10, 6);
     memcpy(eth + 12, a + hdr + 6u, 2);
     memcpy(eth + JK_ETH_HDR, a + hdr + JK_LLC_LEN, pl);

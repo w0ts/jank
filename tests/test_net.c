@@ -293,8 +293,35 @@ static void test_the_computer_gets_no_gateway(void)
     }
 }
 
+/* `diag`'s dhcp= line: what was sent, which replies were ours, and the others' that passed by */
+static void test_the_exchange_is_counted(void)
+{
+    static const uint8_t other[6] = {1, 2, 3, 4, 5, 6};
+    uint8_t f[400];
+    size_t len;
+    start();
+    assert(jn_state(&n) == 0);
+    jn_link(&n, 1, 0);
+    jn_poll(&n, 0);
+    jn_poll(&n, JN_RETRY_MS);
+    assert(n.cnt.discover == 2 && n.cnt.request == 0 && jn_state(&n) == 1);
+    len = reply(f, xid_of(1), other, 2, GIVEN, 3600);                    /* another's offer */
+    assert(jn_input(&n, f, len, 5) == 0 && n.cnt.other == 1 && n.cnt.offer == 0);
+    len = reply(f, xid_of(1), M, 2, GIVEN, 3600);
+    assert(jn_input(&n, f, len, 10) == 1 && n.cnt.offer == 1 && n.cnt.request == 1 && jn_state(&n) == 2);
+    len = reply(f, xid_of(2), M, 6, 0, 0);
+    assert(jn_input(&n, f, len, 20) == 1 && n.cnt.nak == 1 && jn_state(&n) == 1);
+    jn_poll(&n, 20u + JN_RETRY_MS);
+    len = reply(f, xid_of(3), M, 2, GIVEN, 3600);
+    jn_input(&n, f, len, 30);
+    len = reply(f, xid_of(4), M, 5, GIVEN, 3600);
+    assert(jn_input(&n, f, len, 40) == 1 && n.cnt.ack == 1 && jn_state(&n) == 3);
+    assert(n.cnt.discover == 3 && n.cnt.request == 2 && n.cnt.offer == 2 && n.cnt.other == 1);
+}
+
 int main(void)
 {
+    test_the_exchange_is_counted();
     test_silent_until_the_link_is_up();
     test_discover();
     test_retries_back_off();

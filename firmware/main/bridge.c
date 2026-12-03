@@ -62,6 +62,9 @@ static volatile uint8_t s_away;
 static struct js_scan s_scan;
 static uint8_t s_air[JK_AIR_MAX + 8];
 static uint32_t s_tx_fail, s_queue_full, s_scan_lost;
+static uint32_t s_net_rx, s_net_tx, s_net_tx_fail;   /* the router leg's frames, for `diag` (net_rx is counted in the Wi-Fi task) */
+static uint32_t s_air_tx, s_air_tx_fail;
+static esp_err_t s_net_tx_err, s_air_tx_err;    /* the last refusal of each, for `diag` */
 static uint32_t s_lat_air, s_lat_air_max, s_lat_usb, s_lat_usb_max;
 static uint8_t s_want;                /* what the MIDI clock outputs were told (midi_want) */
 static uint8_t s_base;                /* what the transport setting wants of them, before AUDIO mode's hold */
@@ -138,6 +141,7 @@ static void on_network(const uint8_t *eth, size_t len)
 {
     int i;
     struct slot *s;
+    s_net_rx++;
     uint8_t v;
     if (len > SLOT_BYTES)
         return;
@@ -195,8 +199,13 @@ static void to_computer(const uint8_t *eth, size_t len, int64_t at)
 
 static void to_net(const uint8_t *eth, size_t len)
 {
-    if (radio_network_tx(eth, len) != ESP_OK)
+    esp_err_t e = radio_network_tx(eth, len);
+    s_net_tx++;
+    if (e != ESP_OK) {
         s_tx_fail++;
+        s_net_tx_fail++;
+        s_net_tx_err = e;
+    }
 }
 
 static void to_group(const uint8_t *eth, size_t len, int64_t at)
@@ -214,8 +223,12 @@ static void to_group(const uint8_t *eth, size_t len, int64_t at)
         s_wait_drop++;
         return;
     }
-    if (radio_tx(s_air, n) != ESP_OK) {
+    s_air_tx++;
+    esp_err_t e = radio_tx(s_air, n);
+    if (e != ESP_OK) {
         s_tx_fail++;
+        s_air_tx_fail++;
+        s_air_tx_err = e;
         return;
     }
     us = (uint32_t)(midi_now_us() - at);
@@ -653,6 +666,13 @@ void bridge_diag(char *out, size_t cap)
                  s_multi ? "both" : s_wifi ? "wifi" : "jank", (unsigned)radio_network_channel(), (unsigned)radio_network_up(), (unsigned)jank_waits(),
                  (unsigned long)s_lock_sent, (unsigned long)s_b.st.lock_in, (unsigned long)s_wait_drop, (unsigned long)s_peer.net_ip,
                  (unsigned long)s_peer.tx_frames, (unsigned long)s_peer.rx_frames, (unsigned long)s_peer.no_route);
+    n = strnlen(out, cap);
+    if (n < cap)                      /* the router leg and the unit's own DHCP: where an address that never comes stops */
+        snprintf(out + n, cap - n, "air_tx=%lu\nair_tx_fail=%lu\nair_tx_err=%s\nnet_tx_err=%s\nnet_rx=%lu\nnet_tx=%lu\nnet_tx_fail=%lu\ndhcp_state=%lu\ndhcp=discover:%lu,request:%lu,offer:%lu,ack:%lu,nak:%lu,other:%lu\n",
+                 (unsigned long)s_air_tx, (unsigned long)s_air_tx_fail, esp_err_to_name(s_air_tx_err), esp_err_to_name(s_net_tx_err),
+                 (unsigned long)s_net_rx, (unsigned long)s_net_tx, (unsigned long)s_net_tx_fail, (unsigned long)jn_state(&s_net),
+                 (unsigned long)s_net.cnt.discover, (unsigned long)s_net.cnt.request, (unsigned long)s_net.cnt.offer, (unsigned long)s_net.cnt.ack,
+                 (unsigned long)s_net.cnt.nak, (unsigned long)s_net.cnt.other);
     xSemaphoreGive(s_lock);
 }
 
@@ -692,6 +712,7 @@ esp_err_t bridge_start(const struct jk_cfg *cfg, const uint8_t mac[6], const uin
     s_jank = cfg->jank_on != 0 || !s_wifi;           /* at least one runs */
     s_multi = s_wifi && s_jank;
     s_b.keep_mac = s_multi;
+    s_b.air_group = s_multi;          /* (core/jank_core.h: no ACK beside a router, so no unicast on the air) */
     jn_init(&s_net, mac, esp_random(), cfg->name, LK_MCAST_IP, net_out, NULL);
     if (s_wifi && !s_jank)
         jp_set_network(&s_peer, 0, 0, 0);
