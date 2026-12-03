@@ -71,19 +71,35 @@ static void run_scan(void)
     reply_out();
 }
 
+/* `diag` always ends with its ok, on a line of its own: the answer is built in the buffer less the ok's room, and a line the room cut short
+ * is dropped whole. (A diag that filled the buffer lost its ok: the page waited out its 2 s for it, and the HOME polls queued behind it went
+ * stale every 2 s: the tempo blinked to dashes, measured 2026-12-03.) */
 static void run_diag(void)
 {
+    const size_t cap = sizeof s_out - sizeof "ok\n";
     size_t n;
-    app_diag(s_out, sizeof s_out);
+    char *end;
+    s_out[0] = 0;
+    app_diag(s_out, cap);
     n = strlen(s_out);
-    n += panic_info_text(s_out + n, sizeof s_out - n);
-    bridge_diag(s_out + n, sizeof s_out - n);
+    if (n < cap)
+        panic_info_text(s_out + n, cap - n);
     n = strlen(s_out);
-    drive_state(s_out + n, sizeof s_out - n);
+    if (n < cap)
+        bridge_diag(s_out + n, cap - n);
     n = strlen(s_out);
-    if (sizeof s_out - n > 8u)         /* what the last USB host session saw (hostdiag.c); the "ok" below keeps its room */
-        hostdiag_text(s_out + n, sizeof s_out - n - 4u);
-    strlcat(s_out, "ok\n", sizeof s_out);
+    if (n < cap)
+        drive_state(s_out + n, cap - n);
+    n = strlen(s_out);
+    if (cap - n > 8u)                  /* what the last USB host session saw (hostdiag.c) */
+        hostdiag_text(s_out + n, cap - n);
+    n = strlen(s_out);
+    if (n && s_out[n - 1] != '\n') {   /* cut short: back to the last whole line */
+        end = strrchr(s_out, '\n');
+        n = end ? (size_t)(end - s_out) + 1u : 0u;
+        s_out[n] = 0;
+    }
+    memcpy(s_out + n, "ok\n", sizeof "ok\n");
     reply_out();
 }
 
