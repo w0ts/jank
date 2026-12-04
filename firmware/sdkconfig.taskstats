@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# LAB fragment (never in a release): FreeRTOS counts each task's run time, for `diag tasks` (ctl.c). Build with
+# JANK_EXTRA_DEFAULTS=sdkconfig.taskstats JANK_VARIANT=auto-taskstats scripts/build.sh auto
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y

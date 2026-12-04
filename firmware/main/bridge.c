@@ -416,6 +416,26 @@ static void follow_lock(int64_t now)
         s_tx_fail++;
 }
 
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+/* lab builds (sdkconfig.taskstats): where the bridge task's time goes, for `diag tasks` (2026-12-04: it took 15-20 % of core 0) */
+static const char *const s_cost_name[BRIDGE_COSTS] = {"frame", "solo", "poll", "transport", "publish", "mac", "network", "lock"};
+static uint64_t s_cost_us[BRIDGE_COSTS];
+static uint32_t s_cost_n[BRIDGE_COSTS];
+static int64_t s_cost_t;
+#define COST(k) do { int64_t t_ = esp_timer_get_time(); s_cost_us[k] += (uint64_t)(t_ - s_cost_t); s_cost_n[k]++; s_cost_t = t_; } while (0)
+#define COST_START() (s_cost_t = esp_timer_get_time())
+
+void bridge_cost(int k, const char **name, uint64_t *us, uint32_t *n)
+{
+    *name = s_cost_name[k];
+    *us = s_cost_us[k];
+    *n = s_cost_n[k];
+}
+#else
+#define COST(k) ((void)0)
+#define COST_START() ((void)0)
+#endif
+
 static void bridge_task(void *arg)
 {
     (void)arg;
@@ -424,19 +444,29 @@ static void bridge_task(void *arg)
         int got = xQueueReceive(s_work, &i, pdMS_TO_TICKS(IDLE_WAIT_MS)) == pdTRUE;
         int64_t now = midi_now_us();
         xSemaphoreTake(s_lock, portMAX_DELAY);
-        if (got)
+        COST_START();
+        if (got) {
             handle(&s_slot[i], i);
+            COST(0);
+        }
         beat_state(&audio, &locked);
         /* M2l: a session of its own while alone, in either mode (jank_peer.h), as a lone Link app: it never ends with the
          * sound (the user, 2026-11-16: "how am I supposed to start it here?") */
         if (jp_solo(&s_peer, 1, now))
             s_base = 0;
+        COST(1);
         jp_poll(&s_peer, now);
+        COST(2);
         follow_transport(now);
+        COST(3);
         publish(now);
+        COST(4);
         follow_mac();
+        COST(5);
         follow_network(now);
+        COST(6);
         follow_lock(now);
+        COST(7);
         xSemaphoreGive(s_lock);
     }
 }

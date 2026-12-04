@@ -172,6 +172,10 @@ int bridge_user_stopped(void);
  * now (updates excepted; settings saved later; the timing audit). Lock-free (bridge.c) */
 int bridge_is_playing(void);
 void bridge_diag(char *out, size_t cap);             /* the Link clock filter, for `diag` */
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+#define BRIDGE_COSTS 8
+void bridge_cost(int k, const char **name, uint64_t *us, uint32_t *n);   /* lab builds: the bridge task's time per step (`diag tasks`) */
+#endif
 void panic_info_take(void);                         /* at boot: the last panic's record moves out of RTC memory (panic_info.c) */
 size_t panic_info_text(char *out, size_t cap);      /* its `diag` lines, nothing when there was none */
 const char *panic_info_brief(void);                 /* "<task>@0x4200abcd" for the ABOUT screen and `about`; "" when there was none (stays valid) */

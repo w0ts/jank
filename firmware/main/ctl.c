@@ -125,6 +125,41 @@ static void run_diag_intr(void)
     reply_out();
 }
 
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS && CONFIG_FREERTOS_USE_TRACE_FACILITY
+/* `diag tasks` (lab builds only: firmware/sdkconfig.taskstats, JANK_EXTRA_DEFAULTS): each task's run time so far, in the run-time counter's
+ * units, with its core and priority; two answers some seconds apart give each task's share of core 0 (where the CPU goes with WI-FI + JANK) */
+static void run_diag_tasks(void)
+{
+    enum { MAX_TASKS = 40 };
+    TaskStatus_t *t = malloc(sizeof(TaskStatus_t) * MAX_TASKS);
+    configRUN_TIME_COUNTER_TYPE total = 0;
+    UBaseType_t n;
+    size_t len;
+    if (!t) {
+        strcpy(s_out, "err no memory for the task list\n");
+        reply_out();
+        return;
+    }
+    n = uxTaskGetSystemState(t, MAX_TASKS, &total);
+    len = (size_t)snprintf(s_out, sizeof s_out, "total=%llu\n", (unsigned long long)total);
+    for (UBaseType_t i = 0; i < n && len < sizeof s_out - 64u; i++) {
+        BaseType_t core = xTaskGetCoreID(t[i].xHandle);
+        len += (size_t)snprintf(s_out + len, sizeof s_out - len, "task=%s,%d,%u,%llu\n", t[i].pcTaskName, (int)core,
+                                (unsigned)t[i].uxCurrentPriority, (unsigned long long)t[i].ulRunTimeCounter);
+    }
+    free(t);
+    for (int k = 0; k < BRIDGE_COSTS && len < sizeof s_out - 64u; k++) {
+        const char *name;
+        uint64_t us;
+        uint32_t calls;
+        bridge_cost(k, &name, &us, &calls);
+        len += (size_t)snprintf(s_out + len, sizeof s_out - len, "bridge=%s,%llu,%lu\n", name, (unsigned long long)us, (unsigned long)calls);
+    }
+    strlcat(s_out, "ok\n", sizeof s_out);
+    reply_out();
+}
+#endif
+
 /* `nudge beat <b>` (core/jank_core.h jk_ctl_nudge): the beat task applies it (beat_nudge); the answer is the user's total
  * and the downbeat estimator's view before it */
 static void run_nudge(const char *line)
@@ -154,6 +189,12 @@ static void run_line(const char *line)
         run_diag_intr();
         return;
     }
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS && CONFIG_FREERTOS_USE_TRACE_FACILITY
+    if (!strcmp(line, "diag tasks")) {
+        run_diag_tasks();
+        return;
+    }
+#endif
     if (!strcmp(line, "drive")) {
         drive_state(s_out, sizeof s_out);
         strlcat(s_out, "ok\n", sizeof s_out);
