@@ -418,6 +418,7 @@ struct jdl {
     uint16_t seq;
     uint8_t state;                     /* enum jdl_state */
     uint8_t no_push;                   /* LIVE ON without the note push (jdl_want_push) */
+    uint8_t dac;                       /* the DAC bit with the note push too (jdl_want_dac) */
     uint8_t dn2_proto;                 /* the protocol the Digitone last said in a LIVE STATUS: kept across jdl_restart, forgotten by jdl_init (0: not known) */
     uint8_t play_ok;                   /* PLAY has not been refused (status 2): 1 until it is */
     uint8_t msg_ok;                    /* MESSAGE has not been refused (status 2: a Digitone build without it): 1 until it is */
@@ -487,6 +488,10 @@ void jdl_reask(struct jdl *d);
 /* LIVE ON asks for the note push (the Launchpad's lights) only while on (jdl_init: on); the Digitone alone (Jank's menu, LINK MODE) needs none: from protocol 15
  * it says "jank is the audio DAC" instead (bit 1, only after a LIVE STATUS showed protocol >= 15; an older Digitone takes 0). Taken at the next LIVE ON */
 void jdl_want_push(struct jdl *d, int on);
+/* a host that is the Digitone's audio DAC WITH a Launchpad too (the FM-1: the Digitone's cue audio comes over its USB, the User 2026-12-04): LIVE ON says both, the note
+ * push and the DAC role (what 3), once the Digitone said protocol >= 15. Off (jdl_init, and Jank: its DAC role is only without a Launchpad): as jdl_want_push says. Taken at the
+ * next LIVE ON; jdl_init / jdl_restart turn it off */
+void jdl_want_dac(struct jdl *d, int on);
 int jdl_is_live(const struct jdl *d);
 int jdl_can_play(const struct jdl *d);                       /* live, and PLAY has not been refused */
 

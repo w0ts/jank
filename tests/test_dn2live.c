@@ -1980,6 +1980,33 @@ static void test_the_dac_role_is_declared_from_protocol_15(void)
     CHECK(live_on_what(&d, 6000000) == 0);
 }
 
+/* a host that is the DAC with a Launchpad too (the FM-1, jdl_want_dac): what 3 with the push, 2 without; nothing new before protocol 15; jdl_restart turns it off */
+static void test_the_dac_with_a_launchpad(void)
+{
+    struct jdl d;
+    jdl_init(&d);
+    jdl_want_dac(&d, 1);
+    CHECK(live_on_what(&d, 1000) == 1);                          /* the protocol not known yet: the push only */
+    reply(&d, JDL_CMD_LIVE, 0);
+    status_of_protocol(&d, 15);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 2000000) == 3);                       /* a Launchpad and the DAC */
+    jdl_want_push(&d, 0);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 3000000) == 2);                       /* no Launchpad: the DAC */
+    jdl_want_push(&d, 1);
+    jdl_want_dac(&d, 0);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 4000000) == 1);                       /* Jank's rule again */
+    jdl_want_dac(&d, 1);
+    jdl_restart(&d);
+    CHECK(!d.dac && d.dn2_proto == 15);
+    status_of_protocol(&d, 14);
+    jdl_want_dac(&d, 1);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 5000000) == 1);                       /* protocol 14: no bit 1 */
+}
+
 static void test_an_older_digitone_gets_no_dac_bit(void)
 {
     struct jdl d;
@@ -2010,6 +2037,7 @@ int main(void)
     test_the_loop_mask_trails_steps_and_an_old_build_sends_none();
     test_the_dac_role_is_declared_from_protocol_15();
     test_an_older_digitone_gets_no_dac_bit();
+    test_the_dac_with_a_launchpad();
     test_the_loop_mask_in_live_status();
     test_loop_request_and_answer_in_steps();
     test_length_request_and_answer();

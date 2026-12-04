@@ -69,6 +69,7 @@ struct jlpd2 {
     struct jd2_sx sx;                  /* the Digitone's SysEx, put together from its packets */
     struct jlo out;                    /* the packets waiting for room */
     uint8_t dn2_up, lpx_up;            /* a Digitone / a Launchpad is there */
+    uint8_t dac;                       /* the host is the Digitone's audio DAC with a Launchpad too (jlpd2_set_dac) */
     uint8_t was_live;                  /* live control was on at the last pump: a change to on sends the current track */
     volatile uint8_t dn2_leads;        /* the Digitone leads the transport (no peers, its TRANSPORT answered): read by other tasks */
     uint8_t clock_was_playing, stop_pending;   /* the TRANSPORT STOP that follows the host's MIDI Stop */
@@ -93,6 +94,9 @@ void jlpd2_init(struct jlpd2 *p, struct jlapp *app, const struct jlpd2_io *io, s
 #else
 void jlpd2_init(struct jlpd2 *p, struct jlapp *app, const struct jlpd2_io *io);
 #endif
+/* the host is the Digitone's audio DAC, with a Launchpad too (the FM-1: the Digitone's cue audio comes over its USB): LIVE ON says the DAC role as well as the note push
+ * (jdl_want_dac). Off by default: Jank is the DAC only without a Launchpad (jank_dn2live.h). Taken at the next LIVE ON */
+void jlpd2_set_dac(struct jlpd2 *p, int on);
 /* the Digitone came / went (it going: the app's Launchpad goes dark, live control and the queue start afresh) */
 void jlpd2_dn2_attach(struct jlpd2 *p);
 void jlpd2_dn2_detach(struct jlpd2 *p);

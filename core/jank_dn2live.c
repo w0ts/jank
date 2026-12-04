@@ -48,6 +48,8 @@ void jdl_init(struct jdl *d)
 
 void jdl_want_push(struct jdl *d, int on) { d->no_push = (uint8_t)!on; }
 
+void jdl_want_dac(struct jdl *d, int on) { d->dac = (uint8_t)(on != 0); }
+
 void jdl_restart(struct jdl *d)
 {
     uint8_t proto = d->dn2_proto;
@@ -183,8 +185,10 @@ static uint32_t reask_ms(const struct jdl *d)
 
 static size_t send_on(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
 {
-    /* with a Launchpad: the note push; alone: from protocol 15 the DAC role (that Digitone counts live control as on only while what != 0), before it 0 */
-    const uint8_t on[2] = {SUB_ON, !d->no_push ? WHAT_PUSH_NOTES : d->dn2_proto >= DAC_PROTO ? WHAT_JANK_DAC : 0u};
+    /* with a Launchpad: the note push; alone: from protocol 15 the DAC role (that Digitone counts live control as on only while what != 0), before it 0; a host that is
+     * the DAC with a Launchpad too (jdl_want_dac): both */
+    const uint8_t dac = (d->no_push || d->dac) && d->dn2_proto >= DAC_PROTO ? WHAT_JANK_DAC : 0u;
+    const uint8_t on[2] = {SUB_ON, (uint8_t)((d->no_push ? 0u : WHAT_PUSH_NOTES) | dac)};
     size_t n = send(d, now_ms, JDL_CMD_LIVE, on, sizeof on, out, cap);
     if (n) {
         d->on_ms = now_ms;

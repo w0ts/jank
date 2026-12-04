@@ -500,12 +500,19 @@ void jlpd2_lpx_detach(struct jlpd2 *p, uint32_t t)
         jlpd2_act(p, &off[i], t);
 }
 
+void jlpd2_set_dac(struct jlpd2 *p, int on)
+{
+    p->dac = (uint8_t)(on != 0);
+    jdl_want_dac(&p->jdl, p->dac);
+}
+
 /* live control's own: asked for and kept, the first requests of a connection, the transport rule */
 static int pump_live(struct jlpd2 *p, uint32_t t, uint8_t *sx, size_t cap)
 {
     size_t n;
     int live;
     jdl_want_push(&p->jdl, p->lpx_up);
+    jdl_want_dac(&p->jdl, p->dac);     /* (jdl_restart turns it off: the host's word holds) */
     jlpd2_send(p, sx, jdl_poll(&p->jdl, t, sx, cap));
     live = jdl_is_live(&p->jdl);
     sync_live(p);

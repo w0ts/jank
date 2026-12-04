@@ -185,6 +185,55 @@ static void test_live_with_a_launchpad(void)
     CHECK(t_sent(from, JDL_CMD_TRACK) == 0 && t_sent(from, JDL_CMD_PLAY) == 0);   /* once per connection */
 }
 
+/* the FM-1 is the Digitone's DAC with a Launchpad too (jlpd2_set_dac): LIVE ON says what 3 with a Launchpad, 2 without, once the Digitone said protocol 15 */
+static void t_status15(uint32_t t)
+{
+    uint8_t body[4 + 31], f[80], pk[4], out[64];
+    size_t n;
+    jdl_poll(&s_p.jdl, t, out, sizeof out);   /* (a STATUS asked: its answer carries the protocol) */
+    memset(body, 0, sizeof body);
+    body[0] = (uint8_t)(s_p.jdl.seq >> 8);
+    body[1] = (uint8_t)s_p.jdl.seq;
+    body[2] = (uint8_t)(JDL_CMD_LIVE | 0x80u);
+    body[4 + 0] = 15;                  /* protocol */
+    body[4 + 1] = 1;                   /* live */
+    body[4 + 2] = 10;
+    body[4 + 3] = 64;
+    body[4 + 4] = 16;
+    memcpy(f, HEADER, sizeof HEADER);
+    n = sizeof HEADER + jd2_pack7(body, sizeof body, f + sizeof HEADER);
+    f[n++] = 0xF7;
+    for (size_t k = 0; jd2_sysex_packet(0, f, n, k, pk); k++)
+        jlpd2_rx(&s_p, pk, t + 1u);
+}
+
+static void test_the_dac_role(void)
+{
+    const uint8_t *b;
+    size_t from;
+    t_setup(1);
+    jlpd2_set_dac(&s_p, 1);
+    t_live(1000);
+    t_status15(1000000);
+    CHECK(s_p.jdl.dn2_proto == 15);
+    jlpd2_lpx_detach(&s_p, 1000020);   /* asked again: no Launchpad */
+    from = s_f.reqs;
+    jlpd2_pump(&s_p, 1000030);
+    b = t_last(JDL_CMD_LIVE);
+    CHECK(t_sent(from, JDL_CMD_LIVE) == 1 && b && b[4] == 2);
+    jlpd2_lpx_attach(&s_p);            /* a Launchpad: live control afresh (jdl_restart), the DAC kept by the adapter */
+    from = s_f.reqs;
+    jlpd2_pump(&s_p, 1000040);
+    b = t_last(JDL_CMD_LIVE);
+    CHECK(t_sent(from, JDL_CMD_LIVE) == 1 && b && b[4] == 3);
+    jlpd2_set_dac(&s_p, 0);
+    jdl_reask(&s_p.jdl);
+    from = s_f.reqs;
+    jlpd2_pump(&s_p, 1000050);
+    b = t_last(JDL_CMD_LIVE);
+    CHECK(t_sent(from, JDL_CMD_LIVE) == 1 && b && b[4] == 1);   /* Jank's rule */
+}
+
 /* the pads' acts become live-control requests; the start / stop button asks the host's session, nothing goes to the Digitone */
 static void test_acts(void)
 {
@@ -264,7 +313,7 @@ static void test_launchpad_goes(void)
     CHECK(!jdl_is_live(&s_p.jdl) && !s_p.lpx_up);
     CHECK(jlapp_release_acts(&s_app, off, sizeof off / sizeof off[0]) == 0);   /* nothing held any more */
     from = s_f.reqs;
-    jlpd2_pump(&s_p, 1040);
+    jlpd2_pump(&s_p, 1000040);
     b = t_last(JDL_CMD_LIVE);
     CHECK(t_sent(from, JDL_CMD_LIVE) == 1 && b && b[4] == 0);   /* asked again at once, without the push */
 }
@@ -306,6 +355,7 @@ int main(void)
     test_the_digitone_alone();
     test_live_with_a_launchpad();
     test_acts();
+    test_the_dac_role();
     test_room();
     test_messages();
     test_launchpad_goes();
