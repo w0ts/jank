@@ -1209,6 +1209,10 @@ esp_err_t beat_start(void)
     weights_bind();
     if (!beat_weights_ready())
         return ESP_OK;                 /* no tracker; everything else runs (beat_state / beat_gate read "no audio") */
+    if (uac_ring_start() != ESP_OK) {
+        ESP_LOGW(TAG, "no memory for the audio ring: no beat follow");
+        return ESP_OK;
+    }
     jbl_init(&s_jbl);
     esp_register_freertos_idle_hook_for_cpu(idle_hook, 0);
     s_b.clock = cycles_now;

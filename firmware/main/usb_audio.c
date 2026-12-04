@@ -6,6 +6,8 @@
  * The LINE IN (linein.c) feeds the same ring when it is the source (AUDIO > SOURCE), with sample-stamped times: the tracker,
  * beat_latency and AUTO BAR see one kind of stream either way. */
 #include <string.h>
+#include "esp_heap_caps.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 #include "app.h"
 #include "esp_attr.h"
@@ -15,13 +17,19 @@
 #include "tusb.h"
 #include "usb_audio.h"
 
-#define RING 4096u                      /* mono samples, a power of two: 93 ms; the tracker wakes every 5 ms */
+#define RING_PSRAM 8192u                /* mono samples, a power of two: 186 ms, in PSRAM (uac_ring_start) ... */
+#define RING_INTERNAL 4096u             /* ... or 93 ms in internal RAM on a board without it. A burst of network work above the tracker
+                                         * (bridge 20 %, Wi-Fi 17 % of core 0 with WI-FI + JANK, measured 2026-12-04) held it up to 60 ms
+                                         * a step, several in a row: 93 ms overflowed */
 #define ZEROS_MAX 44100u                /* 1 s of dropped audio owed as silence: past it, the tracker restarts as before */
 #define SMOOTH_SHIFT 6                  /* the offset moves 1/64 of the way to each packet's value ... */
 #define FAST_PACKETS 64u                /* ... and 1/8 for the first packets */
 #define GAP_SLACK_US 500           /* 44 samples (998 us) + this = the 1.5 ms a missing 1 ms packet shows as */
 
-static int16_t s_ring[RING];              /* (bss: DRAM_ATTR on an unset array would put 16 KB of zeros in the image) */
+/* The ring: PSRAM is safe here. Its writers are the USB interrupt (TinyUSB's dcd, ESP_INTR_FLAG_LOWMED, not IRAM: held off while the
+ * flash is written, so it never runs with the cache off), the USB host task and the LINE IN task. NULL until uac_ring_start: feed drops */
+static int16_t *s_ring;
+static uint32_t s_ring_n;                   /* its size in samples, a power of two */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 /* all below under s_mux */
 static uint32_t s_head, s_tail, s_base;     /* samples ever written, read, and the head when the stream's sample 0 arrived */
@@ -131,23 +139,23 @@ static void feed(uint8_t src, const int16_t *pk, uint32_t frames, int64_t now)
     if (!frames)
         return;
     portENTER_CRITICAL_SAFE(&s_mux);
-    if (src != s_src) {
-        /* the tracker hears the other source: nothing of this goes to it */
-    } else if (RING - (s_head - s_tail) < frames && (frames > RING || s_zeros + frames > ZEROS_MAX)) {
+    if (src != s_src || !s_ring) {
+        /* the tracker hears the other source (or there is no tracker): nothing of this goes to it */
+    } else if (s_ring_n - (s_head - s_tail) < frames && (frames > s_ring_n || s_zeros + frames > ZEROS_MAX)) {
         s_st.overflows++;
         s_epoch++;                      /* far behind (over ZEROS_MAX of silence owed): the tracker starts again from here */
     } else {
-        if (RING - (s_head - s_tail) < frames) {
+        if (s_ring_n - (s_head - s_tail) < frames) {
             /* a late tracker step (WI-FI + JANK at 160 MHz: one took 103 ms, the ring holds 93): the oldest unread samples
              * make room and become silence at their place in the stream, instead of a restart from zero (measured: 864
              * overflows, 97 restarts in 2 min, never a lock) */
-            const uint32_t drop = frames - (RING - (s_head - s_tail));
+            const uint32_t drop = frames - (s_ring_n - (s_head - s_tail));
             s_tail += drop;
             s_zeros += drop;
             s_st.overflows++;
         }
         for (uint32_t i = 0; i < frames; i++)
-            s_ring[(s_head + i) & (RING - 1u)] = pk[i];
+            s_ring[(s_head + i) & (s_ring_n - 1u)] = pk[i];
         s_head += frames;
         {
             int64_t x = now - sample_us(s_head - s_base);
@@ -176,6 +184,27 @@ static void feed(uint8_t src, const int16_t *pk, uint32_t frames, int64_t now)
 }
 
 void uac_feed(const int16_t *pk, uint32_t frames, int64_t now) { feed(JUR_AUDIO_USB, pk, frames, now); }
+
+esp_err_t uac_ring_start(void)
+{
+    uint32_t n = RING_PSRAM;
+    int16_t *r = heap_caps_calloc(n, sizeof *r, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!r) {
+        n = RING_INTERNAL;
+        r = heap_caps_calloc(n, sizeof *r, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    }
+    if (!r)
+        return ESP_ERR_NO_MEM;
+    portENTER_CRITICAL(&s_mux);
+    s_ring = r;
+    s_ring_n = n;
+    s_tail = s_head;
+    s_zeros = 0;
+    s_epoch++;
+    portEXIT_CRITICAL(&s_mux);
+    ESP_LOGI("uac", "audio ring %u samples (%u ms) in %s", (unsigned)n, (unsigned)(n * 1000u / 44100u), n == RING_PSRAM ? "PSRAM" : "internal RAM");
+    return ESP_OK;
+}
 
 void uac_line_feed(const int16_t *mono, uint32_t frames, int64_t now) { feed(JUR_AUDIO_LINE, mono, frames, now); }
 
@@ -217,7 +246,7 @@ size_t uac_pull(int16_t *dst, size_t max)
     for (size_t i = 0; i < z; i++)
         dst[i] = 0;
     for (size_t i = 0; i < n; i++)
-        dst[z + i] = s_ring[(s_tail + i) & (RING - 1u)];
+        dst[z + i] = s_ring[(s_tail + i) & (s_ring_n - 1u)];
     s_tail += (uint32_t)n;
     portEXIT_CRITICAL(&s_mux);
     return z + n;
