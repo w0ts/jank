@@ -146,6 +146,9 @@ done
 # The unit switch (core/jank_lpswitch.h: Session held + scene 1 the FM-1, scene 2 the Digitone): the two run-time units side by side
 "$CC" $FLAGS -Wundef $FM1RT "$HERE/tests/test_lpswitch.c" "$HERE"/core/jank_lp{switch,app,sess,sessapp,trans,clips,step,mix,note,scales_dn2,x}.c "$HERE/tests/lpunit/jank_lpscales.c" -o "$OUT/test_lpswitch"
 "$OUT/test_lpswitch"
+# The Digitone side (core/jank_lpdn2.h, was usb_lp.c's) against a fake Digitone: what goes out on its queue, its answers, the host's session and screen
+"$CC" $FLAGS -Wundef "$HERE/tests/test_lpdn2.c" "$HERE"/core/jank_lp{dn2,app,sess,sessapp,trans,step,mix,note,scales_dn2,x,out}.c "$HERE"/core/jank_dn2{live,live9,rpc}.c -o "$OUT/test_lpdn2"
+"$OUT/test_lpdn2"
 "$CC" $FLAGS "$HERE/tests/test_dn2rpc.c" "$HERE/core/jank_dn2rpc.c" -o "$OUT/test_dn2rpc"
 "$OUT/test_dn2rpc"
 "$CC" $FLAGS "$HERE/tests/test_dn2live.c" "$HERE/core/jank_dn2live.c" "$HERE/core/jank_dn2live9.c" "$HERE/core/jank_dn2rpc.c" -o "$OUT/test_dn2live"
