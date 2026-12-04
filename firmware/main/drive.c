@@ -423,8 +423,15 @@ esp_err_t drive_start(void)
     jv_init(&s_d, page_start, (uint32_t)(page_end - page_start - 1), s_note, panic_txt, readme_start, (uint32_t)mac[2] << 24 | (uint32_t)mac[3] << 16 | (uint32_t)mac[4] << 8 | mac[5],
             s_slot ? (uint32_t)s_slot->size : 0u, alloc_sector, NULL);
     {
-        char label[12];                /* "JANK-6DE0": the volume's name in the Finder, one per unit (the volume id is already) */
-        snprintf(label, sizeof label, "JANK-%02X%02X", mac[4], mac[5]);
+        /* the volume's name in the Finder: the unit's own name, as its USB and MIDI name ("Jank-xiao" -> JANK-XIAO; jv_set_label
+         * makes it FAT's upper case), so a renamed unit's drive is not still JANK-6DE0 (the User, 2026-12-04). usb_start makes the
+         * name before it starts the drive; "Jank" alone (no name yet) keeps the MAC's 4 characters, one per unit */
+        char label[12];
+        const char *name = usb_unit_name();
+        if (strcmp(name, "Jank") != 0)
+            snprintf(label, sizeof label, "%s", name);
+        else
+            snprintf(label, sizeof label, "JANK-%02X%02X", mac[4], mac[5]);
         jv_set_label(&s_d, label);
     }
     /* the image check (esp_image_verify, SHA-256) and the NVS note run on this stack, as ota.c's do_end did on the control task's */
