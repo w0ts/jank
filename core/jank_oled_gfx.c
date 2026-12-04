@@ -260,29 +260,90 @@ void jo_icon2p(uint8_t *fb, const char *const *rows, int n, int x, int y)
 }
 
 /* ---- the ink plane (jo_draw_lcd2) ---- */
+/* Only jo_tag puts ink in the plane, and only inside its rectangle: a frame's ink is inside the rectangles it tagged. With a kept plane
+ * (jo_ink_begin_kept: the caller's plane is the one the last frame drew, untouched since or only cleared) the next frame clears just the
+ * last frame's rectangles and the lit-only pass looks inside this frame's: on the LCD-2 3.8 % of the plane is ink and the whole-plane
+ * clear and pass were 60 % of a frame (measured 2026-12-04). More rectangles than INK_RECTS: the whole plane, as before */
+#define INK_RECTS 96
+struct ink_rect {
+    int16_t x0, y0, x1, y1;            /* clamped to the plane; x1, y1 past the end */
+};
 static const uint8_t *s_ink_fb;
 static uint8_t *s_ink;
+static struct ink_rect s_rect[INK_RECTS], s_prev[INK_RECTS];
+static uint32_t s_nrect, s_nprev;
+static uint8_t s_rect_over, s_prev_over = 1;
+static const uint8_t *s_prev_ink;      /* the plane s_prev describes (NULL: none) */
 
-void jo_ink_begin(const uint8_t *fb, uint8_t *ink)
+static void ink_clear_all(void) { memset(s_ink, 0, (size_t)jo_gw * (size_t)jo_gh); }
+
+static void ink_clear_rect(const struct ink_rect *r)
+{
+    for (int j = r->y0; j < r->y1; j++)
+        memset(s_ink + j * jo_gw + r->x0, 0, (size_t)(r->x1 - r->x0));
+}
+
+static void ink_start(const uint8_t *fb, uint8_t *ink)
 {
     s_ink_fb = fb;
     s_ink = ink;
+    s_nrect = 0;
+    s_rect_over = 0;
+}
+
+void jo_ink_begin(const uint8_t *fb, uint8_t *ink)
+{
+    ink_start(fb, ink);
+    s_prev_ink = NULL;
     if (s_ink)
-        memset(s_ink, 0, (size_t)jo_gw * (size_t)jo_gh);
+        ink_clear_all();
+}
+
+void jo_ink_begin_kept(const uint8_t *fb, uint8_t *ink)
+{
+    const int kept = ink && ink == s_prev_ink && !s_prev_over;
+    ink_start(fb, ink);
+    if (!s_ink)
+        return;
+    if (!kept) {
+        ink_clear_all();
+        return;
+    }
+    for (uint32_t k = 0; k < s_nprev; k++)
+        ink_clear_rect(&s_prev[k]);
 }
 
 void jo_ink_end(void)
 {
+    if (s_ink) {
+        memcpy(s_prev, s_rect, sizeof s_rect[0] * s_nrect);
+        s_nprev = s_nrect;
+        s_prev_over = s_rect_over;
+        s_prev_ink = s_ink;
+    }
     s_ink_fb = NULL;
     s_ink = NULL;
+}
+
+static void ink_note(int x0, int y0, int x1, int y1)
+{
+    if (x0 >= x1 || y0 >= y1 || s_rect_over)
+        return;
+    if (s_nrect == INK_RECTS) {
+        s_rect_over = 1;
+        return;
+    }
+    s_rect[s_nrect++] = (struct ink_rect){(int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1};
 }
 
 void jo_tag(int id, int x, int y, int w, int h)
 {
     if (!s_ink || id == JO_INK_NONE)
         return;
-    for (int j = jo_clampi(y, 0, jo_gh); j < jo_clampi(y + h, 0, jo_gh); j++)
-        for (int i = jo_clampi(x, 0, jo_gw); i < jo_clampi(x + w, 0, jo_gw); i++)
+    const int x0 = jo_clampi(x, 0, jo_gw), x1 = jo_clampi(x + w, 0, jo_gw), y0 = jo_clampi(y, 0, jo_gh), y1 = jo_clampi(y + h, 0, jo_gh);
+    ink_note(x0, y0, x1, y1);
+    for (int j = y0; j < y1; j++)
+        for (int i = x0; i < x1; i++)
             if (jo_get(s_ink_fb, i, j))
                 s_ink[j * jo_gw + i] = (uint8_t)id;
 }
@@ -296,12 +357,22 @@ void jo_untag(int x, int y, int w, int h)
             s_ink[j * jo_gw + i] = 0;
 }
 
+static void lit_only_in(int x0, int y0, int x1, int y1)
+{
+    for (int j = y0; j < y1; j++)
+        for (int i = x0; i < x1; i++)
+            if (!jo_get(s_ink_fb, i, j))
+                s_ink[j * jo_gw + i] = 0;
+}
+
 void jo_ink_lit_only(void)
 {
     if (!s_ink)
         return;
-    for (int j = 0; j < jo_gh; j++)
-        for (int i = 0; i < jo_gw; i++)
-            if (!jo_get(s_ink_fb, i, j))
-                s_ink[j * jo_gw + i] = 0;
+    if (s_rect_over) {
+        lit_only_in(0, 0, jo_gw, jo_gh);
+        return;
+    }
+    for (uint32_t k = 0; k < s_nrect; k++)          /* (outside every rectangle there is no ink) */
+        lit_only_in(s_rect[k].x0, s_rect[k].y0, s_rect[k].x1, s_rect[k].y1);
 }

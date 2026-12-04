@@ -410,6 +410,10 @@ static void dump(const uint8_t *fb, int width, int height)
     }
 }
 
+/* 1: the colour cases drawn with jo_draw_lcd2_kept into one plane kept across every frame and case (never cleared by the test): the
+ * plane must still be the references' after each, its last frame's ink cleared where it was tagged only */
+static int s_kept;
+
 static void run_cases(const char *path, struct stats *st)
 {
     FILE *f = fopen(path, "r");
@@ -465,8 +469,12 @@ static void run_cases(const char *path, struct stats *st)
             st->frames++;
             if (runs) {                       /* an lcd2 case: the frame and the plane */
                 CHECK(decode_ink(runs, want_ink) == 0, "%s: bad ink runs", name);
-                memset(ink, 9, sizeof ink);
-                jo_draw_lcd2(fb, ink, &ui, &w.c, (uint32_t)t);
+                if (s_kept) {
+                    jo_draw_lcd2_kept(fb, ink, &ui, &w.c, (uint32_t)t);
+                } else {
+                    memset(ink, 9, sizeof ink);
+                    jo_draw_lcd2(fb, ink, &ui, &w.c, (uint32_t)t);
+                }
                 if (compare(fb, hex + 1, JO_LCD2_W, JO_LCD2_FB_BYTES, name, t)) {
                     st->bad_frames++;
                     if (!dumped++) {
@@ -542,6 +550,15 @@ int main(int argc, char **argv)
         run_cases(argv[2], &colour);
         CHECK(colour.cases >= 180 && colour.ink_frames >= 380 && colour.ink_lit > 100000, "only %d ink cases, %d planes, %d lit ink pixels", colour.cases,
               colour.ink_frames, colour.ink_lit);
+        {
+            struct stats kept = {0};
+            s_kept = 1;
+            run_cases(argv[2], &kept);
+            s_kept = 0;
+            CHECK(kept.ink_frames == colour.ink_frames && kept.ink_bad == 0 && kept.bad_frames == 0, "kept plane: %d of %d ink planes differ, %d frames",
+                  kept.ink_bad, kept.ink_frames, kept.bad_frames);
+            printf("test_oled: the same %d ink planes drawn into one kept plane (jo_draw_lcd2_kept): identical\n", kept.ink_frames);
+        }
     }
     if (s_fail) {
         fprintf(stderr, "test_oled: %d of %d checks failed (%d of %d frames differ; %d of %d ink planes differ)\n", s_fail, s_checks,

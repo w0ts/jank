@@ -689,13 +689,36 @@ void uis_button(enum jo_btn b, int down, uint32_t now)
     s_want_frame = 1;
 }
 
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+/* lab builds (sdkconfig.taskstats): the UI's time per frame, drawing and handing over, for `diag tasks` (2026-12-04: the LCD-2's
+ * UI took 21 % of core 0) */
+static uint64_t s_draw_us, s_show_us;
+static uint32_t s_frames;
+void uis_cost(uint64_t *draw_us, uint64_t *show_us, uint32_t *frames)
+{
+    *draw_us = s_draw_us;
+    *show_us = s_show_us;
+    *frames = s_frames;
+}
+#define UIS_T0() int64_t t0_ = esp_timer_get_time()
+#define UIS_ADD(acc) ((acc) += (uint64_t)(esp_timer_get_time() - t0_))
+#else
+#define UIS_T0() ((void)0)
+#define UIS_ADD(acc) ((void)0)
+#endif
+
 /* the frame into fb (and, on the colour screen, the ink plane lcd_ink() holds), and to the screen */
 static void draw_frame(uint8_t *fb, const struct jo_ctx *c, uint32_t now)
 {
+    UIS_T0();
     if (BOARD_LCD)
-        jo_draw_lcd2(fb, lcd_ink(), &s_ui, c, now);
+        jo_draw_lcd2_kept(fb, lcd_ink(), &s_ui, c, now);   /* (the plane is the UI's alone: lcd_show copies it out, dark_frame only clears it) */
     else
         jo_draw(fb, &s_ui, c, now);
+    UIS_ADD(s_draw_us);
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+    s_frames++;
+#endif
 }
 
 static void dark_frame(uint8_t *fb)
@@ -707,10 +730,12 @@ static void dark_frame(uint8_t *fb)
 
 static void show_frame(const uint8_t *fb)
 {
+    UIS_T0();
     if (BOARD_LCD)
         lcd_show(fb);
     else
         oled_show(fb, uis_contrast());
+    UIS_ADD(s_show_us);
 }
 
 void uis_boot_screen(void)

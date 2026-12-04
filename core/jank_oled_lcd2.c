@@ -764,16 +764,29 @@ static void screen(uint8_t *fb, const struct jo_ui *ui, const struct jo_ctx *c, 
     }
 }
 
-void jo_draw_lcd2(uint8_t fb[JO_LCD2_FB_BYTES], uint8_t ink[JO_LCD2_INK_BYTES], const struct jo_ui *ui, const struct jo_ctx *c, uint32_t now)
+static void draw_lcd2(uint8_t *fb, uint8_t *ink, const struct jo_ui *ui, const struct jo_ctx *c, uint32_t now, int kept)
 {
     jo_gw = JO_LCD2_W;
     jo_gh = JO_LCD2_H;
     jo_fine = 1;
-    jo_ink_begin(fb, ink);
+    if (kept)
+        jo_ink_begin_kept(fb, ink);
+    else
+        jo_ink_begin(fb, ink);
     screen(fb, ui, c, now);
     jo_ink_lit_only();
     jo_ink_end();
     jo_gw = JO_W;
     jo_gh = JO_H;
     jo_fine = 0;
+}
+
+void jo_draw_lcd2(uint8_t fb[JO_LCD2_FB_BYTES], uint8_t ink[JO_LCD2_INK_BYTES], const struct jo_ui *ui, const struct jo_ctx *c, uint32_t now)
+{
+    draw_lcd2(fb, ink, ui, c, now, 0);
+}
+
+void jo_draw_lcd2_kept(uint8_t fb[JO_LCD2_FB_BYTES], uint8_t ink[JO_LCD2_INK_BYTES], const struct jo_ui *ui, const struct jo_ctx *c, uint32_t now)
+{
+    draw_lcd2(fb, ink, ui, c, now, 1);
 }

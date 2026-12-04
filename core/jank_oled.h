@@ -231,6 +231,9 @@ void jo_draw(uint8_t fb[JO_FB_BYTES], const struct jo_ui *ui, const struct jo_ct
 #define JO_VU_STEPS 32
 enum jo_ink { JO_INK_NONE = 0, JO_INK_GOOD, JO_INK_WARN, JO_INK_BAD, JO_INK_DIM, JO_INK_ONE, JO_INK_VU0, JO_INK_IDS = JO_INK_VU0 + JO_VU_STEPS };
 void jo_draw_lcd2(uint8_t fb[JO_LCD2_FB_BYTES], uint8_t ink[JO_LCD2_INK_BYTES], const struct jo_ui *ui, const struct jo_ctx *c, uint32_t now);
+/* the same frame and plane, faster, for a plane only this draws into (or that was cleared since): the last frame's ink is cleared where it
+ * was tagged, not the whole plane. The plane must be the one the last jo_draw_lcd2 / jo_draw_lcd2_kept drew, its ink untouched since */
+void jo_draw_lcd2_kept(uint8_t fb[JO_LCD2_FB_BYTES], uint8_t ink[JO_LCD2_INK_BYTES], const struct jo_ui *ui, const struct jo_ctx *c, uint32_t now);
 /* one overlay box for 1 s (the emulator's showOverlay): drops the hint */
 void jo_show_overlay(struct jo_ui *ui, uint32_t now, const char *title, const char *value);
 

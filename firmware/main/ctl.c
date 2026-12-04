@@ -155,6 +155,13 @@ static void run_diag_tasks(void)
         bridge_cost(k, &name, &us, &calls);
         len += (size_t)snprintf(s_out + len, sizeof s_out - len, "bridge=%s,%llu,%lu\n", name, (unsigned long long)us, (unsigned long)calls);
     }
+    {
+        uint64_t d, sh;
+        uint32_t fr;
+        uis_cost(&d, &sh, &fr);
+        len += (size_t)snprintf(s_out + len, sizeof s_out - len, "ui=draw,%llu,%lu\nui=show,%llu,%lu\n", (unsigned long long)d, (unsigned long)fr,
+                                (unsigned long long)sh, (unsigned long)fr);
+    }
     strlcat(s_out, "ok\n", sizeof s_out);
     reply_out();
 }

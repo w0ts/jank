@@ -49,6 +49,7 @@ static inline int jo_get(const uint8_t *fb, int x, int y) { return (fb[(y >> 3) 
 /* the ink plane of the draw in progress (jo_draw_lcd2): tag marks the pixels that are LIT right now inside a box, so it is called after the
  * element is drawn; untag clears a box (under an overlay). No plane: nothing happens */
 void jo_ink_begin(const uint8_t *fb, uint8_t *ink);
+void jo_ink_begin_kept(const uint8_t *fb, uint8_t *ink);   /* ink: the plane the last frame drew (or cleared since): only its tags are cleared */
 void jo_ink_end(void);
 void jo_tag(int id, int x, int y, int w, int h);
 void jo_untag(int x, int y, int w, int h);

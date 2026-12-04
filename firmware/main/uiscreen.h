@@ -4,6 +4,7 @@
 #define UISCREEN_H
 #include <stdint.h>
 #include "jank_oled.h"
+#include "sdkconfig.h"
 
 /* what the LED language needs from the same state the screen shows (the beat itself comes from bridge_beat) */
 struct uis_led {
@@ -47,4 +48,7 @@ int uis_dn2_active(void);                                  /* ui task: open, or 
 int uis_dn2_page_wanted(void);                             /* ui task: an OPEN asks for a page made afresh */
 int uis_dn2_next_key(enum jo_btn *b, int *down);           /* ui task: the next key event, 1; 0 none */
 void uis_dn2_publish(const struct jot_page *page);         /* ui task: the page of the state now (kept and sent on only when it changed, or an OPEN asked) */
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+void uis_cost(uint64_t *draw_us, uint64_t *show_us, uint32_t *frames);   /* lab builds: the UI's drawing and handing over (`diag tasks`) */
+#endif
 #endif
