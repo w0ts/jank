@@ -294,6 +294,10 @@ void jlapp_set_live(struct jlapp *a, int state, int play_ok, int read_ok);
  * relative-scale or fifths press on the scale page comes out as JLAPP_ACT_SCALE. `idx` is 0..35; `has_root` 0 below protocol 5. */
 void jlapp_on_dn2_scale(struct jlapp *a, unsigned idx, int has_root, unsigned root);
 
+/* the Session button that is down was used for something else (the unit switch, jank_lpswitch.h): its release opens no Session page and no colour chart; a chart it already
+ * opened closes, the mode it came from is back */
+void jlapp_session_cancel(struct jlapp *a);
+
 /* a Launchpad pad or button; what it asks of the Digitone comes out as acts, at most `max` (one per event); returns how many. A pad press that finds no
  * room (max 0) changes nothing */
 size_t jlapp_on_lpx_acts(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_act *out, size_t max);

@@ -133,16 +133,19 @@ for t in lpapp lpsess lptrans; do
 done
 U="$OUT/lpunit_rt"
 rm -rf "$U" && mkdir -p "$U"
-cp "$HERE"/core/jank_lp{unit,str,act,app_int}.h "$HERE"/core/jank_dn2live.h "$HERE"/core/jank_lp{x,note,app,step,mix,clips,sess,trans}.[ch] "$HERE"/core/jank_lpsessapp.c "$HERE"/tests/lpunit/jank_lpscales.[ch] "$HERE"/tests/lpunit/lprt_fm1.h "$U"/
+cp "$HERE"/core/jank_lp{unit,str,act,app_int}.h "$HERE"/core/jank_dn2live.h "$HERE"/core/jank_lp{x,note,app,step,mix,clips,sess,trans,switch}.[ch] "$HERE"/core/jank_lpsessapp.c "$HERE"/tests/lpunit/jank_lpscales.[ch] "$HERE"/tests/lpunit/lprt_fm1.h "$U"/
 FM1RT="-DJLAPP_UNIT_RT=1 -DJLCL_TRACKS=4 -DJLAPP_RECORD=1 -DJLAPP_ERASE=1 -DJLX_ONLY_X=1 -DJLAPP_FIXED_VEL=0 -DJLAPP_GRID=1 -DJLAPP_STEP_MUTE=1 -include $HERE/tests/lpunit/fm1_text.h"
 RTFM1=""
-for f in jank_lpx jank_lpnote jank_lpscales jank_lpstep jank_lpmix jank_lpapp jank_lpclips jank_lpsess jank_lpsessapp jank_lptrans; do
+for f in jank_lpx jank_lpnote jank_lpscales jank_lpstep jank_lpmix jank_lpapp jank_lpclips jank_lpsess jank_lpsessapp jank_lptrans jank_lpswitch; do
     "$CC" -std=c11 -fsyntax-only -ffreestanding -nostdinc -isystem "$SYSINC" -Wall -Wextra -Werror -Wundef $FM1RT -I"$U" "$U/$f.c"
     "$CC" $BASEFLAGS -Wundef $FM1RT -I"$U" -c "$U/$f.c" -o "$RTO/fm1/$f.o"
     RTFM1="$RTFM1 $RTO/fm1/$f.o"
 done
 "$CC" $BASEFLAGS $FM1RT -I"$U" "$HERE/tests/test_lpunit.c" $RTFM1 -o "$OUT/test_lpunit_rt"
 "$OUT/test_lpunit_rt"
+# The unit switch (core/jank_lpswitch.h: Session held + scene 1 the FM-1, scene 2 the Digitone): the two run-time units side by side
+"$CC" $FLAGS -Wundef $FM1RT "$HERE/tests/test_lpswitch.c" "$HERE"/core/jank_lp{switch,app,sess,sessapp,trans,clips,step,mix,note,scales_dn2,x}.c "$HERE/tests/lpunit/jank_lpscales.c" -o "$OUT/test_lpswitch"
+"$OUT/test_lpswitch"
 "$CC" $FLAGS "$HERE/tests/test_dn2rpc.c" "$HERE/core/jank_dn2rpc.c" -o "$OUT/test_dn2rpc"
 "$OUT/test_dn2rpc"
 "$CC" $FLAGS "$HERE/tests/test_dn2live.c" "$HERE/core/jank_dn2live.c" "$HERE/core/jank_dn2live9.c" "$HERE/core/jank_dn2rpc.c" -o "$OUT/test_dn2live"

@@ -855,6 +855,16 @@ static void session_button(struct jlapp *a, int down)
     jlapp_say(a, "SESSION OFF");
 }
 
+void jlapp_session_cancel(struct jlapp *a)
+{
+    a->sess_down = 0;                  /* its release: nothing */
+    if (a->mode != JLAPP_MODE_PALETTE)
+        return;
+    a->mode = a->palette_prev;         /* the chart this hold opened goes, the mode it came from is back */
+    if (a->mode == JLAPP_MODE_SESSION)
+        jlapp_page_open(a, 1);
+}
+
 static size_t button_event(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_act *out, size_t max)
 {
     if (ev->idx == BUTTON_NOTE) {
