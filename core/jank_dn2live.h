@@ -18,6 +18,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifndef JDL_STAGE9
+#define JDL_STAGE9 1                   /* stage 9 (jank_dn2live9.c: Jank's page on the Digitone, its keys, OPEN, LINK MODE) is built; 0: stubbed (below) */
+#endif
+
 #define JDL_CMD_LIVE 44u               /* sub 0 status, 1 on, 3 ERASE (a u16 mask of tracks: the Digitone deletes each step of those tracks just before it plays, on its own playhead, since its lp2) */
 #define JDL_CMD_MIXER 45u              /* read the mixer: every track's VOL, PAN, sends and LEVEL, the mute and solo masks */
 #define JDL_CMD_MIXER_SET 56u          /* set one value of one track (stage 6) */
@@ -451,10 +455,27 @@ int jdl_take_open(struct jdl *d, struct jdl_open *out);
 int jdl_take_link_request(struct jdl *d, struct jdl_link_req *out);
 int jdl_take_page_resend(struct jdl *d);
 int jdl_take_live8(struct jdl *d, struct jdl_live8 *out);     /* the protocol-8 part of the last LIVE STATUS, once per status */
-/* (jank_dn2live.c's jdl_input calls these) a stage-9 frame: 1 when taken (*kind what jdl_input returns), 0 when it is not one; the protocol-8 part of a LIVE STATUS */
+/* (jank_dn2live.c's jdl_input calls these) a stage-9 frame: 1 when taken (*kind what jdl_input returns), 0 when it is not one; the protocol-8 part of a LIVE STATUS.
+ * JDL_STAGE9 0 (a unit without Jank's page and LINK MODE: the FM-1 hosting a Digitone, 2026-12-04): stubs, and jank_dn2live9.c is not built */
 struct jd2_reply;
+#if JDL_STAGE9
 int jdl9_input(struct jdl *d, const struct jd2_reply *r, enum jdl_in *kind);
 void jdl9_status(struct jdl *d, const uint8_t *s, size_t n);
+#else
+static inline int jdl9_input(struct jdl *d, const struct jd2_reply *r, enum jdl_in *kind)
+{
+    (void)d;
+    (void)r;
+    (void)kind;
+    return 0;
+}
+static inline void jdl9_status(struct jdl *d, const uint8_t *s, size_t n)
+{
+    (void)d;
+    (void)s;
+    (void)n;
+}
+#endif
 #define JDL_JANK_PAGE_SX_MAX (6u + (3u + JDL_PAGE_ARGS_MAX) + (3u + JDL_PAGE_ARGS_MAX + 6u) / 7u + 1u)   /* 271: the longest page's SysEx */
 
 void jdl_init(struct jdl *d);
