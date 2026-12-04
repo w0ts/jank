@@ -268,5 +268,18 @@ eq([picks.has(2), picks.size], [false, listLen - 1], 'random over the whole scop
   eq(P.searchLine(1, 'a'), '1 file', 'one');
   eq(P.searchLine(1234, 'a'), '1,234 files', 'many, with a thousands separator');
 
+  // ---- several Janks plugged in: the sound goes to the one the page is connected to (the User, 2026-12-04) ----
+  const two = [{ kind: 'audiooutput', label: 'MacBook Speakers', deviceId: 'spk' }, { kind: 'audiooutput', label: 'Jank-LCD1', deviceId: 'lcd' },
+    { kind: 'audiooutput', label: 'Jank-xiao (303a:4a4b)', deviceId: 'xiao' }, { kind: 'audioinput', label: 'Jank-xiao', deviceId: 'in' }];
+  eq(P.pickOutput(two), 'lcd', 'no unit known: the first jank, as before');
+  eq(P.pickOutput(two, 'jank', 'Jank-xiao'), 'xiao', "the connected unit's output, with Chrome's id suffix, though another Jank is listed first");
+  eq(P.pickOutput(two, 'jank', 'Jank-LCD1'), 'lcd', 'the other unit: its own output, the exact label');
+  eq(P.pickOutput(two, 'jank', 'Jank-0004'), 'lcd', 'a unit with no output listed: the first jank, as before');
+  eq(P.unitOutput([{ kind: 'audiooutput', label: 'Jank-00042', deviceId: 'x' }], 'Jank-0004'), null, 'a longer name is not the unit');
+  eq(P.unitOutput(two, ''), null, 'no unit: none');
+  eq(P.outputAtLoad(two, { id: 'lcd', label: 'Jank-LCD1' }, 'Jank-xiao'), { action: 'use', id: 'xiao', label: 'Jank-xiao (303a:4a4b)' }, "the connected unit's output wins over the saved one");
+  eq(P.outputAtLoad(two, { id: 'lcd', label: 'Jank-LCD1' }), { action: 'use', id: 'lcd', label: 'Jank-LCD1' }, 'no unit: the saved one, as before');
+  eq(P.resolveOutput(two, 'spk', 'Jank-xiao'), { id: 'xiao', label: 'Jank-xiao (303a:4a4b)', why: 'jank' }, 'names unlocked: the connected unit first');
+
   console.log('player: ' + checks + ' checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

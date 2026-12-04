@@ -799,7 +799,7 @@ function setConnected(kind) {
   $("c-midi").setAttribute("aria-label", kind === "midi" ? "Disconnect" : "Connect");
   $("live").classList.toggle("hide", !kind);
   paintAdvanced();
-  document.dispatchEvent(new CustomEvent("jank-connection", { detail: { kind } }));
+  document.dispatchEvent(new CustomEvent("jank-connection", { detail: { kind, unit: kind ? S.portName || "" : "" } }));   /* unit: the port name, for the player's output */
   for (const id of ["net-apply", "bootloader"]) $(id).disabled = !kind;
 }
 
@@ -1341,6 +1341,7 @@ autoConnect();
   const KEY = { output: "jank.player.output", volume: "jank.player.volume", then: "jank.player.then", scope: "jank.player.scope" };
   const DB = { name: "jank-player", store: "handles", key: "music" };
   let url = null, hovered = false, seeking = false, error = "";
+  let unit = "";                         // the connected unit's port name ("Jank-xiao"): its audio output is the one the player uses
   const tap = { context: null, source: null, url: null, routed: false, sinkId: "", missing: false };
   const web = { src: null, volume: null, monitor: null, dest: null, stickEl: null, stickCtx: null };
   // what this browser has decides the path: captureStream (the tested one) or Web Audio; the plan and its details line say which
@@ -1764,7 +1765,7 @@ autoConnect();
     const devices = await navigator.mediaDevices.enumerateDevices();
     state.devices = devices;
     fillOutputs(devices);
-    const saved = savedOutput(), choice = Player.resolveOutput(devices, saved && saved.id);
+    const saved = savedOutput(), choice = Player.resolveOutput(devices, saved && saved.id, unit);
     await useOutput(choice);
     note(choice.why === "default" ? "Output names unlocked. The device's USB audio (\"jank\") is not listed: plug it in and run the firmware with the audio build. Only the monitor plays."
       : "Output names unlocked. " + (choice.why === "jank" ? "The device's USB audio is the second output." : "The second output is " + choice.label + "."));
@@ -1781,7 +1782,7 @@ autoConnect();
       state.devices = devices;
       await readPermission();
       fillOutputs(devices);
-      const choice = Player.outputAtLoad(devices, savedOutput());
+      const choice = Player.outputAtLoad(devices, savedOutput(), unit);
       if (choice.action === "use") await useOutput({ id: choice.id, label: choice.label });
       else if (choice.action === "none") await useOutput({ id: "", label: "" });
       paintDetails();
@@ -2079,7 +2080,11 @@ autoConnect();
   audio.addEventListener("error", () => setError("cannot decode this file as audio"));
   audio.addEventListener("playing", () => { error = ""; startTap(); });
   for (const type of ["pause", "ended", "emptied"]) audio.addEventListener(type, paintStatus);
-  document.addEventListener("jank-connection", (e) => { if (!e.detail.kind) releasePlayer(); else if (scope.on && browser.rootName !== "") scanScope(); });
+  document.addEventListener("jank-connection", (e) => {
+    unit = e.detail.kind ? e.detail.unit || "" : "";
+    if (unit) readDevices();             /* the sound follows the unit the page talks to (several Janks plugged in) */
+    if (!e.detail.kind) releasePlayer(); else if (scope.on && browser.rootName !== "") scanScope();
+  });
   if (navigator.mediaDevices) navigator.mediaDevices.addEventListener("devicechange", readDevices);
   el("pl-pick").addEventListener("click", pickOutput);
 

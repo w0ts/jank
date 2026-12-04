@@ -73,7 +73,18 @@ const Player = (() => {
   // the first audio output whose label holds `needle` (the stick's USB audio is named "jank"), or null
   // ("Default - jank (303a:4a4b)" is the system default entry when jank is the default output: a named device is preferred)
   const ALIAS_IDS = ['default', 'communications'];
-  function pickOutput(devices, needle) {
+  // the output named like the unit the page is connected to (its MIDI port "Jank-xiao" is its audio output "Jank-xiao", which Chrome
+  // may show as "Jank-xiao (303a:4a4b)"), or null: with several Janks plugged in, the sound goes to the one the page talks to
+  function unitOutput(devices, unit) {
+    const u = String(unit || '').toLowerCase();
+    if (!u) return null;
+    const hits = outputs(devices).filter(x => { const l = String(x.label || '').toLowerCase(); return l === u || l.startsWith(u + ' '); });
+    const d = hits.find(x => !ALIAS_IDS.includes(x.deviceId)) || hits[0];
+    return d ? d.deviceId : null;
+  }
+  function pickOutput(devices, needle, unit) {
+    const mine = unitOutput(devices, unit);
+    if (mine !== null) return mine;
     const n = String(needle || 'jank').toLowerCase();
     const hits = outputs(devices).filter(x => String(x.label || '').toLowerCase().includes(n));
     const d = hits.find(x => !ALIAS_IDS.includes(x.deviceId)) || hits[0];
@@ -154,7 +165,10 @@ const Player = (() => {
   // the device's output at page load, before any click: { action: 'use', id, label } | { action: 'none' } (the save is stale) |
   // { action: 'keep' } (nothing readable: the save is only tried at Play). The saved output first, else the device found by its name
   // ("jank" in the label, any case: readable once the browser shows the labels), else none when the save is stale.
-  function outputAtLoad(devices, saved) {
+  // (unit: the connected unit's port name: its output wins over the saved one)
+  function outputAtLoad(devices, saved, unit) {
+    const mine = unitOutput(devices, unit);
+    if (mine !== null) return { action: 'use', id: mine, label: outputChoices(devices).find(c => c.id === mine).label };
     const found = matchSaved(devices, saved), hasLabels = outputs(devices).some(d => d.label);
     if (found) return { action: 'use', id: found.id, label: hasLabels ? found.label : saved.label || found.label };
     const jank = pickOutput(devices, 'jank');
@@ -175,9 +189,9 @@ const Player = (() => {
   };
   const OUTPUT_BUTTON_TEXT = { choose: "Choose the device's output", allow: 'Allow device names (asks for the microphone)', none: '' };
 
-  // the stick's output: jank first, else the remembered device when it is still there, else none (id null: monitor only)
-  function resolveOutput(devices, savedId) {
-    const choices = outputChoices(devices), jank = pickOutput(devices, 'jank');
+  // the stick's output: the connected unit's first, then any jank, else the remembered device when it is still there, else none (id null: monitor only)
+  function resolveOutput(devices, savedId, unit) {
+    const choices = outputChoices(devices), jank = pickOutput(devices, 'jank', unit);
     const byId = id => choices.find(c => c.id === id);
     if (jank !== null) return { id: jank, label: byId(jank).label, why: 'jank' };
     if (savedId && byId(savedId)) return { id: savedId, label: byId(savedId).label, why: 'saved' };
@@ -447,5 +461,5 @@ const Player = (() => {
   const expectedBpm = (tag, rate) => tag * rate;
 
   return { searchWords, searchFiles, searchLine, MAX_TAG_BYTES, parseBpmText, id3TotalSize, parseId3, mp4Atom, parseMp4Tmpo, parseFlac, parseOgg, sniff, tagBpm, expectedBpm, PITCH_RANGE_PCT, DEFAULT_VOLUME_PCT, MAX_ROWS, AUDIO_EXT, statusText, pitchToRate, formatPitch, volumeFromPct, parseVolumePct, formatTime,
-           savedStatus, outputAtLoad, sinkMatches, outputReport, SCOPE_CAP, isJunkName, pathKey, scanTree, scopeLine, matchSaved, outputButton, OUTPUT_HELP, OUTPUT_BUTTON_TEXT, playbackPlan, planNote, planDetails, browserBrand, nextTrack, randomTrack, firstTrack, afterTrack, skipTrack, previousTrack, pushHistory, HISTORY_MAX, RESTART_AFTER_S, AFTER_MODES, parseAfterMode, routeText, pickOutput, outputChoices, resolveOutput, isAudioFile, sortEntries, breadcrumbs, rowsToShow, buildTree, listTree };
+           savedStatus, outputAtLoad, sinkMatches, outputReport, SCOPE_CAP, isJunkName, pathKey, scanTree, scopeLine, matchSaved, outputButton, OUTPUT_HELP, OUTPUT_BUTTON_TEXT, playbackPlan, planNote, planDetails, browserBrand, nextTrack, randomTrack, firstTrack, afterTrack, skipTrack, previousTrack, pushHistory, HISTORY_MAX, RESTART_AFTER_S, AFTER_MODES, parseAfterMode, routeText, pickOutput, unitOutput, outputChoices, resolveOutput, isAudioFile, sortEntries, breadcrumbs, rowsToShow, buildTree, listTree };
 })();
