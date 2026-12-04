@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# BEAT-FOLLOW BUILD: the S3 runs at 160 MHz (2026-11-18: since the FFT, magnitude and log stages got cheaper, the tracker takes about 60 % of core 0 at 160 MHz, measured
-# on the board with a drum loop; 240 MHz ran the chip hotter). The lab image (JANK_HEAT_LAB) can switch the clock at run time: `heat cpu 80|160|240`.
-CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
+# BEAT-FOLLOW BUILD: the S3 runs at 240 MHz again (the User, 2026-12-04). 2026-11-18 to 2026-12-04 it ran at 160 MHz for heat (die 59 C at 160,
+# 75 C at 240, the XIAO at home) when the tracker took about 60 % of core 0; with WI-FI + JANK on, core 0 was then 90 % busy, the tracker's steps
+# came late (avg 8.1 ms, worst 103 ms), its 93 ms audio ring overflowed and it never locked (Wi-Fi off: locked at 126 in 20 s).
+# The lab image (JANK_HEAT_LAB) can switch the clock at run time: `heat cpu 80|160|240`.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
