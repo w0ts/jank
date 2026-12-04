@@ -925,11 +925,16 @@ static void beat_task(void *arg)
     restart_tracker();
     jlv_init(&s_live);
     s_win_start = esp_timer_get_time();
+    int behind = 0;
     for (;;) {
         size_t n;
         int64_t now;
         struct jk_cfg cfg;
-        vTaskDelay(pdMS_TO_TICKS(POLL_MS));
+        /* behind the audio: back after one tick, not POLL_MS. The bridge and Wi-Fi run above the tracker (about 40 % of core 0 with
+         * WI-FI + JANK): a 12 ms pass then did about 7 ms of work, some 14 ms of audio, and 5 ms of sleep made each round 17 ms: it fell
+         * further behind as long as the load lasted (measured 2026-12-04: 1953 overflows in a minute, the worst step only 49 ms) */
+        vTaskDelay(behind ? 1 : pdMS_TO_TICKS(POLL_MS));
+        behind = 0;
         if (epoch != uac_epoch()) {
             epoch = uac_epoch();
             restart_tracker();
@@ -942,8 +947,10 @@ static void beat_task(void *arg)
             if (n == 0u)
                 break;
             work(x, n);
-            if (esp_timer_get_time() - pass_start > 12000)
-                break;                  /* behind the audio: the step (settings, publish) still runs, the ring may overflow */
+            if (esp_timer_get_time() - pass_start > 12000) {
+                behind = 1;             /* behind the audio: the step (settings, publish) still runs, the next pass comes soon */
+                break;
+            }
         }
         follow_sound(esp_timer_get_time());
         uint32_t bar_req = __atomic_load_n(&s_bar_req, __ATOMIC_ACQUIRE);
