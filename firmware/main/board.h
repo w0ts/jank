@@ -21,6 +21,7 @@ struct board {
     const char *name;                     /* "xiao", "lcd2", "mini22" (the status' board=) */
     const char *model;                    /* the splash's model line */
     int8_t button_gpio, button_active_low;
+    int8_t button_is_yes;                 /* the board's button (BOOT) is YES (right), not NO (left); NO is then btn_no2 alone */
     int8_t led_rgb_gpio, led_mono_gpio, led_count;
     int8_t midi_tx_gpio, midi_source_gpio;
     int8_t midi_tx_more[BOARD_MIDI_TX_MORE_MAX];   /* the same UART TX routed to more pins; -1 unused */
@@ -55,6 +56,7 @@ const char *board_how(void);
 #define BOARD_MODEL (g_board->model)
 #define BOARD_BUTTON_GPIO (g_board->button_gpio)
 #define BOARD_BUTTON_ACTIVE_LOW (g_board->button_active_low)
+#define BOARD_BUTTON_IS_YES (g_board->button_is_yes)
 #define BOARD_LED_RGB_GPIO (g_board->led_rgb_gpio)
 #define BOARD_LED_MONO_GPIO (g_board->led_mono_gpio)
 #define BOARD_LED_COUNT (g_board->led_count)

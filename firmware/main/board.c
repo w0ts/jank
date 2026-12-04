@@ -51,13 +51,13 @@ static DRAM_ATTR const struct board XIAO = {
 /* Waveshare ESP32-S3-LCD-2 (sku 30306, ESP32-S3R8, 16 MB flash) on the jank moaudius, pins from the LCD-2's schematic and
  * hardware/jank-moaudius/parts.py (docs/lcd2.md has the sources and what is not verified). The screen: 240 x 320 ST7789 on
  * SPI, landscape (lcd.c); LCD_RST is GPIO0 through R16 "NC/0R" (the panel is reset by command); backlight GPIO1 high.
- * NO is BOOT and GPIO21; MIDI OUT 1 GPIO13 (J16.8) and OUT 2 GPIO9 (J16.12) from one UART TX, inverted (AO3400A sinks: the
+ * YES is BOOT and GPIO16, NO is GPIO21; MIDI OUT 1 GPIO13 (J16.8) and OUT 2 GPIO9 (J16.12) from one UART TX, inverted (AO3400A sinks: the
  * line idles low). HOST_EN 17 only through usbport_moaudius.c; VBUS_SENSE 10 (10 k / 15 k: 3.0 V at 5 V); LIN_DET 18 (high =
  * a plug); LINE IN node A GPIO7 (ADC1_CH6), node B GPIO8 (not sampled yet); the cell on BAT_ADC GPIO5 (R19 200 k / R20
  * 100 k: a third); V5_EN 4, CLK 15, RST 2 (power.c drives them at boot). Bridge slots in PSRAM: internal DRAM is full. */
 static DRAM_ATTR const struct board LCD2 = {
     .name = "lcd2", .model = "LCD2",
-    .button_gpio = 0, .button_active_low = 1,
+    .button_gpio = 0, .button_active_low = 1, .button_is_yes = 1,   /* BOOT is YES (right): the User, 2026-12-04 */
     .led_rgb_gpio = -1, .led_mono_gpio = -1, .led_count = 0,
     .midi_tx_gpio = 13, .midi_source_gpio = -1, .midi_tx_more = {9, -1}, .midi_tx_invert = 1, .midi_tx_drive = -1,
     .bench_clk_gpio = -1, .bench_rst_gpio = -1,

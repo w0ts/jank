@@ -362,18 +362,29 @@ static struct pad s_pad[JO_BTNS];       /* the pins from the board table (ui_sta
 
 static int pressed(int gpio) { return gpio >= 0 && !gpio_get_level(gpio); }   /* to GND, pulled up */
 
-/* NO: the board's button (BOOT), or the bench's second one */
-static int no_pressed(void)
+static int boot_pressed(void)
 {
     int level = gpio_get_level(BOARD_BUTTON_GPIO);
-    return (BOARD_BUTTON_ACTIVE_LOW ? !level : level) || pressed(BOARD_BTN_NO2_GPIO);
+    return BOARD_BUTTON_ACTIVE_LOW ? !level : level;
+}
+
+/* NO: the board's button (BOOT), or the bench's second one; on a board whose BOOT is YES (the LCD-2), the second one alone */
+static int no_pressed(void)
+{
+    return (!BOARD_BUTTON_IS_YES && boot_pressed()) || pressed(BOARD_BTN_NO2_GPIO);
+}
+
+/* YES: its pad, or BOOT on a board whose BOOT is YES */
+static int yes_pressed(void)
+{
+    return pressed(BOARD_BTN_YES_GPIO) || (BOARD_BUTTON_IS_YES && boot_pressed());
 }
 
 static void pads_step(uint32_t now, int no)
 {
     for (int i = 0; i < JO_BTNS; i++) {
         struct pad *p = &s_pad[i];
-        uint8_t raw = (uint8_t)(i == JO_NO ? no : pressed(p->gpio));
+        uint8_t raw = (uint8_t)(i == JO_NO ? no : i == JO_YES ? yes_pressed() : pressed(p->gpio));
         if (i == JO_NO && !uis_has_screen())
             continue;                    /* NO is the one-button UI's without a screen */
         if (p->gpio < 0 && i != JO_NO)
