@@ -149,6 +149,12 @@ done
 # Two run-time units side by side, events interleaved: each does what it does alone (no state shared between units)
 "$CC" $FLAGS -Wundef $FM1RT "$HERE/tests/test_lprt.c" "$HERE"/core/jank_lp{app,sess,sessapp,trans,clips,step,mix,note,scales_dn2,x}.c "$HERE/tests/lpunit/jank_lpscales.c" -o "$OUT/test_lprt"
 "$OUT/test_lprt"
+# ... and as the FM-1 compiles it: ONE translation unit in its order (tests/lpunit/fm1_unity_rt.c), freestanding: a static name used in two files fails here
+U="$OUT/fm1unity"
+rm -rf "$U" && mkdir -p "$U"
+cp "$HERE"/core/jank_*.h "$HERE"/core/jank_lp*.c "$HERE"/core/jank_dn2rpc.c "$HERE"/core/jank_dn2live.c "$HERE"/tests/lpunit/jank_lpscales.[ch] "$HERE"/tests/lpunit/fm1_unity_rt.c "$U"/
+"$CC" -std=c11 -fsyntax-only -ffreestanding -nostdinc -isystem "$SYSINC" -Wall -Wextra -Werror -Wundef $FM1RT -DJDL_STAGE9=0 -DJLPD2_DIAG=0 -I"$U" "$U/fm1_unity_rt.c"
+echo "fm1_unity_rt: one translation unit, freestanding: compiles"
 # The Digitone side (core/jank_lpdn2.h, was usb_lp.c's) against a fake Digitone: what goes out on its queue, its answers, the host's session and screen
 "$CC" $FLAGS -Wundef "$HERE/tests/test_lpdn2.c" "$HERE"/core/jank_lp{dn2,app,sess,sessapp,trans,step,mix,note,scales_dn2,x,out}.c "$HERE"/core/jank_dn2{live,live9,rpc}.c -o "$OUT/test_lpdn2"
 "$OUT/test_lpdn2"

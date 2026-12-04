@@ -78,7 +78,7 @@ void jlpd2_send(struct jlpd2 *p, const uint8_t *sx, size_t n)
 }
 
 /* what the host's session must do because the Digitone's own keys started / stopped it while Link leads (jank_lptrans.h) */
-static void follow_dn2(struct jlpd2 *p, int req)
+static void jlpd2_follow_dn2(struct jlpd2 *p, int req)
 {
     if (req == JLTR_NO_REQUEST)
         return;
@@ -88,7 +88,7 @@ static void follow_dn2(struct jlpd2 *p, int req)
 
 /* the host's clock sent a MIDI Stop: while Link leads, the Digitone it reached is PAUSED by it; TRANSPORT STOP follows JLTR_STOP_FOLLOW_MS later so it ends stopped, as its
  * own STOP key (owner 2026-11-25; jank_lptrans.h jltr_stop_follows) */
-static void stop_follow(struct jlpd2 *p, uint32_t t, int live)
+static void jlpd2_stop_follow(struct jlpd2 *p, uint32_t t, int live)
 {
     uint8_t sx[JLPD2_REQUEST_MAX];
     int playing = p->io.clock_playing(p->io.ctx);
@@ -109,7 +109,7 @@ static void stop_follow(struct jlpd2 *p, uint32_t t, int live)
     }
 }
 
-static void kick(struct jlpd2 *p, uint32_t t, size_t n)
+static void jlpd2_kick(struct jlpd2 *p, uint32_t t, size_t n)
 {
     if (!n)
         return;
@@ -118,7 +118,7 @@ static void kick(struct jlpd2 *p, uint32_t t, size_t n)
 }
 
 /* the pads: notes, the track's default note, the track select */
-static size_t act_play(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t, uint8_t *sx, size_t cap)
+static size_t jlpd2_act_play(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t, uint8_t *sx, size_t cap)
 {
     size_t n = 0;
     switch (act->kind) {
@@ -144,19 +144,19 @@ static size_t act_play(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t,
 }
 
 /* the step modes: a trig, its mute, the division, the loop */
-static size_t act_step(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t, uint8_t *sx, size_t cap)
+static size_t jlpd2_act_step(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t, uint8_t *sx, size_t cap)
 {
     size_t n = 0;
     switch (act->kind) {
     case JLAPP_ACT_STEP:               /* a trig set or cleared, a note set, a note added to the chord (the Digitone's STEP; a chord op's len is the core's undo flag, not the wire's) */
         n = jdl_step_edit(&p->jdl, t, act->track, act->step, (enum jdl_step_op)act->op, act->note, act->vel, act->op >= JDL_STEP_ADD ? 255u : act->len, sx, cap);
         DG(dg->live_edits += n != 0);
-        kick(p, t, n);
+        jlpd2_kick(p, t, n);
         break;
     case JLAPP_ACT_STEP_MUTE:          /* Mute held + a step pad: that step's trig mute (STEP MUTE, 75), read back like a STEP write */
         n = jdl_step_mute(&p->jdl, t, act->track, act->step, act->op, sx, cap);
         DG(dg->live_edits += n != 0);
-        kick(p, t, n);
+        jlpd2_kick(p, t, n);
         break;
     case JLAPP_ACT_GRID:               /* scene 3: the track's step division (GRID SPEED, 73). Its answer still shows the old value: read back a little later */
         n = jdl_grid_set(&p->jdl, t, act->track, act->note, sx, cap);
@@ -170,14 +170,14 @@ static size_t act_step(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t,
         if (act->len)
             jlpd2_send(p, sx, jdl_length(&p->jdl, t, act->op ? act->track : JDL_LENGTH_ALL, act->len, sx, cap));
         n = jdl_loop(&p->jdl, t, act->note, act->vel, sx, cap);
-        kick(p, t, n);
+        jlpd2_kick(p, t, n);
         break;
     }
     return n;
 }
 
 /* the mixer, the scale, Record, Delete */
-static size_t act_mix(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t, uint8_t *sx, size_t cap)
+static size_t jlpd2_act_mix(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t, uint8_t *sx, size_t cap)
 {
     size_t n = 0;
     switch (act->kind) {
@@ -208,7 +208,7 @@ static size_t act_mix(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t, 
 }
 
 /* the Session page and the transport */
-static size_t act_session(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t, uint8_t *sx, size_t cap)
+static size_t jlpd2_act_session(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t, uint8_t *sx, size_t cap)
 {
     size_t n = 0, k;
     const uint8_t *list;
@@ -246,13 +246,13 @@ void jlpd2_act(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t)
     case JLAPP_ACT_TRACK_ON:
     case JLAPP_ACT_TRACK_OFF:
     case JLAPP_ACT_SELECT:
-        n = act_play(p, act, t, sx, sizeof sx);
+        n = jlpd2_act_play(p, act, t, sx, sizeof sx);
         break;
     case JLAPP_ACT_STEP:
     case JLAPP_ACT_STEP_MUTE:
     case JLAPP_ACT_GRID:
     case JLAPP_ACT_LOOP:
-        n = act_step(p, act, t, sx, sizeof sx);
+        n = jlpd2_act_step(p, act, t, sx, sizeof sx);
         break;
     case JLAPP_ACT_SCALE:
     case JLAPP_ACT_MIX:
@@ -260,13 +260,13 @@ void jlpd2_act(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t)
     case JLAPP_ACT_CUE:
     case JLAPP_ACT_RECORD:
     case JLAPP_ACT_ERASE:
-        n = act_mix(p, act, t, sx, sizeof sx);
+        n = jlpd2_act_mix(p, act, t, sx, sizeof sx);
         break;
     case JLAPP_ACT_PATTERN:
     case JLAPP_ACT_TRANSPORT:
     case JLAPP_ACT_DN2_TRANSPORT:
     case JLAPP_ACT_CHAIN:
-        n = act_session(p, act, t, sx, sizeof sx);
+        n = jlpd2_act_session(p, act, t, sx, sizeof sx);
         break;
     default:
         return;
@@ -276,7 +276,7 @@ void jlpd2_act(struct jlpd2 *p, const struct jlapp_act *act, uint32_t t)
 
 #if JLPD2_DIAG
 /* the Digitone's own counters and live control's state, for Jank's diag */
-static void sync_diag(struct jlpd2 *p, int peers)
+static void jlpd2_sync_diag(struct jlpd2 *p, int peers)
 {
     struct jhd *dg = p->diag;
     const struct jdl *d = &p->jdl;
@@ -311,13 +311,13 @@ static void sync_diag(struct jlpd2 *p, int peers)
 #endif
 
 /* what live control is now, for the pad logic (what a press can do, what the lights go by, whether FOLLOW can run) */
-static void sync_live(struct jlpd2 *p)
+static void jlpd2_sync_live(struct jlpd2 *p)
 {
     struct jlapp *a = p->app;
     const struct jdl *d = &p->jdl;
     int peers = p->io.peers(p->io.ctx);
 #if JLPD2_DIAG
-    sync_diag(p, peers);
+    jlpd2_sync_diag(p, peers);
 #endif
     jlapp_set_mixer_writes(a, d->mix_set_ok);
     jlapp_set_record(a, d->record_ok, d->st.rec_valid, d->st.rec_bits, d->record_busy);
@@ -354,7 +354,7 @@ void jlpd2_deliver_messages(struct jlpd2 *p, uint32_t t)
 }
 
 /* the step modes' answers: FOLLOW's track, a page, the division, the held step's notes, the loop */
-static void take_steps(struct jlpd2 *p, uint32_t t)
+static void jlpd2_take_steps(struct jlpd2 *p, uint32_t t)
 {
     struct jlapp *a = p->app;
     struct jdl_grid grid;
@@ -376,7 +376,7 @@ static void take_steps(struct jlpd2 *p, uint32_t t)
 }
 
 /* the Session page's and the transport's answers, and the scale */
-static void take_session(struct jlpd2 *p)
+static void jlpd2_take_session(struct jlpd2 *p)
 {
     struct jlapp *a = p->app;
     struct jdl_live7 l7;
@@ -390,11 +390,11 @@ static void take_session(struct jlpd2 *p)
     tr = jdl_take_transport(&p->jdl);
     if (tr >= 0) {                     /* TRANSPORT's answer: the Digitone's transport (stage 8) */
         DG(dg->dn2_tr = (uint8_t)tr);
-        follow_dn2(p, jlapp_on_dn2_transport(a, tr));
+        jlpd2_follow_dn2(p, jlapp_on_dn2_transport(a, tr));
     }
     if (jdl_take_live7(&p->jdl, &l7)) {   /* a protocol-7 status: its transport, the playing and next patterns, the chain's count */
         DG(dg->dn2_tr = l7.transport; dg->dn2_pattern = l7.playing);
-        follow_dn2(p, jlapp_on_live7(a, &l7));
+        jlpd2_follow_dn2(p, jlapp_on_live7(a, &l7));
     }
     if (jdl_take_chain(&p->jdl, &p->r.chain))
         jlapp_on_chain(a, &p->r.chain);
@@ -409,14 +409,14 @@ static void take_session(struct jlpd2 *p)
 }
 
 /* a whole SysEx from the Digitone: an answer to a live-control request (moves its state), or the push of the notes it is playing (lights) */
-static enum jdl_in dn2_sysex(struct jlpd2 *p, uint32_t t)
+static enum jdl_in jlpd2_dn2_sysex(struct jlpd2 *p, uint32_t t)
 {
     size_t count;
     enum jdl_in k = jdl_input(&p->jdl, p->sx.buf, p->sx.n, p->notes, &count);
     if (k == JDL_IN_REPLY) {
         DG(dg->live_replies++);
-        take_steps(p, t);
-        take_session(p);
+        jlpd2_take_steps(p, t);
+        jlpd2_take_session(p);
     } else if (k == JDL_IN_IGNORED) {
         DG(dg->live_ignored++; dg->live_ign_len = (uint16_t)p->sx.n);
     } else if (k == JDL_IN_PUSH) {
@@ -426,7 +426,7 @@ static enum jdl_in dn2_sysex(struct jlpd2 *p, uint32_t t)
     }
     if (p->io.menu_input)
         p->io.menu_input(p->io.ctx, &p->jdl, t);   /* stage 9: the keys, OPEN, a LINK REQUEST */
-    sync_live(p);
+    jlpd2_sync_live(p);
     if (p->io.menu_sync)
         p->io.menu_sync(p->io.ctx, &p->jdl);
     return k;
@@ -437,7 +437,7 @@ int jlpd2_rx(struct jlpd2 *p, const uint8_t pkt[4], uint32_t t)
     int k = -1;
     DG(dg->dn2_msgs++);
     if (jd2_sx_feed(&p->sx, pkt))      /* the Digitone's SysEx; of its MIDI only the real-time bytes below (no channel, no notes) */
-        k = (int)dn2_sysex(p, t);
+        k = (int)jlpd2_dn2_sysex(p, t);
     if ((pkt[0] & 0x0Fu) == 0x0Fu) {   /* a single real-time byte: Start, Continue, Stop, clock: the step modes' playhead follows the Digitone's transport */
         jlapp_tick(p->app, t);
         jlapp_on_dn2_rt(p->app, pkt[1]);
@@ -445,7 +445,7 @@ int jlpd2_rx(struct jlpd2 *p, const uint8_t pkt[4], uint32_t t)
     return k;
 }
 
-static void menu_reset(struct jlpd2 *p)
+static void jlpd2_menu_reset(struct jlpd2 *p)
 {
     if (p->io.menu_init)
         p->io.menu_init(p->io.ctx);    /* (the JANK page: the Digitone says again whether it is open) */
@@ -460,7 +460,7 @@ void jlpd2_dn2_attach(struct jlpd2 *p)
     jlapp_set_dn2(p->app, 1);
     jlo_clear(&p->out);
     jdl_restart(&p->jdl);              /* live control is asked for afresh (jlpd2_pump) */
-    menu_reset(p);
+    jlpd2_menu_reset(p);
     jd2_sx_init(&p->sx);
 }
 
@@ -473,7 +473,7 @@ void jlpd2_dn2_detach(struct jlpd2 *p)
     jdl_init(&p->jdl);
     if (p->io.menu_init)
         p->io.menu_init(p->io.ctx);
-    sync_live(p);
+    jlpd2_sync_live(p);
     if (p->io.menu_sync)
         p->io.menu_sync(p->io.ctx, &p->jdl);
     p->was_live = 0;
@@ -485,7 +485,7 @@ void jlpd2_lpx_attach(struct jlpd2 *p)
 {
     p->lpx_up = 1;
     jdl_restart(&p->jdl);              /* live control is asked afresh with the note push (what the Digitone said of its protocol is kept) */
-    menu_reset(p);
+    jlpd2_menu_reset(p);
     p->was_live = 0;
 }
 
@@ -507,7 +507,7 @@ void jlpd2_set_dac(struct jlpd2 *p, int on)
 }
 
 /* live control's own: asked for and kept, the first requests of a connection, the transport rule */
-static int pump_live(struct jlpd2 *p, uint32_t t, uint8_t *sx, size_t cap)
+static int jlpd2_pump_live(struct jlpd2 *p, uint32_t t, uint8_t *sx, size_t cap)
 {
     size_t n;
     int live;
@@ -515,7 +515,7 @@ static int pump_live(struct jlpd2 *p, uint32_t t, uint8_t *sx, size_t cap)
     jdl_want_dac(&p->jdl, p->dac);     /* (jdl_restart turns it off: the host's word holds) */
     jlpd2_send(p, sx, jdl_poll(&p->jdl, t, sx, cap));
     live = jdl_is_live(&p->jdl);
-    sync_live(p);
+    jlpd2_sync_live(p);
     if (live && !p->was_live && p->lpx_up) {   /* (a Launchpad that comes later starts live control afresh: jlpd2_lpx_attach) */
         n = jdl_track(&p->jdl, t, p->app->n.track, sx, cap);
         DG(dg->live_selects += n != 0);
@@ -537,14 +537,14 @@ static int pump_live(struct jlpd2 *p, uint32_t t, uint8_t *sx, size_t cap)
     jlapp_tick(p->app, t);
     p->was_live = (uint8_t)live;
     jlapp_set_transport(p->app, p->io.playing(p->io.ctx));   /* the start / stop scene button's light, and the lower quadrant's rule */
-    stop_follow(p, t, live);
+    jlpd2_stop_follow(p, t, live);
     return live;
 }
 
 /* a step mode: the pages on the top rows, of the current track. Nothing waits on a timer for what the User did or the Digitone pushed: a track or page switch reads at once
  * (then every STEP_URGENT_MS, STEP_URGENT_TRIES times, until the pages are in: a Digitone that never answers must not be asked 16 times a second); a STEP / LOOP write is read
  * back STEP_AFTER_WRITE_MS later; a pushed note on a step the page shows empty reads at once, at most every STEP_STALE_MS; else STEP_READ_MS is only the slow fallback */
-static void pump_pages(struct jlpd2 *p, uint32_t t, int live, uint8_t *sx, size_t cap)
+static void jlpd2_pump_pages(struct jlpd2 *p, uint32_t t, int live, uint8_t *sx, size_t cap)
 {
     struct jlapp *a = p->app;
     int urgent = jlapp_step_urgent(a), due = 0;
@@ -589,7 +589,7 @@ static void pump_pages(struct jlpd2 *p, uint32_t t, int live, uint8_t *sx, size_
 }
 
 /* the track's division (read back after a press, once after a track switch in per-track mode: never periodic) and the chord gesture's held step (STEP NOTES, 74) */
-static void pump_grid(struct jlpd2 *p, uint32_t t, int live, uint8_t *sx, size_t cap)
+static void jlpd2_pump_grid(struct jlpd2 *p, uint32_t t, int live, uint8_t *sx, size_t cap)
 {
     uint8_t gt, nt, ns;
     if (!live)
@@ -606,7 +606,7 @@ static void pump_grid(struct jlpd2 *p, uint32_t t, int live, uint8_t *sx, size_t
 
 /* FOLLOW, the mixer (the screen, or Mute and Solo's masks: 106 bytes every 300 ms; protocol 11 / 12: on its counters, with the 2 s / 5 s fallback), the transport while the
  * Digitone leads and its status has none (protocol 6) */
-static void pump_reads(struct jlpd2 *p, uint32_t t, int live, uint8_t *sx, size_t cap)
+static void jlpd2_pump_reads(struct jlpd2 *p, uint32_t t, int live, uint8_t *sx, size_t cap)
 {
     struct jlapp *a = p->app;
     size_t n;
@@ -639,7 +639,7 @@ static void pump_reads(struct jlpd2 *p, uint32_t t, int live, uint8_t *sx, size_
 
 /* the Session page shown: every bank once when it opens, then the playing pattern's bank every 500 ms (jank_lpsess.h); closed: nothing. The scale: once a second where the
  * pads show it */
-static void pump_session(struct jlpd2 *p, uint32_t t, uint8_t *sx, size_t cap)
+static void jlpd2_pump_session(struct jlpd2 *p, uint32_t t, uint8_t *sx, size_t cap)
 {
     struct jlapp *a = p->app;
     struct jlss_req r;
@@ -672,16 +672,16 @@ void jlpd2_pump(struct jlpd2 *p, uint32_t t)
     uint8_t sx[JLPD2_REQUEST_MAX];
     int live;
     if (p->dn2_up) {
-        live = pump_live(p, t, sx, sizeof sx);
+        live = jlpd2_pump_live(p, t, sx, sizeof sx);
         if (p->lpx_up) {
             uint32_t tick16 = 0;
             int known = p->io.beat16(p->io.ctx, t, &tick16);
             jlapp_set_beat(p->app, known, tick16);   /* the step modes' playhead */
-            pump_pages(p, t, live, sx, sizeof sx);
-            pump_grid(p, t, live, sx, sizeof sx);
-            pump_reads(p, t, live, sx, sizeof sx);
+            jlpd2_pump_pages(p, t, live, sx, sizeof sx);
+            jlpd2_pump_grid(p, t, live, sx, sizeof sx);
+            jlpd2_pump_reads(p, t, live, sx, sizeof sx);
             if (live)
-                pump_session(p, t, sx, sizeof sx);
+                jlpd2_pump_session(p, t, sx, sizeof sx);
         }
     }
     jlpd2_drain(p);

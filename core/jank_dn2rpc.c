@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The dn2-wishes test channel's framing, PEEK, and SysEx over USB-MIDI packets (jank_dn2rpc.h). */
 #include "jank_dn2rpc.h"
-#include <string.h>
+#include "jank_lpstr.h"                 /* (memset, memcpy, memcmp: no <string.h> on the FM-1) */
 
 #define SX_START 0xF0u
 #define SX_END 0xF7u

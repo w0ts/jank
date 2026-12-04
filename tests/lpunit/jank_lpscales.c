@@ -25,6 +25,6 @@ unsigned jls_mask(unsigned i)
 }
 
 #if JLAPP_UNIT_RT
-static const struct jls_table TABLE = {jls_get, jls_index_of, JLS_COUNT, JLS_MAJOR, JLS_MINOR, JLS_MINOR_PENTATONIC, JLS_MAJOR_PENTATONIC, JLS_MELODIC_MINOR, JLS_HARMONIC_MINOR};
-const struct jlunit jlunit_fm1 = {15u, 1, 1, 1, 4u, &TABLE};
+static const struct jls_table FM1_TABLE = {jls_get, jls_index_of, JLS_COUNT, JLS_MAJOR, JLS_MINOR, JLS_MINOR_PENTATONIC, JLS_MAJOR_PENTATONIC, JLS_MELODIC_MINOR, JLS_HARMONIC_MINOR};
+const struct jlunit jlunit_fm1 = {15u, 1, 1, 1, 4u, &FM1_TABLE};
 #endif

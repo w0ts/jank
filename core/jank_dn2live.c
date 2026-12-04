@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Jank's side of the Digitone's live control (jank_dn2live.h). */
 #include "jank_dn2live.h"
-#include <string.h>
+#include "jank_lpstr.h"                 /* (memset, memcpy, memcmp: no <string.h> on the FM-1) */
 #include "jank_dn2rpc.h"
 
 #define SUB_STATUS 0u
