@@ -43,7 +43,6 @@ void app_reboot(void);
 
 #define FRAME_MS 100u                   /* 10 frames a second; the driver sends the changed pages only */
 #define FRAME_MIN_MS 30u                /* a button's frame comes at once, but not more often than this */
-#define SPLASH_MS 800u
 #define REBOOT_MS 800u
 #define TEMPO_MIN 90                    /* the emulator's tempo range for UP / DOWN */
 #define TEMPO_MAX 180
@@ -62,7 +61,7 @@ static struct jk_prefs s_prefs;
 static struct jk_prefs_save s_prefs_save;
 
 static int s_screen;
-static uint32_t s_start, s_last_frame, s_reboot_at;
+static uint32_t s_last_frame, s_reboot_at;   /* (no boot logo: the screen starts on its page, the User 2026-12-04) */
 static uint8_t s_want_frame, s_reboot, s_boot;
 static temperature_sensor_handle_t s_tsens;
 static uint8_t s_tsens_ok;
@@ -487,9 +486,6 @@ static const struct jo_ctx *build_ctx(void *user, uint32_t now)
     c->bright = s_prefs.bright;
     c->sleep = s_prefs.sleep;
     c->boot = s_boot;
-    c->splash = s_screen && now - s_start < SPLASH_MS;
-    c->splash_model = BOARD_MODEL;
-    c->splash_fw = "FW " JK_VERSION;
     net_ctx(c, &cfg, now);
     return c;
 }
@@ -642,7 +638,6 @@ int uis_open_screen(void)
 
 void uis_start(uint32_t now)
 {
-    s_start = now;
     jo_ui_init(&s_ui);
     jo_input_init(&s_in, now);
     s_want_frame = 1;
