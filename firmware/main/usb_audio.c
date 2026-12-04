@@ -16,6 +16,7 @@
 #include "usb_audio.h"
 
 #define RING 4096u                      /* mono samples, a power of two: 93 ms; the tracker wakes every 5 ms */
+#define ZEROS_MAX 44100u                /* 1 s of dropped audio owed as silence: past it, the tracker restarts as before */
 #define SMOOTH_SHIFT 6                  /* the offset moves 1/64 of the way to each packet's value ... */
 #define FAST_PACKETS 64u                /* ... and 1/8 for the first packets */
 #define GAP_SLACK_US 500           /* 44 samples (998 us) + this = the 1.5 ms a missing 1 ms packet shows as */
@@ -24,6 +25,8 @@ static int16_t s_ring[RING];              /* (bss: DRAM_ATTR on an unset array w
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 /* all below under s_mux */
 static uint32_t s_head, s_tail, s_base;     /* samples ever written, read, and the head when the stream's sample 0 arrived */
+static uint32_t s_zeros;                    /* the oldest samples a full ring dropped: the tracker gets silence in their place, so its
+                                             * sample count (and every beat time) stays exact and it does not restart (2026-12-04) */
 static int64_t s_off_us;
 static int64_t s_last_us;
 static uint8_t s_have_off;
@@ -130,10 +133,19 @@ static void feed(uint8_t src, const int16_t *pk, uint32_t frames, int64_t now)
     portENTER_CRITICAL_SAFE(&s_mux);
     if (src != s_src) {
         /* the tracker hears the other source: nothing of this goes to it */
-    } else if (RING - (s_head - s_tail) < frames) {
+    } else if (RING - (s_head - s_tail) < frames && (frames > RING || s_zeros + frames > ZEROS_MAX)) {
         s_st.overflows++;
-        s_epoch++;                      /* the tracker starts again from here */
+        s_epoch++;                      /* far behind (over ZEROS_MAX of silence owed): the tracker starts again from here */
     } else {
+        if (RING - (s_head - s_tail) < frames) {
+            /* a late tracker step (WI-FI + JANK at 160 MHz: one took 103 ms, the ring holds 93): the oldest unread samples
+             * make room and become silence at their place in the stream, instead of a restart from zero (measured: 864
+             * overflows, 97 restarts in 2 min, never a lock) */
+            const uint32_t drop = frames - (RING - (s_head - s_tail));
+            s_tail += drop;
+            s_zeros += drop;
+            s_st.overflows++;
+        }
         for (uint32_t i = 0; i < frames; i++)
             s_ring[(s_head + i) & (RING - 1u)] = pk[i];
         s_head += frames;
@@ -184,6 +196,7 @@ void uac_restart(void)
     portENTER_CRITICAL(&s_mux);
     s_tail = s_head;
     s_base = s_head;
+    s_zeros = 0;
     s_have_off = 0;
     s_seen = 0;
     s_last_us = 0;
@@ -193,20 +206,21 @@ void uac_restart(void)
 
 size_t uac_pull(int16_t *dst, size_t max)
 {
-    size_t n;
-    uint32_t tail;
+    size_t z, n;
+    /* under the lock: feed (the USB interrupt) may move the tail when the ring is full; max is one hop (441 samples) */
     portENTER_CRITICAL(&s_mux);
+    z = s_zeros < max ? s_zeros : max;     /* the dropped samples come first: they are the oldest */
+    s_zeros -= (uint32_t)z;
     n = s_head - s_tail;
-    tail = s_tail;
-    portEXIT_CRITICAL(&s_mux);
-    if (n > max)
-        n = max;
+    if (n > max - z)
+        n = max - z;
+    for (size_t i = 0; i < z; i++)
+        dst[i] = 0;
     for (size_t i = 0; i < n; i++)
-        dst[i] = s_ring[(tail + i) & (RING - 1u)];
-    portENTER_CRITICAL(&s_mux);
-    s_tail = tail + (uint32_t)n;
+        dst[z + i] = s_ring[(s_tail + i) & (RING - 1u)];
+    s_tail += (uint32_t)n;
     portEXIT_CRITICAL(&s_mux);
-    return n;
+    return z + n;
 }
 
 int uac_sample_time(int64_t s, int64_t *us)

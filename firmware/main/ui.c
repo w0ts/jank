@@ -28,6 +28,7 @@
 #include "usb_host_mode.h"
 
 #define POLL_MS 5u
+#define UI_PRIO 2u                       /* below the beat tracker (BEAT_PRIO 3): see ui_start */
 /* the screen's state is kept (a snapshot 10 times a second) for a screen, a D-pad or the RGB LEDs' language: not on the
  * plain XIAO, which stays as it was */
 #define UI_STATE (uis_has_screen() || BOARD_LED_RGB_GPIO >= 0 || BOARD_BTN_UP_GPIO >= 0 || BOARD_BTN_DOWN_GPIO >= 0 || BOARD_BTN_YES_GPIO >= 0)
@@ -515,5 +516,7 @@ esp_err_t ui_start(void)
         e = led_up();
     if (e != ESP_OK)
         return e;
-    return xTaskCreatePinnedToCore(ui_task, "ui", 6144, NULL, 5, NULL, 0) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+    /* priority 2: below the beat tracker (3, beat.c). At 5 the LCD-2's colour redraw (up to 160 ms a pass, measured 2026-12-04) held the
+     * tracker back: its steps came late, its ring filled. Buttons, LED and screen wait at most one tracker step (about 5 ms) */
+    return xTaskCreatePinnedToCore(ui_task, "ui", 6144, NULL, UI_PRIO, NULL, 0) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }

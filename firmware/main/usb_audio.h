@@ -58,14 +58,14 @@ struct uac_stats {
     uint8_t open;                       /* the computer is sending (alt setting 1) */
     uint32_t packets;                   /* with samples in them */
     uint32_t gaps;                      /* 1 ms frames with no packet while streaming (a packet more than 1.5 ms after the last) */
-    uint32_t overflows;                 /* the ring was full: the tracker restarts */
+    uint32_t overflows;                 /* the ring was full: the oldest samples became silence (a restart only past 1 s owed) */
     uint32_t resets;                    /* the stream opened or the tracker restarted */
     /* the last gaps (M2m diagnosis): when each began (ms since boot) and how long it was (ms), oldest first, 0 = none */
     uint32_t gap_at_ms[6], gap_len_ms[6];
 };
 
 /* The ring and the mapping are the tracker task's: it calls these from one task. */
-uint32_t uac_epoch(void);               /* changes when the stream opens or closes, or the ring overflowed */
+uint32_t uac_epoch(void);               /* changes when the stream opens or closes, or the ring fell over 1 s behind */
 /* Starts again from the newest sample: the ring is emptied, sample 0 is the next one that arrives. */
 void uac_restart(void);
 /* Mono samples taken from the ring (at most max); returns how many. */
