@@ -30,7 +30,8 @@
 #define JP_TO_AIR 1u
 #define JP_TO_USB 2u
 #define JP_TO_NET 4u                   /* the router leg while JANK is on too (jp_set_router); with WI-FI alone the network is JP_TO_AIR, as before */
-#define JP_HOSTS 8u
+#define JP_HOSTS 24u                   /* addresses learnt per leg: with WI-FI + JANK each other jank has two (air, router), plus the FM-1s and
+                                        * the computer. 8 was full with five janks: hosts pushed each other out, Link's answers found no route */
 #define JP_ALONE_MS 8000u              /* longer than a peer's 5 s ttl */
 #define JP_DEFAULT_MPB 500000          /* 120 BPM, only until the session's tempo is known */
 #define JP_SETTLE_US 1000000           /* in the same session with peers this long (4 of their broadcasts: their tempo, beat

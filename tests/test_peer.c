@@ -188,6 +188,37 @@ static void test_on_a_network(void)
     CHECK(jp.host[0].where == 0 && !jp.on);
 }
 
+/* WI-FI + JANK with five janks and an FM-1 (2026-12-04): each other jank has an address on the air and one on the router, the FM-1
+ * one on the air, the computer one on USB: ten hosts. With room for 8 they pushed each other out, and a measurement's answer found
+ * no route (link_no_route 3 a second, the FM-1 never measured) */
+static int host_known(uint32_t ip, uint32_t where)
+{
+    for (uint32_t i = 0; i < JP_HOSTS; i++)
+        if (jp.host[i].where == where && jp.host[i].ip == ip)
+            return 1;
+    return 0;
+}
+
+static void test_hosts_of_a_full_group(void)
+{
+    enum { NET = 0xC0A818F6, MASK24 = 0xFFFFFF00 };
+    uint8_t mac[6] = {0x02, 0x6A, 0x6B, 0, 0, 0};
+    uint32_t ip[10], where[10];
+    size_t l;
+    setup();
+    jp_set_router(&jp, NET, MASK24);
+    for (uint32_t k = 0; k < 10u; k++) {
+        where[k] = k < 4u ? JP_TO_AIR : k < 8u ? JP_TO_NET : k == 8u ? JP_TO_AIR : JP_TO_USB;
+        ip[k] = where[k] == JP_TO_NET ? 0xC0A81800u + 10u + k : 0xA9FE0000u + 0x0100u * (k + 1u) + 7u;
+        mac[5] = (uint8_t)(k < 8u ? k % 4u : k);       /* (the same jank on both legs) */
+        mac[4] = (uint8_t)(k < 4u ? 0 : 1);
+        l = arp(fr, BC, mac, 2, mac, ip[k], ZERO, 0);
+        jp_input(&jp, fr, l, where[k], 0);
+    }
+    for (uint32_t k = 0; k < 10u; k++)
+        CHECK(host_known(ip[k], where[k]));
+}
+
 static void test_silent_until_link_heard(void)
 {
     static const uint8_t junk[8] = {'_', 'a', 's', 'd', 'p', '_', 'v', 1};
@@ -592,6 +623,7 @@ int main(void)
     test_arp_other();
     test_conflict();
     test_on_a_network();
+    test_hosts_of_a_full_group();
     test_silent_until_link_heard();
     test_alone_leaves();
     test_for_the_peer_alone();
