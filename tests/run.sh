@@ -88,19 +88,19 @@ fi
 "$OUT/test_lpx"
 "$CC" $FLAGS "$HERE/tests/test_lpnote.c" "$HERE/core/jank_lpnote.c" -o "$OUT/test_lpnote"
 "$OUT/test_lpnote"
-"$CC" $FLAGS "$HERE/tests/test_lpscales.c" "$HERE/core/jank_lpscales.c" -o "$OUT/test_lpscales"
+"$CC" $FLAGS "$HERE/tests/test_lpscales.c" "$HERE/core/jank_lpscales_dn2.c" -o "$OUT/test_lpscales"
 "$OUT/test_lpscales"
-"$CC" $FLAGS "$HERE/tests/test_lpapp.c" "$HERE/core/jank_lpapp.c" "$HERE/core/jank_lpsess.c" "$HERE/core/jank_lpsessapp.c" "$HERE/core/jank_lptrans.c" "$HERE/core/jank_lpstep.c" "$HERE/core/jank_lpmix.c" "$HERE/core/jank_lpnote.c" "$HERE/core/jank_lpscales.c" "$HERE/core/jank_lpx.c" -o "$OUT/test_lpapp"
+"$CC" $FLAGS "$HERE/tests/test_lpapp.c" "$HERE/core/jank_lpapp.c" "$HERE/core/jank_lpsess.c" "$HERE/core/jank_lpsessapp.c" "$HERE/core/jank_lptrans.c" "$HERE/core/jank_lpstep.c" "$HERE/core/jank_lpmix.c" "$HERE/core/jank_lpnote.c" "$HERE/core/jank_lpscales_dn2.c" "$HERE/core/jank_lpx.c" -o "$OUT/test_lpapp"
 "$OUT/test_lpapp"
-"$CC" $FLAGS "$HERE/tests/test_lpstep.c" "$HERE/core/jank_lpstep.c" "$HERE/core/jank_lpnote.c" "$HERE/core/jank_lpscales.c" "$HERE/core/jank_lpx.c" -o "$OUT/test_lpstep"
+"$CC" $FLAGS "$HERE/tests/test_lpstep.c" "$HERE/core/jank_lpstep.c" "$HERE/core/jank_lpnote.c" "$HERE/core/jank_lpscales_dn2.c" "$HERE/core/jank_lpx.c" -o "$OUT/test_lpstep"
 "$OUT/test_lpstep"
 "$CC" $FLAGS "$HERE/tests/test_lpmix.c" "$HERE/core/jank_lpmix.c" "$HERE/core/jank_lpx.c" "$HERE/core/jank_dn2live.c" "$HERE/core/jank_dn2live9.c" "$HERE/core/jank_dn2rpc.c" -o "$OUT/test_lpmix"
 "$OUT/test_lpmix"
-"$CC" $FLAGS "$HERE/tests/test_lpsess.c" "$HERE/core/jank_lpsess.c" "$HERE/core/jank_lpsessapp.c" "$HERE/core/jank_lptrans.c" "$HERE/core/jank_lpapp.c" "$HERE/core/jank_lpstep.c" "$HERE/core/jank_lpmix.c" "$HERE/core/jank_lpnote.c" "$HERE/core/jank_lpscales.c" "$HERE/core/jank_lpx.c" "$HERE/core/jank_dn2live.c" "$HERE/core/jank_dn2live9.c" "$HERE/core/jank_dn2rpc.c" -o "$OUT/test_lpsess"
+"$CC" $FLAGS "$HERE/tests/test_lpsess.c" "$HERE/core/jank_lpsess.c" "$HERE/core/jank_lpsessapp.c" "$HERE/core/jank_lptrans.c" "$HERE/core/jank_lpapp.c" "$HERE/core/jank_lpstep.c" "$HERE/core/jank_lpmix.c" "$HERE/core/jank_lpnote.c" "$HERE/core/jank_lpscales_dn2.c" "$HERE/core/jank_lpx.c" "$HERE/core/jank_dn2live.c" "$HERE/core/jank_dn2live9.c" "$HERE/core/jank_dn2rpc.c" -o "$OUT/test_lpsess"
 "$OUT/test_lpsess"
-"$CC" $FLAGS "$HERE/tests/test_lptrans.c" "$HERE/core/jank_lptrans.c" "$HERE/core/jank_lpsess.c" "$HERE/core/jank_lpsessapp.c" "$HERE/core/jank_lpapp.c" "$HERE/core/jank_lpstep.c" "$HERE/core/jank_lpmix.c" "$HERE/core/jank_lpnote.c" "$HERE/core/jank_lpscales.c" "$HERE/core/jank_lpx.c" -o "$OUT/test_lptrans"
+"$CC" $FLAGS "$HERE/tests/test_lptrans.c" "$HERE/core/jank_lptrans.c" "$HERE/core/jank_lpsess.c" "$HERE/core/jank_lpsessapp.c" "$HERE/core/jank_lpapp.c" "$HERE/core/jank_lpstep.c" "$HERE/core/jank_lpmix.c" "$HERE/core/jank_lpnote.c" "$HERE/core/jank_lpscales_dn2.c" "$HERE/core/jank_lpx.c" -o "$OUT/test_lptrans"
 "$OUT/test_lptrans"
-"$CC" $FLAGS "$HERE/tests/test_lpprefs.c" "$HERE/core/jank_lpprefs.c" "$HERE/core/jank_lpapp.c" "$HERE/core/jank_lpsess.c" "$HERE/core/jank_lpsessapp.c" "$HERE/core/jank_lptrans.c" "$HERE/core/jank_lpstep.c" "$HERE/core/jank_lpmix.c" "$HERE/core/jank_lpnote.c" "$HERE/core/jank_lpscales.c" "$HERE/core/jank_lpx.c" -o "$OUT/test_lpprefs"
+"$CC" $FLAGS "$HERE/tests/test_lpprefs.c" "$HERE/core/jank_lpprefs.c" "$HERE/core/jank_lpapp.c" "$HERE/core/jank_lpsess.c" "$HERE/core/jank_lpsessapp.c" "$HERE/core/jank_lptrans.c" "$HERE/core/jank_lpstep.c" "$HERE/core/jank_lpmix.c" "$HERE/core/jank_lpnote.c" "$HERE/core/jank_lpscales_dn2.c" "$HERE/core/jank_lpx.c" -o "$OUT/test_lpprefs"
 "$OUT/test_lpprefs"
 "$CC" $FLAGS "$HERE/tests/test_lpout.c" "$HERE/core/jank_lpout.c" -o "$OUT/test_lpout"
 "$OUT/test_lpout"
@@ -119,6 +119,30 @@ SYSINC="$("$CC" -print-resource-dir 2>/dev/null)/include"   # clang's own header
 "$OUT/test_lpunit"
 "$CC" $BASEFLAGS -DJLN_TRACKS=4 -DJLAPP_CLIPS=1 -I"$U" "$HERE/tests/test_lpunit.c" -o "$OUT/test_lpunit4"
 "$OUT/test_lpunit4"
+# The unit chosen at run time (JLAPP_UNIT_RT 1, jank_lpunit.h: one core on the FM-1 drives the FM-1 or a Digitone II, the User 2026-12-04): the same checks pass with jank's Digitone tests driving
+# jlunit_dn2 (tests/lprt_dn2.h) and the FM-1's driving its descriptor (tests/lpunit/lprt_fm1.h); the core built apart (the tests' shims never reach it), freestanding for the FM-1, -Wundef.
+RTO="$OUT/rtobj" && rm -rf "$RTO" && mkdir -p "$RTO/dn2" "$RTO/fm1"
+RTDN2=""
+for f in jank_lpapp jank_lpsess jank_lpsessapp jank_lptrans jank_lpclips jank_lpstep jank_lpmix jank_lpnote jank_lpscales_dn2 jank_lpx jank_dn2live jank_dn2live9 jank_dn2rpc; do
+    "$CC" $FLAGS -Wundef -DJLAPP_UNIT_RT=1 -c "$HERE/core/$f.c" -o "$RTO/dn2/$f.o"
+    RTDN2="$RTDN2 $RTO/dn2/$f.o"
+done
+for t in lpapp lpsess lptrans; do
+    "$CC" $FLAGS -DJLAPP_UNIT_RT=1 -include "$HERE/tests/lprt_dn2.h" "$HERE/tests/test_$t.c" $RTDN2 -o "$OUT/test_${t}_rt"
+    "$OUT/test_${t}_rt"
+done
+U="$OUT/lpunit_rt"
+rm -rf "$U" && mkdir -p "$U"
+cp "$HERE"/core/jank_lp{unit,str,act,app_int}.h "$HERE"/core/jank_dn2live.h "$HERE"/core/jank_lp{x,note,app,step,mix,clips,sess,trans}.[ch] "$HERE"/core/jank_lpsessapp.c "$HERE"/tests/lpunit/jank_lpscales.[ch] "$HERE"/tests/lpunit/lprt_fm1.h "$U"/
+FM1RT="-DJLAPP_UNIT_RT=1 -DJLCL_TRACKS=4 -DJLAPP_RECORD=1 -DJLAPP_ERASE=1 -DJLX_ONLY_X=1 -DJLAPP_FIXED_VEL=0 -DJLAPP_GRID=1 -DJLAPP_STEP_MUTE=1 -include $HERE/tests/lpunit/fm1_text.h"
+RTFM1=""
+for f in jank_lpx jank_lpnote jank_lpscales jank_lpstep jank_lpmix jank_lpapp jank_lpclips jank_lpsess jank_lpsessapp jank_lptrans; do
+    "$CC" -std=c11 -fsyntax-only -ffreestanding -nostdinc -isystem "$SYSINC" -Wall -Wextra -Werror -Wundef $FM1RT -I"$U" "$U/$f.c"
+    "$CC" $BASEFLAGS -Wundef $FM1RT -I"$U" -c "$U/$f.c" -o "$RTO/fm1/$f.o"
+    RTFM1="$RTFM1 $RTO/fm1/$f.o"
+done
+"$CC" $BASEFLAGS $FM1RT -I"$U" "$HERE/tests/test_lpunit.c" $RTFM1 -o "$OUT/test_lpunit_rt"
+"$OUT/test_lpunit_rt"
 "$CC" $FLAGS "$HERE/tests/test_dn2rpc.c" "$HERE/core/jank_dn2rpc.c" -o "$OUT/test_dn2rpc"
 "$OUT/test_dn2rpc"
 "$CC" $FLAGS "$HERE/tests/test_dn2live.c" "$HERE/core/jank_dn2live.c" "$HERE/core/jank_dn2live9.c" "$HERE/core/jank_dn2rpc.c" -o "$OUT/test_dn2live"

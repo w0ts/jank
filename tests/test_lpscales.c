@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Host tests of the Digitone's scale list (core/jank_lpscales.c). Exit status: the number of failed checks. */
+/* Host tests of the Digitone's scale list (core/jank_lpscales_dn2.c, under the core's names: jank_lpscales.h). Exit status: the number of failed checks. */
 #include <stdio.h>
 #include <string.h>
 #include "jank_lpscales.h"

@@ -35,13 +35,14 @@
 #include "jank_lpact.h"
 #include "jank_lpmix.h"
 #include "jank_lpnote.h"
-#if JLAPP_CLIPS
+#if JLAPP_HAS_CLIPS
 #include "jank_lpclips.h"               /* the Session page: the unit's clips (jank_lpunit.h) */
-#else
+#endif
+#if JLAPP_HAS_DN2
 #include "jank_lpsess.h"                /* the Session page: the Digitone's patterns */
 #endif
 #include "jank_lpstep.h"
-#if !JLAPP_CLIPS
+#if JLAPP_HAS_DN2
 #include "jank_lptrans.h"               /* the Digitone's transport (another unit has its own) */
 #endif
 #include "jank_lpx.h"
@@ -94,7 +95,7 @@ enum jlapp_tracks { JLAPP_TRACKS_OFF, JLAPP_TRACKS_TRIGGER, JLAPP_TRACKS_SELECT,
 
 /* the hosted devices that matter here, told apart by their USB product string (jank's: another unit tells its devices apart its own way, a Launchpad with jlx_model_find) */
 enum jlapp_role { JLAPP_OTHER, JLAPP_LPX, JLAPP_DN2 };
-#if !JLAPP_CLIPS
+#if JLAPP_HAS_DN2
 enum jlapp_role jlapp_role_from_name(const char *product);
 /* which of a device's USB-MIDI streaming interfaces is the one to use (0 = the first). The Launchpad X has only one (diag ifs:1: "DAW" and "MIDI" are its two
  * CABLES, not two interfaces), so 1 is clamped to that one; the cable matters, not the interface: usb_lp.c sends on cable 1, the MIDI port */
@@ -228,12 +229,15 @@ struct jlapp {
     uint8_t no_vel;                    /* the Launchpad's pads send no velocity (Mini MK3, MK2: always 127): fixed velocity whatever fixed_vel says */
     uint8_t dn2_seen;                  /* the Digitone's scale has been read since live control came up */
     uint8_t dn2_idx, dn2_root, dn2_has_root;   /* ... and what it said last: only a CHANGE of it is taken, so a scale chosen here is not undone by an unchanged reading */
-#if !JLAPP_CLIPS
+#if JLAPP_HAS_DN2
     uint8_t pat_reads_ok, pat_cue_ok;  /* the Digitone takes PATTERNS / PATTERN (not refused) */
     uint8_t chain_ok, live7;           /* ... CHAIN (not refused); its LIVE STATUS is protocol 7 (the patterns and the transport come with it) */
 #endif
     uint16_t track_held;               /* a bit for each track pad that is down */
     const struct jln_scale *scale;
+#if JLAPP_UNIT_RT
+    const struct jlunit *unit;         /* the unit this one drives (jank_lpunit.h) */
+#endif
     uint32_t now_ms, select_ms, hold_ms, why_ms;
     uint32_t sess_down_ms;
     uint32_t note_down_ms;
@@ -244,7 +248,7 @@ struct jlapp {
     uint8_t rh_prev;                   /* record_on before the press */
     uint8_t rh_track, rh_bar;          /* the track the ring began on; the bar's steps shown last */
     uint32_t rh_ms, rh_t1;             /* the press; the ring's start (or the clear's start) */
-#if !JLAPP_RECHOLD_UNIT
+#if JLAPP_HAS_RH_OWN
     uint8_t rh_pages, rh_seen;         /* the pages the track has; the pages read in (bit p) */
     uint8_t rh_cursor, rh_sent;        /* the next step to clear; how many clears have gone */
     uint8_t rh_busy_seen;              /* the Digitone's count of STEP refusals taken into account (low 8 bits) */
@@ -254,9 +258,12 @@ struct jlapp {
 #endif
     uint32_t record_busy_seen;         /* the Digitone's count of "GRID / STEP RECORDING is on" refusals already said */
     char msg[JLAPP_MSG_MAX];
-#if JLAPP_CLIPS
+#if JLAPP_UNIT_RT
+    struct jlcl clips;                 /* the Session page of a clips unit (the patterns one's: sess) */
+#elif JLAPP_CLIPS
     struct jlcl sess;                  /* the Session page: the unit's clips */
-#else
+#endif
+#if JLAPP_HAS_DN2
     struct jltr tr;                    /* who starts and stops: the Digitone or Jank (jank_lptrans.h; another unit: its own transport) */
     struct jlss sess;                  /* the Session page: the Digitone's patterns */
 #endif
@@ -266,8 +273,12 @@ struct jlapp {
     struct jlst step;
 };
 
-/* `scale` is one of jank_lpscales.h's (the page marks it) or any other */
+/* `scale` is one of jank_lpscales.h's (the page marks it) or any other; run time (JLAPP_UNIT_RT): one of the unit's list, and the unit it drives for good */
+#if JLAPP_UNIT_RT
+void jlapp_init(struct jlapp *a, const struct jlunit *unit, const struct jln_scale *scale);
+#else
 void jlapp_init(struct jlapp *a, const struct jln_scale *scale);
+#endif
 
 /* the clock the select overlay and the push lights run on: call before the other calls with the current time (a wrap of the 32 bits is fine). Session held for
  * JLAPP_SESSION_HOLD_MS opens the colour chart here (with its message): call it often while the Launchpad is up */
@@ -303,7 +314,7 @@ void jlapp_set_transport(struct jlapp *a, int playing);
 /* the session's beat in sixteenth notes (beat x 4), `known` 0 outside a session: the step modes' playhead runs on it while the transport runs (jank_lpstep.h) */
 void jlapp_set_beat(struct jlapp *a, int known, uint32_t tick16);
 /* a real-time byte (Start / Continue / Stop / clock) from the Digitone's USB MIDI: the playhead follows its own transport while its clock ticks (jank_lpstep.h) */
-#if !JLAPP_CLIPS                       /* (jank's: another unit's playhead runs on jlapp_set_beat) */
+#if JLAPP_HAS_DN2                      /* (jank's: another unit's playhead runs on jlapp_set_beat) */
 void jlapp_on_dn2_rt(struct jlapp *a, uint8_t byte);
 #endif
 /* The mixer screen (jank_lpmix.h): jlapp_mixer_wanted is 1 while it is on and live control is up (the firmware reads MIXER every JLMX_READ_MS then); jlapp_on_mixer takes the
@@ -330,11 +341,12 @@ size_t jlapp_pump_acts(struct jlapp *a, struct jlapp_act *out, size_t max);
 #if JLAPP_RECORD                       /* (a unit without Record, jank_lpunit.h, has nothing to tell) */
 void jlapp_set_record(struct jlapp *a, int ok, int bits_valid, uint8_t bits, uint32_t busy_count);
 #endif
-#if JLAPP_CLIPS
+#if JLAPP_HAS_CLIPS
 /* The clips page's news (jank_lpclips.h): every track's playing and queued slot and the slots that hold a pattern, and the scenes stored (bit n: scene n). The page shows
  * only this: call it whenever the clips change, right after a JLAPP_ACT_CLIP or SCENE was applied too */
 void jlapp_on_clips(struct jlapp *a, const struct jlcl_track t[JLCL_TRACKS], uint32_t scenes);
-#else
+#endif
+#if JLAPP_HAS_DN2
 /* The Session page (jank_lpsess.h). jlapp_session_due: the next read to send now (1 and *r filled; call again until 0), only while the page is shown and live control is up;
  * jlapp_on_patterns / jlapp_on_pattern take the Digitone's answers (jdl_take_patterns / jdl_take_pattern); jlapp_set_patterns says whether PATTERNS and PATTERN are taken
  * (jdl.patterns_ok, jdl.pattern_ok): a Digitone that refuses PATTERN says PATTERN: DN2 TOO OLD (then at each press) and its pads send nothing */
@@ -400,7 +412,7 @@ int jlapp_step_stale(struct jlapp *a);   /* 1 once: a pushed note played on a st
 size_t jlapp_release_acts(struct jlapp *a, struct jlapp_act *out, size_t max);
 
 /* a unit says every pass how often the Digitone has answered STEP with "queue full" (jdl.step_busy): a Record hold's clears in flight are sent again (JLAPP_RECHOLD) */
-#if JLAPP_RECHOLD && !JLAPP_RECHOLD_UNIT
+#if JLAPP_HAS_RH_OWN
 void jlapp_set_step_busy(struct jlapp *a, uint32_t busy);
 #endif
 

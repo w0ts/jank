@@ -4,7 +4,13 @@
  * with 4 tracks; the checks follow the configuration. Exit status: the number of failed checks. */
 #include <stdio.h>
 #include <string.h>
+#if JLAPP_UNIT_RT                      /* the run-time core (jank_lpunit.h JLAPP_UNIT_RT), built apart by tests/run.sh, driving the FM-1's descriptor: the same checks */
+#include "jank_lpapp_int.h"            /* (jlapp_say: the unity build sees it too) */
+#include "jank_lpscales.h"
+#include "lprt_fm1.h"
+#else
 #include "lpunit_unity.c"
+#endif
 
 static int fails, checks;
 #define CHECK(c)                                                  \
@@ -276,7 +282,7 @@ static void test_the_clips_page(void)
     CHECK(JLCL_TRACKS < 4u || (t_pad(&a, JLCL_TRACKS - 1u, 0, 100, o) == 1 && o[0].track == JLCL_TRACKS - 1u && o[0].note == 7));
     /* down: slots and scenes 9-16 */
     t_button(&a, JLX_TOP, TOP_DOWN, 127);
-    CHECK(a.sess.half == 1 && !strcmp(t_msg(&a), "SLOTS 9-16"));
+    CHECK(JLAPP_SESS_HALF(&a) == 1 && !strcmp(t_msg(&a), "SLOTS 9-16"));
     t_button(&a, JLX_TOP, TOP_DOWN, 127);
     CHECK(!strcmp(t_msg(&a), ""));
     jlapp_frame(&a, &f);
@@ -288,7 +294,7 @@ static void test_the_clips_page(void)
     CHECK(t_pad(&a, 7, 7, 100, o) == 1 && o[0].kind == JLAPP_ACT_SCENE && o[0].note == 8);
     t_pad(&a, 7, 7, 0, o);
     t_button(&a, JLX_TOP, TOP_UP, 127);
-    CHECK(a.sess.half == 0 && !strcmp(t_msg(&a), "SLOTS 1-8"));
+    CHECK(JLAPP_SESS_HALF(&a) == 0 && !strcmp(t_msg(&a), "SLOTS 1-8"));
     /* the scene buttons on the page: start / stop only, the unit's transport */
     CHECK(t_ev(&a, JLX_SIDE, 0, 0, JLAPP_SIDE_START_STOP, 127, o) == 1 && o[0].kind == JLAPP_ACT_TRANSPORT && !strcmp(t_msg(&a), "START"));
     jlapp_set_transport(&a, 1);

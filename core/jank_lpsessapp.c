@@ -3,7 +3,7 @@
  * the protocol-7 status). The unit's file: another unit has jank_lpclips.c instead (jank_lpunit.h JLAPP_CLIPS). */
 #include "jank_lpapp_int.h"
 
-void jlapp_page_init(struct jlapp *a)
+void jlapp_pats_init(struct jlapp *a)
 {
     jlss_init(&a->sess);
     a->pat_reads_ok = 1;
@@ -11,7 +11,7 @@ void jlapp_page_init(struct jlapp *a)
     a->chain_ok = 1;
 }
 
-void jlapp_page_open(struct jlapp *a, int live)
+void jlapp_pats_open(struct jlapp *a, int live)
 {
     if (live)
         jlss_open(&a->sess);
@@ -19,7 +19,7 @@ void jlapp_page_open(struct jlapp *a, int live)
         jlss_forget(&a->sess);
 }
 
-void jlapp_page_frame(const struct jlapp *a, struct jlx_frame *f) { jlss_frame(&a->sess, f); }
+void jlapp_pats_frame(const struct jlapp *a, struct jlx_frame *f) { jlss_frame(&a->sess, f); }
 
 /* the held pad let go: the chain built on it goes (CHAIN SET), or the playing pattern held alone clears the chain (CHAIN CLEAR) */
 static size_t session_release(struct jlapp *a, uint8_t pad, struct jlapp_act *out, size_t max)
@@ -54,7 +54,7 @@ static size_t session_release(struct jlapp *a, uint8_t pad, struct jlapp_act *ou
 }
 
 /* A pad of the Session page: the first one pressed cues its pattern (PATTERN how 0), which flashes at once; with it held, the others build a chain (jank_lpsess.h) */
-size_t jlapp_session_pad(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_act *out, size_t max)
+size_t jlapp_pats_pad(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_act *out, size_t max)
 {
     uint8_t pad = (uint8_t)(ev->row * 8u + ev->col), p = jlss_pattern_of_pad(&a->sess, ev->col, ev->row);
     char name[4];
@@ -90,6 +90,10 @@ size_t jlapp_session_pad(struct jlapp *a, const struct jlx_ev *ev, struct jlapp_
 
 int jlapp_session_due(struct jlapp *a, struct jlss_req *r)
 {
+#if JLAPP_UNIT_RT
+    if (JLU_CLIPS(a))
+        return 0;                      /* (a clips unit's page reads nothing) */
+#endif
     unsigned ok = (a->pat_reads_ok ? JLSS_OK_READS : 0u) | (a->pat_cue_ok ? JLSS_OK_CUE : 0u) | (a->chain_ok ? JLSS_OK_CHAIN : 0u) | (a->live7 ? JLSS_OK_LIVE7 : 0u);
     if (a->mode != JLAPP_MODE_SESSION || a->live_state != JDL_LIVE)
         return 0;

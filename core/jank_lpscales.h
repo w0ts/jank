@@ -1,27 +1,24 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The Digitone II's own scales (owner 2026-11-24: the Launchpad's scale follows the Digitone's, so it uses ITS list, in ITS order): 36 of them, index 0 Chromatic ("no
- * scale") .. 35. The index is the one the Digitone's live control uses (SCALE 50 reads it, SCALE SET 55 writes it). The intervals are stock OS 1.12's table as the
- * Digitone session read it (12-bit masks, bit k = the note k semitones above the root; read from the firmware's data, not measured on the unit). Pure, host-tested
- * (tests/test_lpscales.c). */
+/* The unit's scale list as the Launchpad core names it (docs/launchpad.md, "Using the core on another unit": another unit puts its own file here): jank's is the Digitone II's,
+ * jank_lpscales_dn2.h, under the core's names. JLS_COUNT, the JLS_ indexes below (a unit without one of them gives it JLS_COUNT) and the four functions. */
 #ifndef JANK_LPSCALES_H
 #define JANK_LPSCALES_H
-#include "jank_lpnote.h"
+#include "jank_lpscales_dn2.h"
 
-#define JLS_COUNT 36u
+#define JLS_COUNT JLS_DN2_COUNT
 
-/* the places the page's relative-scale pad needs (major <-> natural / harmonic / melodic minor, the two pentatonics) */
 enum jls_index {
-    JLS_CHROMATIC = 0,
-    JLS_MAJOR = 1,                     /* Ionian (Maj) */
-    JLS_MINOR = 6,                     /* Aeolian (Min) */
-    JLS_MINOR_PENTATONIC = 8,
-    JLS_MAJOR_PENTATONIC = 9,
-    JLS_MELODIC_MINOR = 10,
-    JLS_HARMONIC_MINOR = 11
+    JLS_CHROMATIC = JLS_DN2_CHROMATIC,
+    JLS_MAJOR = JLS_DN2_MAJOR,
+    JLS_MINOR = JLS_DN2_MINOR,
+    JLS_MINOR_PENTATONIC = JLS_DN2_MINOR_PENTATONIC,
+    JLS_MAJOR_PENTATONIC = JLS_DN2_MAJOR_PENTATONIC,
+    JLS_MELODIC_MINOR = JLS_DN2_MELODIC_MINOR,
+    JLS_HARMONIC_MINOR = JLS_DN2_HARMONIC_MINOR
 };
 
-unsigned jls_count(void);
-const struct jln_scale *jls_get(unsigned i);               /* NULL past the end */
-int jls_index_of(const struct jln_scale *s);               /* its place in the list, -1 if it is not one of them */
-unsigned jls_mask(unsigned i);                             /* the 12-bit interval mask of scale i (0 past the end) */
+static inline unsigned jls_count(void) { return jls_dn2_count(); }
+static inline const struct jln_scale *jls_get(unsigned i) { return jls_dn2_get(i); }
+static inline int jls_index_of(const struct jln_scale *s) { return jls_dn2_index_of(s); }
+static inline unsigned jls_mask(unsigned i) { return jls_dn2_mask(i); }
 #endif

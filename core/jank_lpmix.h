@@ -87,6 +87,9 @@ struct jlmx {
     uint32_t cue_tap_ms;               /* the last cue pad press ... */
     uint8_t cue_tap_track;             /* ... and its track (JLMX_NO_CUE_TAP: none) */
     uint32_t slide_serial, tick_ms;
+#if JLAPP_UNIT_RT
+    uint8_t tracks;                    /* the unit's tracks (JLN_TRACKS_OF): jlmx_init sets JLN_TRACKS, jlapp_init the unit's own */
+#endif
     struct jdl_mixer m;
     struct jlmx_held hold[JLMX_COLUMNS];
     struct jlmx_slide slide[JLMX_SLIDES];

@@ -40,6 +40,9 @@ void jlmx_init(struct jlmx *s)
     memset(s, 0, sizeof *s);
     s->view = JLMX_OVERVIEW;
     s->cue_tap_track = JLMX_NO_CUE_TAP;
+#if JLAPP_UNIT_RT
+    s->tracks = JLN_TRACKS;
+#endif
 }
 
 /* the value a fader view shows for a track, in place */
@@ -88,7 +91,7 @@ int jlmx_soloed(const struct jlmx *s, unsigned track) { return s->masks && track
 
 int jlmx_toggle(struct jlmx *s, unsigned track, int solo, uint32_t now_ms, struct jlmx_write *w)
 {
-    if (!s->masks || track >= 16u || JLN_NO_TRACK(track))
+    if (!s->masks || track >= 16u || JLN_NO_TRACK_OF(s, track))
         return 0;
     memset(w, 0, sizeof *w);
     toggle_mask(s, track, solo, w);
@@ -181,7 +184,7 @@ static void toggle_mask(struct jlmx *s, unsigned track, int solo, struct jlmx_wr
 int jlmx_press(struct jlmx *s, uint8_t x, uint8_t y, uint32_t now_ms, struct jlmx_write *w)
 {
     unsigned track = s->bank * JLMX_COLUMNS + x;
-    if (!s->have || x >= JLMX_COLUMNS || y >= PAD_ROWS || JLN_NO_TRACK(is_mute_solo(s->view) ? mute_solo_track(y, x) : track))   /* (a pad past the unit's last track: nothing) */
+    if (!s->have || x >= JLMX_COLUMNS || y >= PAD_ROWS || JLN_NO_TRACK_OF(s, is_mute_solo(s->view) ? mute_solo_track(y, x) : track))   /* (a pad past the unit's last track: nothing) */
         return 0;
     memset(w, 0, sizeof *w);
     if (s->view == JLMX_OVERVIEW) {
@@ -207,14 +210,14 @@ unsigned jlmx_pad_track(const struct jlmx *s, uint8_t x, uint8_t y)
     return is_mute_solo(s->view) ? mute_solo_track(y, x) : s->bank * JLMX_COLUMNS + x;
 }
 
-int jlmx_cued(const struct jlmx *s, unsigned track) { return track < JLN_TRACKS && (s->cue >> track) & 1u; }
+int jlmx_cued(const struct jlmx *s, unsigned track) { return track < JLN_TRACKS_OF(s) && (s->cue >> track) & 1u; }
 
 int jlmx_cue_press(struct jlmx *s, uint8_t x, uint8_t y, uint32_t now_ms, struct jlmx_write *w)
 {
     unsigned track = jlmx_pad_track(s, x, y);
     int overview_row = s->view == JLMX_OVERVIEW && y == JLMX_CUE_ROW;
     int screen_row = is_mute_solo(s->view) && y < MUTE_SOLO_ROWS && msc_group(y) == 2u;
-    if (x >= JLMX_COLUMNS || !(overview_row || screen_row) || JLN_NO_TRACK(track))
+    if (x >= JLMX_COLUMNS || !(overview_row || screen_row) || JLN_NO_TRACK_OF(s, track))
         return 0;
     if (s->cue_tap_track != track || (uint32_t)(now_ms - s->cue_tap_ms) >= JLMX_CUE_TAP_MS) {   /* the first tap (or a slow one): only remembered */
         s->cue_tap_track = (uint8_t)track;
@@ -370,13 +373,13 @@ static uint8_t column_colour(const struct jlmx *s, unsigned track, unsigned row,
     int lit;
     if (is_mute_solo(s->view)) {
         unsigned of = mute_solo_track((uint8_t)row, (uint8_t)(track % JLMX_COLUMNS));
-        if (row >= MUTE_SOLO_ROWS || JLN_NO_TRACK(of))
+        if (row >= MUTE_SOLO_ROWS || JLN_NO_TRACK_OF(s, of))
             return 0;                  /* (past the unit's last track: dark) */
         if (msc_group((uint8_t)row) == 2u)
             return jlmx_cued(s, of) ? JLMX_COLOR_CUE : JLMX_COLOR_NOCUE;
         return mute_solo_colour(s, of, msc_group((uint8_t)row) == 1u);
     }
-    if (JLN_NO_TRACK(track))
+    if (JLN_NO_TRACK_OF(s, track))
         return 0;
     if (s->view == JLMX_OVERVIEW) {    /* a value row opens its fader screen, in that fader's colour (Launchpad 95: Mixer.Volume / Pan / Sends, all MINT); then mute, solo */
         if (r <= OVERVIEW_LAST_VALUE_ROW)

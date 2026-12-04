@@ -22,4 +22,7 @@ unsigned jls_count(void);
 const struct jln_scale *jls_get(unsigned i);               /* NULL past the end */
 int jls_index_of(const struct jln_scale *s);               /* its place in the list, -1 if it is not one of them */
 unsigned jls_mask(unsigned i);                             /* bit k: the note k semitones above the root (0 past the end) */
+#if JLAPP_UNIT_RT
+extern const struct jlunit jlunit_fm1;                     /* the FM-1 as a run-time unit (as Optimist would give it): 15 tracks, clips, UNDO, its own Record ring, chords of 4 */
+#endif
 #endif

@@ -157,6 +157,9 @@ struct jlst_ctx {
     uint8_t chord_add;                 /* the unit can add a note to a step's chord (JDL_STEP_ADD: the FM-1 always, the Digitone while jdl.chord_ok): else a hold's later keys are ignored */
     uint8_t step_mute;                 /* the unit mutes a step (JLAPP_STEP_MUTE and the Digitone has not refused STEP MUTE: jlapp_set_step_mute): else a step pad press with Mute held does nothing */
     uint8_t deleting;                  /* the Delete scene button is held (owner 2026-11-24): a step pad press clears that step, whatever it held, and never sets one */
+#if JLAPP_UNIT_RT
+    uint8_t chord_max;                 /* the unit's chord size (struct jlunit; else JLAPP_CHORD_MAX) */
+#endif
 };
 
 void jlst_init(struct jlst *s, enum jlst_kind kind);
@@ -201,7 +204,7 @@ void jlst_set_clock(struct jlst *s, int running, uint32_t tick16);
 /* The Digitone's own MIDI transport (owner 2026-11-24: "the playhead is not shown" when the sequencer was started on the Digitone, not from Jank): a real-time byte it sent
  * (0xFA Start, 0xFB Continue, 0xFC Stop, 0xF8 clock). While its clock ticks the playhead follows IT (6 ticks a sixteenth from its Start), whoever started it; else Jank's
  * session beat (jlst_set_clock). Read-only and channel-free: real-time bytes carry no channel. */
-#if !JLAPP_CLIPS                       /* (jank's: the Digitone's clock) */
+#if JLAPP_HAS_DN2                      /* (jank's: the Digitone's clock) */
 void jlst_on_rt(struct jlst *s, uint8_t byte, uint32_t now_ms);
 #endif
 

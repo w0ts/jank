@@ -117,8 +117,13 @@ static size_t step_press(struct jlst *s, const struct jlst_ctx *c, unsigned k, s
 }
 
 #if JLAPP_CHORD_STEP
+#if JLAPP_UNIT_RT
+#define CHORD_MAX(c) ((c)->chord_max)  /* the unit's (struct jlunit) */
+#else
 #if JLAPP_CHORD_MAX > JDL_CHORD_NOTES
 #error "JLAPP_CHORD_MAX: at most JDL_CHORD_NOTES"
+#endif
+#define CHORD_MAX(c) JLAPP_CHORD_MAX
 #endif
 /* ---- the chord gesture: a melodic step pad HELD shows the step's notes on the keys, a key toggles its note ---- */
 
@@ -227,7 +232,7 @@ static size_t chord_key(struct jlst *s, const struct jlst_ctx *c, uint8_t note, 
             else if (st->listed)
                 st->note = st->chord[0];
         } else {
-            if (st->trig && st->notes >= JLAPP_CHORD_MAX) {
+            if (st->trig && st->notes >= CHORD_MAX(c)) {
                 s->say = JLST_SAY_CHORD_FULL;
                 return 0;
             }
@@ -372,7 +377,7 @@ static uint8_t quad_track(const struct jlst_ctx *c, uint8_t x, uint8_t y)
 {
     if (!c->lanes) {
         uint8_t t = (uint8_t)((QUAD - 1u - y) * QUAD + x);
-        return JLN_NO_TRACK(t) ? JLST_PAD_NONE : t;
+        return JLN_NO_TRACK_OF(c->n, t) ? JLST_PAD_NONE : t;
     }
     return jlst_lanes_track(x, y);
 }
@@ -818,7 +823,7 @@ static int loop_index(const struct jlst *s, unsigned len, unsigned step)
 /* the clock the playhead goes by, in sixteenths, and which one it is (0: none): the Digitone's own while its ticks come, else Jank's session beat */
 static unsigned base16(const struct jlst *s, uint32_t now_ms, uint32_t *base)
 {
-    if (!JLAPP_CLIPS && s->rt_run && (uint32_t)(now_ms - s->rt_last_ms) < JLST_RT_ALIVE_MS) {   /* (the Digitone's clock: jank's; another unit's playhead runs on jlapp_set_beat) */
+    if (JLAPP_HAS_DN2 && s->rt_run && (uint32_t)(now_ms - s->rt_last_ms) < JLST_RT_ALIVE_MS) {   /* (the Digitone's clock: jank's; another unit's playhead runs on jlapp_set_beat) */
         *base = s->rt_ticks / JLST_TICKS_PER_STEP;
         return 2;
     }
@@ -849,7 +854,7 @@ void jlst_on_push(struct jlst *s, uint8_t track, uint8_t step, uint32_t now_ms)
     }
 }
 
-#if !JLAPP_CLIPS
+#if JLAPP_HAS_DN2
 void jlst_on_rt(struct jlst *s, uint8_t byte, uint32_t now_ms)
 {
     if (byte == 0xFAu) {
