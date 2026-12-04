@@ -46,6 +46,8 @@ struct board {
 };
 
 extern const struct board *g_board;
+/* the VBUS sense pin in use: the table's, or -1 when board_init found nothing on it (the bare LCD-2, no PCB: board.c) */
+extern int8_t g_vbus_sense_gpio;
 
 /* first thing in app_main: the auto build tells the boards apart (board.c); the others keep their one table */
 void board_init(void);
@@ -85,7 +87,7 @@ const char *board_how(void);
 #define BOARD_CC_SDA_GPIO (g_board->cc_sda_gpio)
 #define BOARD_CC_INT_GPIO (g_board->cc_int_gpio)
 #define BOARD_HOST_EN_GPIO (g_board->host_en_gpio)
-#define BOARD_VBUS_SENSE_GPIO (g_board->vbus_sense_gpio)
+#define BOARD_VBUS_SENSE_GPIO (g_vbus_sense_gpio)
 #define BOARD_LINE_DETECT_GPIO (g_board->line_detect_gpio)
 #define BOARD_PUMP_GPIO (g_board->pump_gpio)
 #define BOARD_USBPORT_TUSB320 (g_board->usbport_tusb320)

@@ -2,9 +2,11 @@
 /* The boards' pin tables and, in the auto build, which board this is (board.h). The values are the ones board.h held
  * per build until 2026-11-22; their sources stay in the comments. */
 #include "board.h"
+#include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_flash.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 
 static const char *TAG = "board";
 
@@ -132,6 +134,40 @@ DRAM_ATTR const struct board *g_board = &MINI22;
 #endif
 
 static const char *s_how = "built for it";
+DRAM_ATTR int8_t g_vbus_sense_gpio = -1;
+
+/* VBUS sense is on the PCB (the moaudius's 10 k / 15 k divider on GPIO10); the bare LCD-2 leaves the pin open, and then USB
+ * never showed itself to a computer (usb.c's VBUS monitor kept the D+ pull-up off: the User, 2026-12-04, "jank does not
+ * appear for the manager"). A pin that follows the internal pull-up and then the pull-down has nothing on it: no VBUS sense,
+ * and the unit acts as a board with no port chip (usbport_moaudius.c does not open; usbrole's host-then-device rounds, as on
+ * the XIAO). With the PCB the 15 k to GND holds the pin against the ~45 k pulls. Not measured: a PCB unit started on its
+ * cell with the LCD-2's VBUS net left floating (the pin then sits near 0.8 V with the pull-up, at the input's threshold). */
+static void vbus_sense_check(void)
+{
+    int pin = g_board->vbus_sense_gpio;
+    gpio_config_t c = {.pin_bit_mask = 1ull << (pin < 0 ? 0 : pin), .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
+    int up, down;
+    g_vbus_sense_gpio = (int8_t)pin;
+    if (pin < 0)
+        return;
+    if (gpio_config(&c) != ESP_OK)
+        return;
+    esp_rom_delay_us(200);
+    up = gpio_get_level((gpio_num_t)pin);
+    c.pull_up_en = GPIO_PULLUP_DISABLE;
+    c.pull_down_en = GPIO_PULLDOWN_ENABLE;
+    if (gpio_config(&c) != ESP_OK)
+        return;
+    esp_rom_delay_us(200);
+    down = gpio_get_level((gpio_num_t)pin);
+    c.pull_down_en = GPIO_PULLDOWN_DISABLE;
+    if (gpio_config(&c) != ESP_OK)
+        ESP_LOGE(TAG, "VBUS sense pin %d: pulls not released", pin);
+    if (up && !down) {
+        g_vbus_sense_gpio = -1;
+        ESP_LOGI(TAG, "VBUS sense pin %d open (no PCB): not used", pin);
+    }
+}
 
 const char *board_how(void)
 {
@@ -164,10 +200,12 @@ void board_init(void)
         s_how = flash ? "flash 8 MB" : "default";
     }
     ESP_LOGI(TAG, "%s (%s; flash %lu MB, id %06lx)", g_board->name, s_how, (unsigned long)(flash >> 20), (unsigned long)id);
+    vbus_sense_check();
 }
 #else
 void board_init(void)
 {
     ESP_LOGI(TAG, "%s (built for it)", g_board->name);
+    vbus_sense_check();
 }
 #endif
