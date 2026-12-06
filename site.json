@@ -2,7 +2,7 @@
   "site": {"name": "Jank", "prefix": "jank", "repo": "https://github.com/w0ts/jank"},
   "nav": [
     {"href": "", "label": "About"},
-    {"href": "install.html", "label": "Install"},
+    {"href": "install.html", "label": "Installer"},
     {"href": "manager.html", "label": "Manager"},
     {"href": "devices.html", "label": "Devices"}
   ],
