@@ -159,7 +159,7 @@ static void test_programmer_sysex(void)
 static void test_other_models_start(void)
 {
     uint8_t out[64];
-    static const uint8_t mini[12] = {0x14, 0xF0, 0x00, 0x20, 0x14, 0x29, 0x02, 0x0D, 0x17, 0x0E, 0x01, 0xF7};
+    static const uint8_t mini[12] = {0x04, 0xF0, 0x00, 0x20, 0x04, 0x29, 0x02, 0x0D, 0x07, 0x0E, 0x01, 0xF7};   /* on its DAW port: cable 0 */
     static const uint8_t mk2[12] = {0x04, 0xF0, 0x00, 0x20, 0x04, 0x29, 0x02, 0x18, 0x07, 0x22, 0x00, 0xF7};   /* Session layout, its one port */
     static const uint8_t pro[36] = {0x14, 0xF0, 0x00, 0x20, 0x14, 0x29, 0x02, 0x10, 0x17, 0x21, 0x01, 0xF7,   /* Standalone mode */
                                     0x14, 0xF0, 0x00, 0x20, 0x14, 0x29, 0x02, 0x10, 0x17, 0x2C, 0x03, 0xF7,   /* Programmer layout */
@@ -350,6 +350,18 @@ static void test_mode_query(void)
 }
 
 /* the old Launchpads (first, S, Mini): names, numbers, plain-message setup, red / green lights */
+static void test_mini_mk3_cables(void)       /* measured on the Mini MK3 2026-12-06: Programmer mode only on the DAW port (cable 0), the lights on the MIDI port (cable 1) */
+{
+    uint8_t out[12], pkt[4];
+    struct jlx_frame shown, want;
+    CHECK(jlx_sysex(MINI, MINI->start, out) == 12 && out[0] == 0x04 && out[4] == 0x04 && out[8] == 0x07 && out[7] == 0x0D);
+    memset(&shown, 0, sizeof shown);
+    memset(&want, 0, sizeof want);
+    want.led[JLX_PAD0].color = 5;
+    CHECK(jlx_diff(MINI, &shown, &want, pkt, 4) == 1 && pkt[0] == 0x19);
+    CHECK(jlx_sysex(X, X->start, out) == 12 && out[0] == 0x14);               /* the X: both on cable 1 */
+}
+
 static void test_legacy(void)
 {
     uint8_t out[12], pkt[4 * JLX_LIGHT_MAX];
@@ -389,6 +401,7 @@ int main(void)
 {
     X0 = *X;
     X0.cable = 0;
+    X0.sx_cable = 0;
     test_model_find();
     test_setup();
     test_mode_query();
@@ -408,6 +421,7 @@ int main(void)
     test_forget_sends_all();
     test_diff_mk2();
     test_diff_pro_flash_by_sysex();
+    test_mini_mk3_cables();
     test_legacy();
     printf("test_lpx: %d checks, %d failed\n", checks, fails);
     return fails;
