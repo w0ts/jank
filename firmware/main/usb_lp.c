@@ -353,7 +353,7 @@ static void rx_lpx(const uint8_t p[4])
     }
     if (cin != CIN_NOTE_ON && cin != CIN_NOTE_OFF && cin != CIN_CC)
         return;
-    if (!jlx_decode(msg, &ev))
+    if (!jlx_decode(s_m, msg, &ev))
         return;
     g_hostdiag.pads++;
     jlapp_tick(&s_app, now_ms());

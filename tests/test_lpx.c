@@ -5,7 +5,7 @@
 #include <string.h>
 #include "jank_lpx.h"
 
-static const struct jlx_model *const X = &jlx_models[0], *const MINI = &jlx_models[1], *const MK2 = &jlx_models[2], *const PRO = &jlx_models[3];
+static const struct jlx_model *const X = &jlx_models[0], *const MINI = &jlx_models[1], *const MK2 = &jlx_models[2], *const PRO = &jlx_models[3], *const LEG = &jlx_models[4];
 static struct jlx_model X0;              /* the X on cable 0: the packets below as the manual writes them */
 
 static int fails, checks;
@@ -23,7 +23,7 @@ static struct jlx_ev dec(uint8_t s, uint8_t a, uint8_t b, int *ok)
     const uint8_t m[3] = {s, a, b};
     struct jlx_ev e;
     memset(&e, 0xEE, sizeof e);
-    *ok = jlx_decode(m, &e);
+    *ok = jlx_decode(X, m, &e);
     return e;
 }
 
@@ -103,18 +103,19 @@ static void test_numbers_round_trip(void)
 {
     for (uint32_t k = 0; k < JLX_MODELS; k++) {
         const struct jlx_model *m = &jlx_models[k];
-        uint8_t seen[128];
+        uint8_t seen[2][128];                                   /* (a Note and a CC may share a number: the old ones' scene 7 and CC 104) */
         memset(seen, 0, sizeof seen);
         for (uint32_t i = 0; i < JLX_LEDS; i++) {
             uint8_t n = jlx_number(m, i);
-            CHECK(n < 128 && !seen[n]);                         /* one number each */
-            seen[n] = 1;
+            const int is_note = i < JLX_TOP0 || (m->side_note && i >= JLX_SIDE0);
+            CHECK(n < 128 && !seen[is_note][n]);                /* one number each */
+            seen[is_note][n] = 1;
         }
         for (uint32_t i = 0; i < JLX_LOGO; i++) {               /* a light's number decodes back to the same pad or button */
             const int note = i < JLX_TOP0 || (m->side_note && i >= JLX_SIDE0);
             const uint8_t msg[3] = {note ? 0x90 : 0xB0, jlx_number(m, i), 100};
             struct jlx_ev e;
-            CHECK(jlx_decode(msg, &e));
+            CHECK(jlx_decode(m, msg, &e));
             CHECK(i >= JLX_TOP0 || (e.kind == JLX_PAD && e.row * 8u + e.col == i));
             CHECK(i < JLX_TOP0 || i >= JLX_SIDE0 || (e.kind == JLX_TOP && e.idx == i - JLX_TOP0));
             CHECK(i < JLX_SIDE0 || (e.kind == JLX_SIDE && e.idx == i - JLX_SIDE0));
@@ -135,9 +136,9 @@ static void test_model_find(void)
     CHECK(jlx_model_find("Launchpad MK2") == MK2);
     CHECK(jlx_model_find("Launchpad Pro") == PRO);
     CHECK(jlx_model_find("Launchpad Pro MK3") == NULL);         /* another protocol (header 0Eh) */
-    CHECK(jlx_model_find("Launchpad Mini") == NULL);            /* the red / green ones */
-    CHECK(jlx_model_find("Launchpad S") == NULL);
-    CHECK(jlx_model_find("Launchpad") == NULL);
+    CHECK(jlx_model_find("Launchpad Mini") == LEG);             /* the red / green ones */
+    CHECK(jlx_model_find("Launchpad S") == LEG);
+    CHECK(jlx_model_find("Launchpad") == LEG);
     CHECK(jlx_model_find("Digitone II") == NULL);
     CHECK(jlx_model_find("") == NULL && jlx_model_find(NULL) == NULL);
     CHECK(X->velocity && PRO->velocity && !MINI->velocity && !MK2->velocity);   /* the Mini MK3 and the MK2 send 127 */
@@ -348,6 +349,42 @@ static void test_mode_query(void)
     CHECK(jlx_sysex(X, X->query, out) == 12 && out[0] == 0x14 && out[4] == 0x14 && out[8] == 0x16);
 }
 
+/* the old Launchpads (first, S, Mini): names, numbers, plain-message setup, red / green lights */
+static void test_legacy(void)
+{
+    uint8_t out[12], pkt[4 * JLX_LIGHT_MAX];
+    struct jlx_frame shown, want;
+    struct jlx_ev e;
+    const uint8_t top_left[3] = {0x90, 0x00, 127}, scene3[3] = {0x90, 0x28, 127}, cc[3] = {0xB0, 107, 127}, bad_pad[3] = {0x90, 0x39, 127};
+    CHECK(jlx_model_find("Launchpad") == LEG && jlx_model_find("Launchpad S") == LEG && jlx_model_find("Launchpad Mini") == LEG && jlx_model_find("Launchpad Mini MIDI 1") == LEG);
+    CHECK(jlx_model_find("Launchpad Mini MK3") == MINI && jlx_model_find("Launchpad MK2") == MK2 && jlx_model_find("Launchpad X") == X && jlx_model_find("Launchpad Pro") == PRO);
+    CHECK(!jlx_model_find("Launchpad Pro MK3") && !jlx_model_find("Launchpad Open") && !jlx_model_find("Launchkey Mini") && !jlx_model_find("Launchpad SX"));
+    CHECK(jlx_number(LEG, JLX_PAD0 + 56) == 0 && jlx_number(LEG, JLX_PAD0 + 0) == 112 && jlx_number(LEG, JLX_PAD0 + 7) == 119 && jlx_number(LEG, JLX_PAD0 + 63) == 7);
+    CHECK(jlx_number(LEG, JLX_TOP0) == 104 && jlx_number(LEG, JLX_TOP0 + 7) == 111 && jlx_number(LEG, JLX_SIDE0) == 8 && jlx_number(LEG, JLX_SIDE0 + 7) == 120);
+    CHECK(jlx_decode(LEG, top_left, &e) && e.kind == JLX_PAD && e.row == 7 && e.col == 0 && e.value == 127);
+    CHECK(jlx_decode(LEG, scene3, &e) && e.kind == JLX_SIDE && e.idx == 2);
+    CHECK(jlx_decode(LEG, cc, &e) && e.kind == JLX_TOP && e.idx == 3);
+    CHECK(!jlx_decode(LEG, bad_pad, &e));                                   /* (column 9) */
+    CHECK(jlx_sysex(LEG, LEG->start, NULL) == 8 && jlx_sysex(LEG, LEG->start, out) == 8);
+    CHECK(out[0] == 0x0B && out[1] == 0xB0 && out[2] == 0 && out[3] == 0 && out[4] == 0x0B && out[5] == 0xB0 && out[6] == 0 && out[7] == 0x28);
+    jlx_forget(&shown);
+    memset(&want, 0, sizeof want);
+    memcpy(&shown, &want, sizeof shown);
+    want.led[JLX_PAD0 + 56] = (struct jlx_led){5, 0, JLX_STATIC};           /* palette 5 = red: red 3, green 0 */
+    CHECK(jlx_diff(LEG, &shown, &want, pkt, 8) == 1 && pkt[0] == 0x09 && pkt[1] == 0x90 && pkt[2] == 0 && pkt[3] == 3 + 12);
+    want.led[JLX_PAD0 + 56] = (struct jlx_led){21, 0, JLX_STATIC};          /* 21 = green: 16 x 3 + 12 */
+    want.led[JLX_TOP0 + 2] = (struct jlx_led){13, 0, JLX_FLASH};            /* yellow flashing: 16 x 3 + 3 + 8, a CC */
+    want.led[JLX_SIDE0] = (struct jlx_led){0, 0, JLX_STATIC};
+    CHECK(jlx_diff(LEG, &shown, &want, pkt, 8) == 2);
+    CHECK(pkt[0] == 0x09 && pkt[3] == 48 + 12 && pkt[4] == 0x0B && pkt[5] == 0xB0 && pkt[6] == 106 && pkt[7] == 48 + 3 + 8);
+    want.led[JLX_LOGO] = (struct jlx_led){5, 0, JLX_STATIC};
+    CHECK(jlx_diff(LEG, &shown, &want, pkt, 8) == 0);                       /* no logo light */
+    memset(&want, 0, sizeof want);
+    memset(&shown, 0, sizeof shown);
+    shown.led[JLX_PAD0 + 1].color = 5;
+    CHECK(jlx_diff(LEG, &shown, &want, pkt, 8) == 1 && pkt[3] == 12);       /* off: 12, not 0 (the copy and clear flags) */
+}
+
 int main(void)
 {
     X0 = *X;
@@ -371,6 +408,7 @@ int main(void)
     test_forget_sends_all();
     test_diff_mk2();
     test_diff_pro_flash_by_sysex();
+    test_legacy();
     printf("test_lpx: %d checks, %d failed\n", checks, fails);
     return fails;
 }
