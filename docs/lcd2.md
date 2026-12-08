@@ -126,7 +126,7 @@ pixels each); the ABOUT screen's UI LOOP row is there to measure it on the board
    The demo passes reset -1, so the firmware does too; check on the bench by pressing BOOT while the screen shows
    something.
 2. Which landscape orientation is upright: the first guess was upside down on the board (the User, 2026-12-08); the
-   180-degree turn (X off, Y on) is not yet seen on the panel.
+   180-degree turn (X off, Y on) is upright (the User saw it on LCD1, 2026-12-08).
 3. The panel's maximum SPI clock on this board: the demo runs 80 MHz; 40 MHz is the firmware's choice, not tested.
 4. The wiki page is silent on pins; it calls the USB port "Type-C" in the text and "USB Type-A" in the specification
    table (the schematic has a 16-pin USB-C).
