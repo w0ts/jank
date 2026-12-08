@@ -4,14 +4,15 @@
     {"href": "", "label": "About"},
     {"href": "install.html", "label": "Installer"},
     {"href": "manager.html", "label": "Manager"},
+    {"href": "manual.html", "label": "Manual"},
     {"href": "devices.html", "label": "Devices"}
   ],
   "checks": [
-    {"run": "for f in index install devices jank; do python3 scripts/inline_ui.py \"site/src/$f.html\" -o \"$WORK/$f.html\" && cmp -s \"$WORK/$f.html\" \"site/$f.html\" || { echo \"site/$f.html is not what make page makes from site/src: run make page\" >&2; exit 1; }; done",
+    {"run": "for f in index install devices manual jank; do python3 scripts/inline_ui.py \"site/src/$f.html\" -o \"$WORK/$f.html\" && cmp -s \"$WORK/$f.html\" \"site/$f.html\" || { echo \"site/$f.html is not what make page makes from site/src: run make page\" >&2; exit 1; }; done",
      "why": "site/ is committed (the firmware embeds site/jank.html): it must be what make page makes"}
   ],
   "build": [
-    {"copy": ["site/index.html", "site/install.html", "site/devices.html"],
+    {"copy": ["site/index.html", "site/install.html", "site/devices.html", "site/manual.html"],
      "why": "the w0ts header goes into their <!--w0ts:header-->"},
     {"copy": "site/jank.html", "as": "manager.html", "switcher": true,
      "why": "the Manager page keeps its own header (connect button, the hosted-page link): the firmware embeds the same file, which loads nothing from outside; the site's copy gets the switcher"},

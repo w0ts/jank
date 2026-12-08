@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jank · Manual</title>
+<meta name="description" content="Using Jank, Optimist and Wishes gear as a USB host: the USB hub it needs and why, the hubs known to work.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23000'/%3E%3Cg transform='translate(2.7 6.2) scale(1.4)' fill='none' stroke='%23A06CF0' stroke-width='2'%3E%3Crect x='1' y='1' width='10' height='6' rx='1.5'/%3E%3Crect x='8' y='7' width='10' height='6' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://w0ts.github.io/site-style/common.css">
+<style>
+:root { --accent: #9770c6; --accent-text-l: #8253ba; --accent-text-d: #a380d0; }
+</style>
+<!--w0ts:switcher-->
+</head>
+<body>
+<main>
+  <!--w0ts:header-->
+
+  <section id="usb-hub">
+    <h2>The USB hub for host mode</h2>
+    <p>In host mode a Jank device, an FM-1 running <a href="https://github.com/w0ts/optimist">Optimist</a> or the Jank of the <a href="https://w0ts.github.io/dn2-wishes/controller.html">Wishes controller</a> is the computer of a small USB setup: a Novation Launchpad X, a Digitone II with Wishes, other USB MIDI gear. None of these hosts gives 5 V on its USB port. So the gear needs a hub of a special kind: one that powers its own upstream cable, the host's side, as well as its ports.</p>
+
+    <h3>What the hub must have</h3>
+    <ul>
+      <li><b>Its own USB-C plug or cable for the host</b> (the upstream side). On a jank usbusb, a bare XIAO or an FM-1, the hub's plug goes straight into the host.</li>
+      <li><b>A power input</b>: a USB-C PD port for a charger, on most hubs labelled PD. The hub passes that power up its plug to the host and to the gear on its ports.</li>
+      <li><b>USB-A ports</b> for the gear (the Launchpad, the Digitone).</li>
+      <li><b>Few extras.</b> A hub with USB ports only is best. A dock's card reader, network or video adapter shows up as more USB devices, and the hosts have few channels to spare (below).</li>
+    </ul>
+    <p><b>One hub, no hub behind a hub.</b> The FM-1 takes one hub of up to seven ports and uses one device on it at a time. Jank's USB controller has 8 channels: the hub takes 2, the Launchpad 3, the Digitone 3, so with both on the hub the Digitone's USB audio is not used.</p>
+
+    <h3>Why the 5 V matters</h3>
+    <ul>
+      <li><b>Jank:</b> a bare XIAO takes its own 5 V from the hub's upstream cable (or from 5 V on its 5V pin). The jank moaudius's TO DEVICE port gives no power: bus-powered gear needs its own supply or a powered hub (<a href="https://github.com/w0ts/jank/blob/main/docs/usb.md#host-mode">docs/usb.md</a>).</li>
+      <li><b>Optimist:</b> the FM-1 gives its USB port no power, so the hub must bring it up the cable (<a href="https://w0ts.github.io/optimist/webapp/launchpad/hardware.html">the Launchpad's hardware page</a>).</li>
+      <li><b>Wishes:</b> the Digitone II connects only when it sees 5 V on its USB cable. Its USB chip has no way to pretend otherwise, so no firmware change can avoid the powered hub (<a href="https://github.com/w0ts/dn2-wishes/blob/main/docs/design/system/usb-no-vbus.md">usb-no-vbus.md</a>).</li>
+    </ul>
+
+    <h3>Hubs known to work</h3>
+    <ul>
+      <li><b>Sitecom USB-C hub</b>, from Action (<a href="https://www.action.com/nl-be/p/3208394/sitecom-usb-c-hub/">action.com, item 3208394</a>): tried, works fine.</li>
+      <li><b>This USB-C hub on Amazon</b> (<a href="https://www.amazon.de/dp/B0GJRW5Z9F?th=1">amazon.de, B0GJRW5Z9F</a>): tried, works fine.</li>
+      <li><b>A 4-in-1 USB-C hub</b> (<a href="https://www.aliexpress.com/item/1005006955083287.html">AliExpress</a>, colour <em>TYPE C PD 60W</em>): its own USB-C plug, a PD 60 W input, three USB-A ports. Listed by Optimist for the FM-1 with a Launchpad X.</li>
+    </ul>
+    <p><b>Finding one is a bit hit and miss.</b> A cheap 4-in-1 USB-C hub tried with Jank did not work at all. A USB-C hub or dock made for laptops seems to work, so start there. A small laptop dock with a PD input also works (the dock's own plug into the host; on a bare XIAO through a USB-C coupler). Jank learns to leave a dock's extra parts alone: when they take the channels a Launchpad or a Digitone needs, it notes them and restarts once. That learning has not been tried on hardware yet.</p>
+  </section>
+</main>
+</body>
+</html>

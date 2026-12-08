@@ -32,7 +32,7 @@ flash: $(FLASH_DEPS)
 build:
 	cd $(FW) && bash scripts/build.sh auto
 
-page: site/jank.html site/index.html site/install.html site/devices.html
+page: site/jank.html site/index.html site/install.html site/devices.html site/manual.html
 
 site/jank.html: site/src/jank.html $(wildcard ui/*) scripts/inline_ui.py
 	python3 scripts/inline_ui.py site/src/jank.html -o site/jank.html
@@ -42,6 +42,9 @@ site/index.html: site/src/index.html ui/common.css scripts/inline_ui.py
 
 site/install.html: site/src/install.html ui/common.css ui/beatw.js ui/midiota.js ui/flavour.js scripts/inline_ui.py
 	python3 scripts/inline_ui.py site/src/install.html -o site/install.html
+
+site/manual.html: site/src/manual.html ui/common.css scripts/inline_ui.py
+	python3 scripts/inline_ui.py site/src/manual.html -o site/manual.html
 
 site/devices.html: site/src/devices.html $(wildcard site/src/devparts/*) ui/common.css scripts/inline_ui.py scripts/photo_todo.py
 	python3 scripts/inline_ui.py site/src/devices.html -o site/devices.html
