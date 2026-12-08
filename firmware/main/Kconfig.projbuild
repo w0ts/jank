@@ -19,7 +19,7 @@ menu "jank"
     config JANK_LCD_MIRROR_X
         bool "LCD2: mirror the landscape picture left to right"
         depends on JANK_BOARD_LCD2 || JANK_BOARD_AUTO
-        default y
+        default n
         help
             Which of the four landscape orientations puts the picture upright for the way the board is held is not known
             until it is on a bench (docs/lcd2.md, UNVERIFIED): these two switches turn it without touching the code.
@@ -27,7 +27,7 @@ menu "jank"
     config JANK_LCD_MIRROR_Y
         bool "LCD2: mirror the landscape picture top to bottom"
         depends on JANK_BOARD_LCD2 || JANK_BOARD_AUTO
-        default n
+        default y
 
     config JANK_UI_BENCH
         bool "XIAO UI bench: a 128 x 64 I2C OLED on D4 / D5 and four buttons on D3 / D8 / D9 / D10"

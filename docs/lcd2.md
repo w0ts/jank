@@ -98,8 +98,9 @@ From the demo's `display_init` (`06_lvgl_example/main/main.c`): SPI2, mode 0, 8-
 `esp_lcd_new_panel_st7789` with `LCD_RGB_ELEMENT_ORDER_RGB`, 16 bits per pixel, `esp_lcd_panel_invert_color(true)`,
 display on. The demo's LVGL has `CONFIG_LV_COLOR_16_SWAP=y`, i.e. the panel wants the high byte first: `lcd.c` swaps the
 foreground colour once. The controller is an ST7789T3 (wiki: "Embedded with ST7789T3 driver chip, using SPI interface").
-Portrait is 240 x 320; landscape is `swap_xy(true)` plus the mirror switches `JANK_LCD_MIRROR_X` (default on) and
-`JANK_LCD_MIRROR_Y` (default off).
+Portrait is 240 x 320; landscape is `swap_xy(true)` plus the mirror switches `JANK_LCD_MIRROR_X` (off) and
+`JANK_LCD_MIRROR_Y` (on): turned 180 degrees from the first guess (X on, Y off) after the User saw the screen upside down
+(2026-12-08); set in `sdkconfig.lcd2` and `sdkconfig.auto` as well as the Kconfig defaults.
 
 Colours: the palette in `core/jank_lcd.h` (`JLC_PALETTE`, the RGB of `ui/lcd2.js`), converted to RGB565 once in `core/jank_lcd.c`. Nothing is
 measured on the panel: the colours as it shows them, its gamma and viewing angle are unknown (the values are the sRGB design values).
@@ -124,8 +125,8 @@ pixels each); the ABOUT screen's UI LOOP row is there to measure it on the board
    is wired to GPIO0, the BOOT button: pressing NO would then reset the panel (and the 10 k R14 / C30 are on that net).
    The demo passes reset -1, so the firmware does too; check on the bench by pressing BOOT while the screen shows
    something.
-2. Which landscape orientation is upright for the way the board is held (the mirror switches exist for it). Not derivable
-   from the documents read.
+2. Which landscape orientation is upright: the first guess was upside down on the board (the User, 2026-12-08); the
+   180-degree turn (X off, Y on) is not yet seen on the panel.
 3. The panel's maximum SPI clock on this board: the demo runs 80 MHz; 40 MHz is the firmware's choice, not tested.
 4. The wiki page is silent on pins; it calls the USB port "Type-C" in the text and "USB Type-A" in the specification
    table (the schematic has a 16-pin USB-C).
