@@ -14,7 +14,9 @@
 #define USB_AUDIO_H
 #include <stddef.h>
 #include <stdint.h>
+#ifdef ESP_PLATFORM                    /* the host tests (tests/test_uac_desc.c) include this header for its descriptor macros */
 #include "esp_err.h"
+#endif
 
 #define UAC_RATE 44100u
 #define UAC_EP_SIZE 92u                 /* 46 samples of 2 bytes, mono (third_party/esp_tinyusb-uac2.patch says the same) */
@@ -67,7 +69,9 @@ struct uac_stats {
 
 /* The ring and the mapping are the tracker task's: it calls these from one task. */
 /* The tracker's ring: 186 ms in PSRAM, else 93 ms internal. Before it, audio is dropped. beat_start calls it once. */
+#ifdef ESP_PLATFORM
 esp_err_t uac_ring_start(void);
+#endif
 uint32_t uac_epoch(void);               /* changes when the stream opens or closes, or the ring fell over 1 s behind */
 /* Starts again from the newest sample: the ring is emptied, sample 0 is the next one that arrives. */
 void uac_restart(void);
