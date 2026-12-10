@@ -17,6 +17,15 @@
 #ifndef JK_DN2_AUDIO
 #define JK_DN2_AUDIO 1
 #endif
+/* The headphone DAC (docs/dn2-dac.md): a TLV320DAC3100 on I2S plays the Digitone's 48 kHz stereo stream, on a board whose table has `dac`
+ * (the N16R8 MINI). 0: the old behaviour, byte for byte (no DAC fields in the board table, dn2dac.c compiles to nothing, usb_uac_host.c
+ * as it was). 1 on a board with dac = 0, or with no DAC answering at its address: nothing runs (no I2S, no task). */
+#ifndef JK_DN2_DAC
+#define JK_DN2_DAC 1
+#endif
+#if JK_DN2_DAC && !JK_DN2_AUDIO
+#error "JK_DN2_DAC needs JK_DN2_AUDIO (the Digitone's stream is what it plays)"
+#endif
 
 /* usb_hostlib.c: the USB Host Library, installed once; its event task */
 esp_err_t usb_hostlib_start(void);

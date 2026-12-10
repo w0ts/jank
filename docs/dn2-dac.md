@@ -1,6 +1,10 @@
 # Headphone output for the cue box: a TLV320DAC3100 I2S DAC on the Digitone's audio (design, 2026-11-29)
 
-Design stage only. Nothing here is built, run or flashed; no hardware was touched. Branch `claude/dn2-dac`, from `claude/dn2-fs-audio`
+**State 2026-12-10:** S1-S3 (the op lists, the volume curve, the ring) are on main, host-tested. **S0-lite and S4 are done for the
+ESP32-S3-N16R8 MINI** (section 1.4; the board fields, `JK_DN2_DAC`, `firmware/main/dn2dac.c`, the tap in `usb_uac_host.c`): compiled in the
+auto image, **not run on a unit yet** (the bench steps H1-H6 of section 6). The XIAO and the Super Mini plans below are not built.
+
+Design stage (2026-11-29) below. Branch `claude/dn2-dac`, from `claude/dn2-fs-audio`
 (the Digitone II's full-speed audio into jank). Marks: **[D]** read in a file or datasheet of this session (the source is named),
 **[I]** inferred, **[O]** open (needs a measurement or the User). Sources:
 
@@ -43,8 +47,9 @@ DAC's **analog headphone gain**, set from the DN2, with the data path at full sc
 ### 1.1 The DAC board [D: PIN unless marked]
 
 Edge header (photo-read by the User, **[I]**): `VIN GND SCL SDA DIN WSEL BCK MCLK SPK- SPK+`; other edge `BIAS AIN1 AIN2 IO RST HPR HPL MIC`.
-VIN 3.3 .. 5 V (speaker output needs 5 V; headphones need not); SCL / SDA have 10 k pull-ups on the board (to which rail: **[O]**, the I2S data
-lines are 3.3 V logic); MCK optional ("the driver can use BCK as the PLL input"); RST "must be toggled low to high before use"; IO is a spare
+VIN 3.3 .. 5 V (speaker output needs 5 V; headphones need not); SCL / SDA have 10 k pull-ups on the board, **R8 / R9 to the output of the
+board's own AP2127K-3.3 regulator** (3.3 V logic, safe for the S3; the I2S data lines are 3.3 V logic too), and RST has a 10 k pull-up **R1** to the
+same rail; SPKVDD is VIN [D: Adafruit's schematic rev B, as read for the 2026-12-10 wiring; this closes the earlier open item on the pull-up rail]; MCK optional ("the driver can use BCK as the PLL input"); RST "must be toggled low to high before use"; IO is a spare
 codec GPIO (interrupt); the jack is for 16 ohm headphones, "disable the speaker for best quality"; the mic contact has a back jumper. I2C
 address **0x18** [D: ADA `TLV320DAC3100_I2CADDR_DEFAULT`; TI "I2C address 001 1000", always a slave].
 
@@ -108,6 +113,40 @@ table and the Super Mini is *not* a mini 2.2 [D: board.c]; nothing is shared at 
 are its own on-board parts: an RGB LED (reported on GPIO48) and BOOT on GPIO0 [I: common to these boards, **[O]** check the maker's sheet];
 GPIO1 and 2 are plain pads [I]. No existing jank code touches 1, 2, 10-13 on a board that has no LCD, no CC chip and no LINE IN [D: board.c tables].
 I2S through the GPIO matrix at BCLK 3.072 MHz is well inside the matrix's range [I].
+
+### 1.4 ESP32-S3-N16R8 MINI (board name `n16r8`, in the auto image) — built 2026-12-10
+
+The wiring the owner approved on 2026-12-10, pins from the maker's drawing [D: the brief of 2026-12-10; the pads are not re-measured here].
+The table `N16R8` in `firmware/main/board.c` is chosen at run time by the flash's JEDEC id b3 4018; every other table has `dac = 0` and -1.
+
+| DAC pin | N16R8 GPIO | firmware |
+|---|---|---|
+| VIN / GND | VIN pad / GND | - |
+| SDA | **21** | `dac_sda`; the DAC's own I2C bus (the board has no shared one), 100 kHz, address 0x18 |
+| SCL | **18** | `dac_scl` |
+| BCK | **13** | `dac_bck`: I2S master, 3.072 MHz |
+| WSEL | **15** | `dac_ws`: 48 kHz |
+| DIN | **17** | `dac_din`: 32-bit stereo, Philips |
+| RST | **16** | `dac_rst`: driven **low by `board_init` at every start**, before any I2C or I2S (after a restart or an update the DAC stays in reset), then the toggle (>= 100 ms low, high, 10 ms) in `dn2dac_start` |
+| MCLK | **11** | `dac_mclk_low`: an output held **low** for good, never clocked (the PLL runs from BCLK) |
+| SPK- / SPK+ | not connected | the class-D amplifier stays off (headphones only, the owner's ruling) |
+
+What runs [D: the code; nothing of it measured on a unit]: only in USB host mode, `usb.c` calls `dn2dac_start` before the audio client. No ACK at 0x18:
+the bus is deleted, RST is held low, no I2S, no task, and the audio client does not start for the DAC (the board's `host_audio` stays 0). An ACK: I2S
+starts clocking zeros, a task (`dac`, core 0, priority 20, 3 KB stack) runs the sequence of section 2 and the start-up level (`DN2DAC_START_CC` 64 with
+`ceil` 12: code 64, about -32 dB [I]; never full volume), then plays 64-frame blocks from the ring (768 frames, PSRAM; target 192). It waits for the
+ring to reach the target before playing (at the start and after every underrun; meanwhile the underrun's fade ends and zeros follow: `jdr_fade`, added
+to `core/jank_dacring` with a host test), and after 100 ms with no packet it applies the runtime mute, undone before the next real block.
+The audio client taps a stream only when it is 48 kHz, 2 channels, 4-byte subframes (the Digitone's): the packet bytes go into the ring as they are.
+On a board with `host_audio` 0 the tracker's `struct work` (8.8 KB) is then not made; the diag's `uac_peak` comes from the raw frames' top 16 bits.
+`dn2dac_set_level(cc)` is the entry point for S5. Not done (S6): `status` fields; `dn2dac_stats` exists for them.
+`JK_DN2_DAC` is 1 by default (`usb_host_mode.h`); `JANK_DN2_DAC=0 scripts/build.sh auto` (a variant of its own: CMake reads it when the build is
+configured) leaves the DAC files out and defines it 0, the image as before (built 2026-12-10: the same code and RAM sizes as main 92348a1; .rodata
++16 B, the longer build path in assert strings).
+Cost [D: `esp_idf_size` of the auto image, main 92348a1 vs this]: image 0x18f5e0 -> 0x1946d0 (+20.7 KB, flash .text +15.0 KB, .rodata +5.3 KB);
+static internal RAM +1060 B (.bss +624, .data +56, IRAM code +380: the I2S driver's interrupt code), 41.9 KB of static D/IRAM left. At run time,
+only on a board whose DAC answers in host mode: ring 6 KB (PSRAM), DMA 2 KB + task stack 3 KB (internal) [I: from the code]; the tracker's 8.8 KB
+`struct work` is not made there. **[O] H5**: the internal heap with the Digitone + a Launchpad + a hub on the N16R8.
 
 ## 2. TLV320DAC3100: the init sequence
 
@@ -270,11 +309,11 @@ the compile of the boards it touches; the one full run happens after the merge o
 
 | stage | content | proof | hours [I] |
 |---|---|---|---|
-| S0 | board fields, `supermini` entry, Kconfig choice, `sdkconfig.supermini`, `build.sh` case, `JK_DN2_DAC` flag | compile both boards (below) | 2 |
+| S0 | board fields, `supermini` entry, Kconfig choice, `sdkconfig.supermini`, `build.sh` case, `JK_DN2_DAC` flag. **S0-lite done 2026-12-10 for the N16R8** (fields + flag, plus `dac_mclk_low`; no Super Mini, no XIAO DAC) | compile both boards (below) | 2 |
 | S1 | `core/jank_tlvdac.[ch]`: init / mute / volume op lists as pure functions; `tests/test_tlvdac.c` with a fake I2C bus: page register written only on change; order (HP power 1.31 before DAC power 0.63; unmute last); route is 0x44 never 0x88; digital volume regs 0x41 / 0x42 only ever 0; PLL registers equal TI Table 6-28; every register address is in TI's map | host test | 3 |
 | S2 | `core/jank_dacvol.[ch]`: the curve; test: 0 -> mute, 127 -> `ceil`, monotone over 0..127, never beyond code 116, `ceil` clamps | host test | 1.5 |
 | S3 | `core/jank_dacring.[ch]`: the stereo int32 ring, the trim controller (A), underrun fade, overrun drop; test with a simulated +-100 ppm drift over 10 min of 1 ms bursts (48 / 49 frames): fill stays in range, trims per second, no overflow, bit-exact passthrough when the fill is on target | host test | 4 |
-| S4 | `firmware/main/dn2dac.c`: I2S std TX, I2C probe + sequence executor, the task; `usb_uac_host.c`: the raw-frame tap before `jp_to_mono16`, the XIAO start of the client when `dac` is set, the work struct only when the tracker runs | ESP-IDF compile, both boards | 5 |
+| S4 | `firmware/main/dn2dac.c`: I2S std TX, I2C probe + sequence executor, the task; `usb_uac_host.c`: the raw-frame tap before `jp_to_mono16`, the XIAO start of the client when `dac` is set, the work struct only when the tracker runs. **Done 2026-12-10 for the N16R8** (section 1.4): the client starts when the DAC answers, not on the XIAO | ESP-IDF compile of the auto image (done; `JANK_DN2_DAC=0` builds the old image) | 5 |
 | S5 | volume path: `dacvol` setting, `jlapp_mixer_wanted`, the hook in `usb_lp.c`; test: `jdv_pick` and the want-mixer rule (extend `tests/test_lpmix.c` / `test_dn2live.c` only where touched) | host test | 2 |
 | S6 | docs (`docs/boards.md`, `docs/usb.md`, this file made true), `status` fields (`dac=`, `dac_fill`, `dac_trim`, `dac_under`), review | compile | 2 |
 

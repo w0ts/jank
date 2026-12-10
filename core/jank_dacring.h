@@ -44,4 +44,7 @@ uint32_t jdr_fill(const struct jdr *r);
 void jdr_push(struct jdr *r, const int32_t *frames, uint32_t n);
 /* write n frames (2n int32). Always writes all n: from the ring, or fade and silence. */
 void jdr_pull(struct jdr *r, int32_t *out, uint32_t n);
+/* write n frames (2n int32) of the fade where it stands (the rest of an underrun's fade of the last frame played, then zeros), taking
+ * nothing off the ring and counting nothing: the I2S side's output while it waits for the ring to fill to the target again (dn2dac.c) */
+void jdr_fade(struct jdr *r, int32_t *out, uint32_t n);
 #endif

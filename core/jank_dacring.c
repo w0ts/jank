@@ -108,6 +108,18 @@ static void read_block(struct jdr *r, int32_t *out, uint32_t n, int d)
     }
 }
 
+/* out[from .. n): the last frame faded to zero (where the fade stands), then zeros */
+static void fade(struct jdr *r, int32_t *out, uint32_t from, uint32_t n)
+{
+    for (uint32_t i = from; i < n; i++) {
+        int64_t left = r->fade_pos < JDR_FADE_FRAMES ? JDR_FADE_FRAMES - 1 - r->fade_pos : 0;
+        out[2u * i] = (int32_t)((int64_t)r->last[0] * left / JDR_FADE_FRAMES);
+        out[2u * i + 1] = (int32_t)((int64_t)r->last[1] * left / JDR_FADE_FRAMES);
+        if (r->fade_pos < JDR_FADE_FRAMES)
+            r->fade_pos++;
+    }
+}
+
 /* too few frames: what there is, then the last frame faded to zero, then zeros */
 static void underrun(struct jdr *r, int32_t *out, uint32_t n)
 {
@@ -119,14 +131,13 @@ static void underrun(struct jdr *r, int32_t *out, uint32_t n)
         r->last[1] = out[2u * (have - 1) + 1];
         r->fade_pos = 0;
     }
-    for (uint32_t i = have; i < n; i++) {
-        int64_t left = r->fade_pos < JDR_FADE_FRAMES ? JDR_FADE_FRAMES - 1 - r->fade_pos : 0;
-        out[2u * i] = (int32_t)((int64_t)r->last[0] * left / JDR_FADE_FRAMES);
-        out[2u * i + 1] = (int32_t)((int64_t)r->last[1] * left / JDR_FADE_FRAMES);
-        if (r->fade_pos < JDR_FADE_FRAMES)
-            r->fade_pos++;
-    }
+    fade(r, out, have, n);
     r->underruns++;
+}
+
+void jdr_fade(struct jdr *r, int32_t *out, uint32_t n)
+{
+    fade(r, out, 0, n);
 }
 
 void jdr_pull(struct jdr *r, int32_t *out, uint32_t n)

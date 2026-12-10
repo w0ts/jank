@@ -6,6 +6,15 @@ set(beat "${core}/beat")
 # the sdkconfig (it is read before it is loaded): esp_lcd and esp_driver_spi are listed for every board and linked only where used.
 # both screen drivers in every build: the board is chosen at run time (board.c)
 set(screen_srcs "oled.c" "lcd.c" "${core}/jank_lcd.c" "${core}/jank_oled_lcd2.c" "${core}/jank_bigfont.c" "${core}/jank_bigfont_tables.c")
+# the headphone DAC (docs/dn2-dac.md, JK_DN2_DAC in usb_host_mode.h): in by default; JANK_DN2_DAC=0 scripts/build.sh ... builds the old image
+# (JK_DN2_DAC 0: no DAC fields in the board table, none of these files). Read when the build is configured (a variant of its own).
+if(DEFINED ENV{JANK_DN2_DAC} AND "$ENV{JANK_DN2_DAC}" STREQUAL "0")
+    set(dac_srcs "")
+    set(dac_off 1)
+else()
+    set(dac_srcs "dn2dac.c" "${core}/jank_tlvdac.c" "${core}/jank_dacvol.c" "${core}/jank_dacring.c")
+    set(dac_off 0)
+endif()
 # The beat network's weights are not in this image: the firmware reads them from its "beatw" partition (core/beat/beat_weights.h).
 idf_component_register(
     SRCS "main.c" "board.c" "bridge.c" "radio.c" "usb.c" "usb_midi_host.c" "usb_lp.c" "usb_lpmenu.c" "${core}/jank_lpx.c" "${core}/jank_lpnote.c" "${core}/jank_lpapp.c" "${core}/jank_lpsess.c" "${core}/jank_lpsessapp.c" "${core}/jank_lptrans.c" "${core}/jank_lpstep.c" "${core}/jank_lpmix.c" "${core}/jank_lpprefs.c" "${core}/jank_lpscales_dn2.c" "${core}/jank_lpout.c" "${core}/jank_lpdn2.c" "${core}/jank_dn2rpc.c" "${core}/jank_dn2live.c" "${core}/jank_dn2live9.c" "${core}/jank_dn2menu.c" "hostdiag.c" "restartwhy.c" "${core}/jank_hostdiag.c" "${core}/jank_hostfilter.c" "${core}/jank_fsclamp.c" "wsvc.c" "${core}/jank_wsvc.c" "wota.c" "${core}/jank_wota.c" "${core}/jank_sha256.c" "midi.c" "ui.c" "ctl.c" "store.c" "ota.c" "download.c" "drive.c" "clkprobe.c" "fft_dsp.c"
@@ -20,10 +29,14 @@ idf_component_register(
          "${beat}/jb_beat.c" "${beat}/jb_dbn.c" "${beat}/jb_fe.c" "${beat}/jb_fft_r22.c" "${beat}/jb_lstm.c" "${beat}/jb_lstm_q16.c" "${beat}/jb_mode.c" "${beat}/beat_model.c" "${beat}/beat_weights.c"
          "${beat}/jb_down.c" "${beat}/down_model.c" "${beat}/jb_follow.c" "${beat}/jb_rate.c" "${beat}/jb_weak.c" "${beat}/jb_lost.c" "${beat}/jb_kick.c" "${beat}/jb_song.c" "${beat}/jb_resume.c" "${beat}/jb_comb.c" "${beat}/jb_robust.c" "${beat}/jb_skip.c" "${beat}/jb_graded.c"
          "${link}/link.c"
+         ${dac_srcs}
     INCLUDE_DIRS "." "${core}" "${link}" "${beat}"
     LDFRAGMENTS "linker.lf"
-    PRIV_REQUIRES app_update esp_partition usb esp_wifi esp_event esp_netif nvs_flash esp_driver_gptimer esp_driver_uart esp_driver_gpio esp_driver_mcpwm esp_driver_i2c esp_driver_ledc esp_timer hal soc esp_hw_support esp_system heap esp_adc esp_driver_tsens spi_flash esp_driver_spi esp_lcd espressif__esp-dsp
+    PRIV_REQUIRES app_update esp_partition usb esp_wifi esp_event esp_netif nvs_flash esp_driver_gptimer esp_driver_uart esp_driver_gpio esp_driver_mcpwm esp_driver_i2c esp_driver_i2s esp_driver_ledc esp_timer hal soc esp_hw_support esp_system heap esp_adc esp_driver_tsens spi_flash esp_driver_spi esp_lcd espressif__esp-dsp
 )
+if(dac_off)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE JK_DN2_DAC=0)
+endif()
 # the beat front end's FFT: esp-dsp's S3 assembly kernel (fft_dsp.c) instead of core/beat's scalar one (the host tests keep that one)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE JB_FFT_FAST=1)
 # the filterbank's 1428 weights (5.7 KB) copied into internal RAM once instead of read from flash every hop; not on the lcd2

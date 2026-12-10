@@ -11,6 +11,7 @@
 #define BOARD_H
 #include <stdint.h>
 #include "sdkconfig.h"
+#include "usb_host_mode.h"                /* JK_DN2_DAC: the table's DAC fields exist only with it (every user of the table sees the same struct) */
 
 #define BOARD_MIDI_TX_MORE_MAX 2
 /* a build-time fact about which tables are in the image: the mini 2.2 and the auto image's N16R8 have RGB LEDs, so only those
@@ -43,6 +44,15 @@ struct board {
     int8_t has_linein, linein_gpio, linesense_gpio;
     int8_t cell_gpio, cell_div;           /* the cell's divider: its volts / the pin's */
     int16_t cell_empty_mv;
+#if JK_DN2_DAC
+    /* the TLV320DAC3100 headphone DAC (docs/dn2-dac.md, dn2dac.c); dac 0: none, every pin -1. RST is driven low by board_init at every start
+     * (the DAC held in reset until dn2dac_start runs the sequence); dac_mclk_low is the pin the DAC's MCLK is wired to, held low for good
+     * (the DAC's PLL runs from BCLK). Its own I2C bus unless the pins are the board's shared bus (board_i2c.c). */
+    int8_t dac;
+    int8_t dac_sda, dac_scl, dac_rst, dac_bck, dac_ws, dac_din, dac_mclk_low;
+    int8_t dac_i2c_addr;                  /* 7-bit, 0x18 */
+    int8_t dac_i2s_port;                  /* I2S_NUM_0 */
+#endif
 };
 
 extern const struct board *g_board;
@@ -102,4 +112,7 @@ const char *board_how(void);
 #define BOARD_CELL_EMPTY_MV (g_board->cell_empty_mv)
 #define BOARD_MIDI_TX_INVERT (g_board->midi_tx_invert)
 #define BOARD_MIDI_TX_DRIVE (g_board->midi_tx_drive)
+#if JK_DN2_DAC
+#define BOARD_DAC (g_board->dac)
+#endif
 #endif

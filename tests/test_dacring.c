@@ -247,6 +247,36 @@ static void test_underrun_fade(void)
     CHECK(out[0] == 1000000 && r.underruns == 2);
 }
 
+/* jdr_fade: the rest of an underrun's fade, smooth across the block border, then zeros; the ring and the counters untouched */
+static void test_fade_while_refilling(void)
+{
+    struct jdr r;
+    jdr_init(&r, ringbuf, CAP, TARGET);
+    int32_t in[10 * 2], out[32 * 2], tail[100 * 2];
+    jdr_fade(&r, out, 32);                                     /* nothing played yet: silence */
+    for (uint32_t i = 0; i < 32; i++)
+        CHECK(out[2 * i] == 0 && out[2 * i + 1] == 0);
+    for (uint32_t i = 0; i < 10; i++) {
+        in[2 * i] = 1000000;
+        in[2 * i + 1] = -1000000;
+    }
+    jdr_push(&r, in, 10);
+    jdr_pull(&r, out, 32);                                     /* 10 real frames, 22 of the fade */
+    CHECK(r.underruns == 1);
+    jdr_push(&r, in, 5);                                       /* the stream comes back, below the target: the caller keeps fading */
+    jdr_fade(&r, tail, 100);
+    CHECK(jdr_fill(&r) == 5 && r.underruns == 1 && r.trims_drop == 0 && r.trims_insert == 0);
+    int32_t prev = out[2 * 31];
+    CHECK(prev > 0);
+    for (uint32_t i = 0; i < 100; i++) {
+        CHECK(tail[2 * i] <= prev && tail[2 * i] >= 0 && tail[2 * i + 1] == -tail[2 * i]);   /* monotone down, no jump */
+        CHECK(prev - tail[2 * i] <= 1000000 / JDR_FADE_FRAMES + 1);
+        prev = tail[2 * i];
+    }
+    for (uint32_t i = JDR_FADE_FRAMES - 22; i < 100; i++)
+        CHECK(tail[2 * i] == 0 && tail[2 * i + 1] == 0);
+}
+
 int main(void)
 {
     test_passthrough_on_target();
@@ -255,6 +285,7 @@ int main(void)
     test_extremes_no_overflow();
     test_overrun_drops_oldest();
     test_underrun_fade();
+    test_fade_while_refilling();
     printf("%d checks, %d failed\n", checks, fails);
     return fails;
 }

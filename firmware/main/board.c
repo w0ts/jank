@@ -10,6 +10,14 @@
 
 static const char *TAG = "board";
 
+/* the tables of boards with no headphone DAC (JK_DN2_DAC, usb_host_mode.h): none, every pin -1 */
+#if JK_DN2_DAC
+#define BOARD_NO_DAC .dac = 0, .dac_sda = -1, .dac_scl = -1, .dac_rst = -1, .dac_bck = -1, .dac_ws = -1, .dac_din = -1, .dac_mclk_low = -1, \
+                     .dac_i2c_addr = -1, .dac_i2s_port = -1,
+#else
+#define BOARD_NO_DAC
+#endif
+
 #if CONFIG_JANK_BOARD_XIAO || CONFIG_JANK_BOARD_AUTO
 /* Seeed XIAO ESP32S3. D6 = GPIO43 for MIDI data, the board's 3V3 pad the source; the module has 499 ohm in series on D6
  * (v1.2 schematic, R6): MIDI current about 2.3 mA (docs/boards.md). The button is BOOT, the LED the single yellow one
@@ -46,6 +54,7 @@ static DRAM_ATTR const struct board XIAO = {
     .has_linein = 0, .linein_gpio = -1,
 #endif
     .linesense_gpio = -1, .cell_gpio = -1, .cell_div = 1, .cell_empty_mv = 0,
+    BOARD_NO_DAC
 };
 #endif
 
@@ -72,15 +81,21 @@ static DRAM_ATTR const struct board LCD2 = {
     .usbport_tusb320 = 0, .usbport_moaudius = 1, .bridge_slots_psram = 1, .host_audio = 1,
     .has_linein = 1, .linein_gpio = 7, .linesense_gpio = 8,
     .cell_gpio = 5, .cell_div = 3, .cell_empty_mv = 3300,
+    BOARD_NO_DAC
 };
 #endif
 
 #if CONFIG_JANK_BOARD_AUTO
 /* "ESP32-S3-N16R8 MINI" (NICE!MCU, Type-C, BOOT + RESET, a red power LED, one RGB LED), a bare board like the XIAO with a
- * TLV320DAC3100 headphone DAC planned (not wired, no driver yet: no pins here). Measured 2026-11-30: ESP32-S3 QFN56 v0.2,
+ * TLV320DAC3100 headphone DAC (Adafruit 6309) wired 2026-12-10, pins from the maker's drawing, owner-approved (docs/dn2-dac.md
+ * section 1.4): I2C SDA GPIO21, SCL GPIO18 (the DAC board's 10 k pull-ups to its own 3.3 V), address 0x18; I2S BCK GPIO13,
+ * WSEL GPIO15, DIN GPIO17; RST GPIO16 (10 k pull-up on the DAC board; driven low at every start, board_init); the DAC's MCLK on
+ * GPIO11, held low (never clocked: the PLL runs from BCLK); SPK- / SPK+ not connected (the speaker amplifier stays off), VIN from
+ * the VIN pad. Measured 2026-11-30: ESP32-S3 QFN56 v0.2,
  * 16 MB quad flash (JEDEC b3 4018), 8 MB PSRAM, MAC 8c:45:98:8d:07:54; the RGB LED is a WS2812 on GPIO48 (seen lit by a
  * bit-banged frame, colour order GRB by the owner's report). Everything else is the XIAO's: BOOT is the button, MIDI TX
- * is the XIAO's GPIO43 as an UNCONNECTED placeholder (nothing is wired to it), no bench or UI pins, USB device only. */
+ * is the XIAO's GPIO43 as an UNCONNECTED placeholder (nothing is wired to it), no bench or UI pins, no USB power switch of its
+ * own (the DAC plays the Digitone's stream in USB host mode: whether this board's host mode works is not measured yet). */
 static DRAM_ATTR const struct board N16R8 = {
     .name = "n16r8", .model = "N16R8",
     .button_gpio = 0, .button_active_low = 1,
@@ -96,6 +111,10 @@ static DRAM_ATTR const struct board N16R8 = {
     .usbport_tusb320 = 0, .usbport_moaudius = 0,
     .bridge_slots_psram = 1, .host_audio = 0,   /* as the XIAO: the same internal RAM (octal PSRAM, no more RAM than it) */
     .has_linein = 0, .linein_gpio = -1, .linesense_gpio = -1, .cell_gpio = -1, .cell_div = 1, .cell_empty_mv = 0,
+#if JK_DN2_DAC
+    .dac = 1, .dac_sda = 21, .dac_scl = 18, .dac_rst = 16, .dac_bck = 13, .dac_ws = 15, .dac_din = 17, .dac_mclk_low = 11,
+    .dac_i2c_addr = 0x18, .dac_i2s_port = 0,
+#endif
 };
 #endif
 
@@ -120,6 +139,7 @@ static DRAM_ATTR const struct board MINI22 = {
     .usbport_tusb320 = 1, .usbport_moaudius = 0, .bridge_slots_psram = 0, .host_audio = 1,
     .has_linein = 1, .linein_gpio = 9, .linesense_gpio = -1,
     .cell_gpio = 4, .cell_div = 2, .cell_empty_mv = 3300,
+    BOARD_NO_DAC
 };
 #endif
 
@@ -174,6 +194,31 @@ const char *board_how(void)
     return s_how;
 }
 
+#if JK_DN2_DAC
+/* A pin driven low for good (the level is set before the pin becomes an output: no high glitch). */
+static void pin_low(int pin)
+{
+    if (pin < 0)
+        return;
+    gpio_config_t c = {.pin_bit_mask = 1ull << pin, .mode = GPIO_MODE_OUTPUT};
+    gpio_set_level((gpio_num_t)pin, 0);
+    if (gpio_config(&c) != ESP_OK || gpio_set_level((gpio_num_t)pin, 0) != ESP_OK)
+        ESP_LOGE(TAG, "DAC pin %d: not driven low", pin);
+}
+
+/* The headphone DAC's first action at every start, before any I2C or I2S: its RST low (after a restart or an update the DAC is held in
+ * reset until dn2dac_start runs the sequence), its MCLK pin low for good. Boards with no DAC: nothing. */
+static void dac_hold(void)
+{
+    if (!g_board->dac)
+        return;
+    pin_low(g_board->dac_rst);
+    pin_low(g_board->dac_mclk_low);
+}
+#else
+static void dac_hold(void) {}
+#endif
+
 #if CONFIG_JANK_BOARD_AUTO
 /* The ESP32-S3 has no board id: the boards differ only in the parts around it, and the flash chip says what it is with no pin
  * touched. The N16R8 MINI has a 16 MB chip with JEDEC id b3 4018 (measured 2026-11-30); the LCD-2 a 16 MB W25Q128 (docs/lcd2.md,
@@ -199,12 +244,14 @@ void board_init(void)
         g_board = &XIAO;
         s_how = flash ? "flash 8 MB" : "default";
     }
+    dac_hold();                         /* the headphone DAC's first action: before any I2C or I2S */
     ESP_LOGI(TAG, "%s (%s; flash %lu MB, id %06lx)", g_board->name, s_how, (unsigned long)(flash >> 20), (unsigned long)id);
     vbus_sense_check();
 }
 #else
 void board_init(void)
 {
+    dac_hold();
     ESP_LOGI(TAG, "%s (built for it)", g_board->name);
     vbus_sense_check();
 }

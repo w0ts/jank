@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The headphone DAC (docs/dn2-dac.md): a TLV320DAC3100 on I2C (control) and I2S (the S3 is the master: BCLK 3.072 MHz, 48 kHz,
+ * 32-bit stereo Philips, no MCLK), playing the Digitone's USB audio stream (usb_uac_host.c taps the raw frames). Only on a board whose
+ * table has `dac` (board.h) and only with JK_DN2_DAC (usb_host_mode.h); with JK_DN2_DAC 0 none of this exists. */
+#ifndef DN2DAC_H
+#define DN2DAC_H
+#include <stddef.h>
+#include <stdint.h>
+#include "esp_err.h"
+#include "usb_host_mode.h"
+
+#if JK_DN2_DAC
+#define DN2DAC_RATE 48000u                 /* the only rate it plays: the Digitone's */
+#define DN2DAC_CEIL_DEFAULT 12u            /* the loudest allowed code (jank_dacvol.h): 12 = -6 dB. [O] the owner's headphones decide (doc question 3) */
+#define DN2DAC_START_CC 64u                /* the level at the start, until S5's volume path sets one: code 64 with ceil 12, about -32 dB [I: TI Table 6-24] */
+
+/* USB host mode's start (usb.c), on core 0, before the audio client: on a board with a DAC, the reset toggle (>= 100 ms low, high,
+ * 10 ms), the I2C probe of its address; no answer: the bus is given back, RST held low, ESP_ERR_NOT_FOUND, and nothing else runs. An
+ * answer: I2S starts clocking silence, a task runs the register sequence (about 1.4 s, docs/dn2-dac.md section 2) and then plays the
+ * ring. ESP_ERR_NOT_SUPPORTED: the board has no DAC. */
+esp_err_t dn2dac_start(void);
+/* 1: the DAC answered and its task runs (the audio client may start for it and feed it) */
+int dn2dac_present(void);
+/* 1: the register sequence is through: dn2dac_push is taken (before it, and after a failed sequence, packets are dropped) */
+int dn2dac_up(void);
+/* The USB client task: one packet of interleaved little-endian int32 L, R frames at 48 kHz (bytes / 8 frames). Before dn2dac_up: dropped. */
+void dn2dac_push(const uint8_t *packet, size_t bytes);
+/* Any task: the headphone level, the DN2's 0..127 (0 = mute), through the curve of jank_dacvol.h with DN2DAC_CEIL_DEFAULT; written by
+ * the DAC's task at most every 50 ms. For S5 (the DN2's LEVEL of one track). */
+void dn2dac_set_level(uint8_t cc);
+
+struct dn2dac_stats {
+    uint8_t present, up, playing, muted;
+    uint32_t fill, underruns, overrun_frames, trims_drop, trims_insert;
+    int32_t rate_ppm;
+    uint32_t i2c_errors, i2s_errors;
+};
+void dn2dac_stats(struct dn2dac_stats *out);
+#endif
+#endif

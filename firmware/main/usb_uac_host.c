@@ -31,6 +31,10 @@
 #include "usb/usb_host.h"
 #include "usb_audio.h"
 #include "usb_host_mode.h"
+#if JK_DN2_DAC
+#include "board.h"
+#include "dn2dac.h"
+#endif
 
 #define EVENTS 8u
 #define XFERS 4u                         /* transfers in flight: 8 ms of audio queued at the host */
@@ -72,6 +76,9 @@ static struct {
 #if JK_DN2_AUDIO
     volatile uint8_t dn2;                 /* the stream is the Digitone's (or is being opened): a Launchpad that comes closes it (usb_midi_host.c) */
 #endif
+#if JK_DN2_DAC
+    uint8_t dac;                          /* the headphone DAC takes this stream's raw frames (48 kHz, 2 x 32 bits: dac_takes) */
+#endif
     uint16_t mps;
     uint32_t rate;
     uint32_t packets, errors;             /* under s_mux */
@@ -88,6 +95,41 @@ struct work {
     int16_t out[OUT_MAX];
 };
 static struct work *s_w;
+
+#if JK_DN2_DAC
+/* The headphone DAC (dn2dac.h) plays a stream of exactly its own format: 48 kHz, 2 channels of 4-byte subframes (the Digitone's; the
+ * packet is then the DAC ring's frames as they are, little-endian int32 L, R). Others are not converted: the DAC stays silent. */
+static int dac_takes(const struct ju_alt *a, uint32_t rate)
+{
+    return dn2dac_present() && rate == DN2DAC_RATE && a->channels == 2u && a->subframe == 4u;
+}
+/* The beat tracker's work struct (8.8 KB) only where the tracker can run: a board with host_audio. On a board without it the struct
+ * was made anyway for the diag's peak (the XIAO's dn2audio test); with the DAC playing the stream that peak comes from the raw frames. */
+static int work_wanted(void)
+{
+    return BOARD_HOST_AUDIO || !s_dev.dac;
+}
+/* the diag's peak of the stream (g_hostdiag.uac_peak, uac_nz_packets, uac_raw), from raw 2 x int32 frames: their top 16 bits */
+static void raw_peak(const uint8_t *pk, size_t bytes)
+{
+    uint16_t tp = 0;
+    for (size_t k = 0; k + 4u <= bytes; k += 4u) {
+        int32_t v = (int32_t)((uint32_t)pk[k] | (uint32_t)pk[k + 1] << 8 | (uint32_t)pk[k + 2] << 16 | (uint32_t)pk[k + 3] << 24) >> 16;
+        uint16_t m = (uint16_t)(v < 0 ? -v : v);
+        if (m > tp)
+            tp = m;
+    }
+    if (tp) {
+        g_hostdiag.uac_nz_packets++;
+        memcpy(g_hostdiag.uac_raw, pk, bytes < sizeof g_hostdiag.uac_raw ? bytes : sizeof g_hostdiag.uac_raw);
+    }
+    if (tp > g_hostdiag.uac_peak)
+        g_hostdiag.uac_peak = tp;
+}
+#define WORK_ON (s_w != NULL)
+#else
+#define WORK_ON 1
+#endif
 
 static void on_event(const usb_host_client_event_msg_t *m, void *arg)
 {
@@ -120,7 +162,15 @@ static void on_audio(usb_transfer_t *t)
                 continue;
             }
             good++;
-            mono += jp_to_mono16(t->data_buffer + (size_t)i * s_dev.mps, (size_t)p->actual_num_bytes, s_dev.channels, s_dev.subframe, s_w->mono + mono, MONO_MAX - mono);
+#if JK_DN2_DAC
+            if (s_dev.dac) {                 /* the raw frames to the headphone DAC, before the tracker's mono 16-bit copy */
+                dn2dac_push(t->data_buffer + (size_t)i * s_dev.mps, (size_t)p->actual_num_bytes);
+                if (!s_w)
+                    raw_peak(t->data_buffer + (size_t)i * s_dev.mps, (size_t)p->actual_num_bytes);
+            }
+#endif
+            if (WORK_ON)
+                mono += jp_to_mono16(t->data_buffer + (size_t)i * s_dev.mps, (size_t)p->actual_num_bytes, s_dev.channels, s_dev.subframe, s_w->mono + mono, MONO_MAX - mono);
         }
     } else {
         bad = (uint32_t)t->num_isoc_packets;
@@ -284,9 +334,9 @@ static void free_transfers(void)
         }
 }
 
-static esp_err_t start_stream(usb_device_handle_t h, const struct ju_alt *a, uint32_t rate)
+/* the tracker's work struct for a stream at rate */
+static esp_err_t work_alloc(uint32_t rate)
 {
-    esp_err_t e = ESP_OK;
     if (!s_w)
         s_w = heap_caps_malloc(sizeof *s_w, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!s_w)
@@ -295,6 +345,22 @@ static esp_err_t start_stream(usb_device_handle_t h, const struct ju_alt *a, uin
         return ESP_ERR_NO_MEM;
     if (jp_rs_init(&s_w->rs, rate))
         return ESP_ERR_NOT_SUPPORTED;
+    return ESP_OK;
+}
+
+static esp_err_t start_stream(usb_device_handle_t h, const struct ju_alt *a, uint32_t rate)
+{
+    esp_err_t e;
+#if JK_DN2_DAC
+    s_dev.dac = (uint8_t)dac_takes(a, rate);
+    if (s_dev.dac)
+        ESP_LOGI(TAG, "the headphone DAC plays this stream%s", work_wanted() ? "" : " (no beat tracker on this board: no work struct)");
+    e = work_wanted() ? work_alloc(rate) : ESP_OK;
+#else
+    e = work_alloc(rate);
+#endif
+    if (e != ESP_OK)
+        return e;
     for (uint32_t i = 0; i < XFERS && e == ESP_OK; i++) {
         e = usb_host_transfer_alloc((size_t)a->mps * PACKETS, PACKETS, &s_dev.x[i]);
         if (e != ESP_OK)
@@ -547,6 +613,9 @@ static void remove_device(usb_device_handle_t h)
         s_dev.h = NULL;
 #if JK_DN2_AUDIO
         s_dev.dn2 = 0;
+#endif
+#if JK_DN2_DAC
+        s_dev.dac = 0;                    /* (the transfers are back, or kept and no longer resubmitted) */
 #endif
         s_dev.rate = 0;
         s_dev.name[0] = 0;

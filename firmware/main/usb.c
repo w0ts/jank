@@ -30,6 +30,7 @@
 #include "tusb.h"
 #include "usb_audio.h"
 #include "board.h"
+#include "dn2dac.h"
 #include "jank_usbrole.h"
 #include "usb_host_mode.h"
 
@@ -370,7 +371,15 @@ esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, 
             step = JHD_STEP_MIDI_TASK;
         }
         if (e == ESP_OK) {
+#if JK_DN2_DAC
+            /* the headphone DAC (dn2dac.h): on a board with one that answers, the audio client starts for it even with host_audio 0 */
+            esp_err_t d = dn2dac_start();
+            if (d != ESP_OK && d != ESP_ERR_NOT_SUPPORTED && d != ESP_ERR_NOT_FOUND)
+                ESP_LOGE(TAG, "headphone DAC: %s", esp_err_to_name(d));
+            esp_err_t a = (BOARD_HOST_AUDIO || DN2_AUDIO_CLIENT || dn2dac_present()) ? usb_uac_host_start() : ESP_OK;
+#else
             esp_err_t a = (BOARD_HOST_AUDIO || DN2_AUDIO_CLIENT) ? usb_uac_host_start() : ESP_OK;   /* (not on the XIAO unless JANK_DN2_AUDIO_CLIENT: the RAM is the host library's, board.c) */
+#endif
             if (a != ESP_OK)            /* the clock goes on without the audio */
                 ESP_LOGE(TAG, "host audio: %s", esp_err_to_name(a));
             s_stage = JHD_STEP_ROLE;
