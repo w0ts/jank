@@ -105,6 +105,8 @@ void jlsw_frame(const struct jlsw *s, struct jlx_frame *f)
     jlapp_frame(jlsw_active(s), f);
     if (!s->sess_held || !both(s))
         return;
+    for (unsigned i = 0; i < 8u; i++)          /* (only the two scenes that do something lit: 3-8 dark, the User 2026-12-05) */
+        f->led[JLX_SIDE0 + i] = (struct jlx_led){0, 0, JLX_STATIC};
     f->led[JLX_SIDE0 + SCENE_UNIT0] = (struct jlx_led){JLSW_COLOR_UNIT0, 0, JLX_STATIC};
     f->led[JLX_SIDE0 + SCENE_UNIT1] = (struct jlx_led){JLSW_COLOR_UNIT1, 0, JLX_STATIC};
 }

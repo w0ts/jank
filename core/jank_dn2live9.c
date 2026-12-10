@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The Digitone's live control, stage 9 (jank_dn2live.h): Jank's page on its screen, its keys, OPEN, LINK MODE and its requests. */
-#include <string.h>
+#include "jank_lpstr.h"                /* (not <string.h>: the FM-1 builds this too, freestanding) */
 #include "jank_dn2live.h"
 #include "jank_dn2rpc.h"
 #include "jank_oled_text.h"
@@ -11,10 +11,11 @@
 #define LREQ_BYTES 4u                  /* op, flags, state, id */
 #define KEY_BYTES 3u                   /* kind, code, delta */
 
-static uint32_t u32be(const uint8_t *p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
-static uint16_t u16be(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]); }
+static uint32_t jdl9_u32be(const uint8_t *p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
+static uint16_t jdl9_u16be(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]); }
 
-static size_t send(struct jdl *d, uint32_t now_ms, uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *out, size_t cap)
+/* (jdl9_*: the FM-1 builds the core as one translation unit, beside jank_dn2live.c's own u32be, u16be and send) */
+static size_t jdl9_send(struct jdl *d, uint32_t now_ms, uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *out, size_t cap)
 {
     d->seq = jdl_seq_next(d->seq);
     size_t n = jd2_request(d->seq, cmd, args, nargs, out, cap);
@@ -60,7 +61,7 @@ size_t jdl_jank_page(struct jdl *d, uint32_t now_ms, const struct jot_page *p, u
             args[k + 1u + c] = (unsigned char)p->line[i][c] >= 0x20u && (unsigned char)p->line[i][c] <= 0x7eu ? (uint8_t)p->line[i][c] : (uint8_t)'?';
         k += 1u + len;
     }
-    n = send(d, now_ms, JDL_CMD_JANK_PAGE, args, k, out, cap);
+    n = jdl9_send(d, now_ms, JDL_CMD_JANK_PAGE, args, k, out, cap);
     if (n && bits) {
         d->page_seq = d->seq;
         d->page_bits = 1;
@@ -73,7 +74,7 @@ size_t jdl_probe_jank(struct jdl *d, uint32_t now_ms, uint8_t *out, size_t cap)
     size_t n;
     if (d->state != JDL_LIVE || !d->jank_ok || d->jank_probed)
         return 0;
-    n = send(d, now_ms, JDL_CMD_JANK_OPEN, NULL, 0, out, cap);
+    n = jdl9_send(d, now_ms, JDL_CMD_JANK_OPEN, NULL, 0, out, cap);
     if (n)
         d->jank_probed = 1;
     return n;
@@ -94,7 +95,7 @@ size_t jdl_link_mode(struct jdl *d, uint32_t now_ms, uint8_t op, uint16_t ms, ui
         args[1] = id;
         k = 2;
     }
-    return send(d, now_ms, JDL_CMD_LINK_MODE, args, k, out, cap);
+    return jdl9_send(d, now_ms, JDL_CMD_LINK_MODE, args, k, out, cap);
 }
 
 int jdl_take_keys(struct jdl *d, struct jdl_keys *out)
@@ -162,7 +163,7 @@ static int take_open(struct jdl *d, const struct jd2_reply *r)
 {
     if (r->n < OPEN_BYTES)
         return 0;
-    d->open = (struct jdl_open){(uint8_t)(r->data[0] != 0), r->data[1], u16be(r->data + 2)};
+    d->open = (struct jdl_open){(uint8_t)(r->data[0] != 0), r->data[1], jdl9_u16be(r->data + 2)};
     d->open_fresh = 1;
     return 1;
 }
@@ -233,16 +234,16 @@ void jdl9_status(struct jdl *d, const uint8_t *s, size_t n)
     p->open = s[0];
     p->reason = s[1];
     p->sel = s[2];
-    p->drawn = u16be(s + 3);
-    p->pages = u32be(s + 5);
-    p->keys = u32be(s + 9);
-    p->keys_lost = u32be(s + 13);
+    p->drawn = jdl9_u16be(s + 3);
+    p->pages = jdl9_u32be(s + 5);
+    p->keys = jdl9_u32be(s + 9);
+    p->keys_lost = jdl9_u32be(s + 13);
     p->link_on = s[17];
     p->pending = s[18];
     p->req_op = s[19];
     p->req_flags = s[20];
     p->req_id = s[21];
     p->acked = s[22];
-    p->requests = u32be(s + 23);
+    p->requests = jdl9_u32be(s + 23);
     d->p8_fresh = 1;
 }

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* One Launchpad, two units (the User 2026-12-04: the FM-1 hosts a Launchpad X and a Digitone II, and the Launchpad drives EITHER, each unit a struct jlapp of its own, JLAPP_UNIT_RT):
  * the switch in front of jlapp_on_lpx_acts. Session HELD + scene 1 is unit 0 (the FM-1), + scene 2 unit 1 (the Digitone); the scene press is eaten (and its release), scenes 3-8 pass
- * through. While Session is held scene 1 is lit 49 and scene 2 36 over the unit's frame. A switch: the old unit's Session press opens nothing at its release (jlapp_session_cancel:
+ * through. While Session is held scene 1 is lit 49 and scene 2 36 over the unit's frame, scenes 3-8 dark. A switch: the old unit's Session press opens nothing at its release (jlapp_session_cancel:
  * no page, no colour chart; a chart already open closes), its held notes, Mute, Delete, the Record ring and the mixer's slides end through ITS output (the acts come back marked
  * as its), the new unit says its name and is painted whole (jlsw_take_repaint: the platform forgets what the Launchpad shows). Each unit keeps its own state. A pad down at the
  * switch sends its release to the new unit (which has nothing to end); a top or scene button held through it ends on the unit that had its press. Only with both units attached:

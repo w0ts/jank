@@ -1,12 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Jank's menu on the Digitone's screen, and LINK MODE (jank_dn2menu.h). */
 #include "jank_dn2menu.h"
-#include <string.h>
+#include "jank_lpstr.h"                /* (not <string.h>: the FM-1 builds this too, freestanding) */
 #include "jank_oled.h"
 
 #define DEFAULT_QUANTUM 4
 #define UB_PER_BEAT 1000000
 #define MS_MAX 65535
+#ifndef JDM_PHASE                      /* ub modulo the bar, in [0, bar): a platform with a division of its own sets it (the FM-1: Link's, as a
+                                          64-bit % brings the C library's __moddi3 + __udivmoddi4, 512 B of its flash) */
+static int64_t jdm_phase(int64_t ub, int64_t bar)
+{
+    int64_t r = ub % bar;
+    return r < 0 ? r + bar : r;
+}
+#define JDM_PHASE jdm_phase
+#endif
 
 int jdm_button(uint8_t code)
 {
@@ -128,9 +137,7 @@ uint16_t jdm_ms_to_bar(int known, int64_t beat_ub, int32_t mpb, int quantum)
     if (!known || mpb <= 0)
         return 0;
     bar = (int64_t)(quantum > 0 ? quantum : DEFAULT_QUANTUM) * UB_PER_BEAT;
-    rem = beat_ub % bar;
-    if (rem < 0)
-        rem += bar;
+    rem = JDM_PHASE(beat_ub, bar);
     left = rem ? bar - rem : 0;
     ms = (left * mpb + (int64_t)UB_PER_BEAT * 1000 - 1) / ((int64_t)UB_PER_BEAT * 1000);   /* micro-beats x microseconds a beat: ms, rounded up */
     return (uint16_t)(ms > MS_MAX ? MS_MAX : ms);

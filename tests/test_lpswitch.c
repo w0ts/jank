@@ -119,8 +119,10 @@ static void test_session_held_lights_the_two_scenes(void)
     CHECK(f.led[JLX_SIDE0 + 0].color == JLSW_COLOR_UNIT0 && f.led[JLX_SIDE0 + 1].color == JLSW_COLOR_UNIT1);
     CHECK(f.led[JLX_SIDE0 + 0].mode == JLX_STATIC && f.led[JLX_SIDE0 + 1].mode == JLX_STATIC);
     for (unsigned i = 0; i < JLX_LEDS; i++)
-        if (i != JLX_SIDE0 && i != JLX_SIDE0 + 1u)
+        if (i < JLX_SIDE0 || i >= JLX_SIDE0 + 8u)
             CHECK(!memcmp(&f.led[i], &u.led[i], sizeof f.led[i]));
+    for (unsigned i = 2; i < 8u; i++)                  /* (scenes 3-8 do nothing while Session is held: dark, the User 2026-12-05) */
+        CHECK(f.led[JLX_SIDE0 + i].color == 0u);
     t_tick(100);
     t_top(BUTTON_SESSION_IDX, 0);
     CHECK(s_fm1.mode == JLAPP_MODE_SESSION && t_same_frame(&s_fm1));   /* (a short press: the page, as ever; the overlay is gone) */
