@@ -106,7 +106,7 @@ async function main() {
   ok(/powered USB hub/.test(next) && /Launchpad X/.test(next) && /Digitone II/.test(next), 'step 2: the hub, the Launchpad and the Digitone');
   ok(/live control/.test(next) && /lp7/.test(next) && /stage 8/.test(next) && /REMOTE CONTROL/.test(next), 'step 3: what the Digitone needs');
   ok(/href="https:\/\/w0ts\.github\.io\/dn2-wishes\/controller\.html/.test(html), 'a link to the Wishes site\'s Controller page');
-  ok(/<title>Jank · Install<\/title>/.test(html), 'the title stays the Install page\'s');
+  ok(/<title>Jank · Installer<\/title>/.test(html), 'the title stays the Installer page\'s');
   // the picker (owner 2026-11-25: "can the installer pick them ?"): its options from Flavour.list, and the query each choice opens
   eq(Flavour.list(), [{ name: 'jank-dn2-launchpadx', label: 'jank-dn2-launchpadx (Launchpad X + Digitone II)' }]);
   eq(Flavour.search('jank-dn2-launchpadx'), '?flavour=jank-dn2-launchpadx');

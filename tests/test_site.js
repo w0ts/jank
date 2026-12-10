@@ -11,7 +11,7 @@ const load = require('./load_html.js');
 const root = path.join(__dirname, '..');
 const ok = (c, m) => { assert.ok(c, m); n++; };
 let n = 0;
-const PAGES = [['index.html', 'About', 'src/index.html'], ['install.html', 'Install', 'src/install.html'], ['jank.html', 'Manager', 'src/jank.html'], ['devices.html', 'Devices', 'src/devices.html']];
+const PAGES = [['index.html', 'About', 'src/index.html'], ['install.html', 'Installer', 'src/install.html'], ['jank.html', 'Manager', 'src/jank.html'], ['devices.html', 'Devices', 'src/devices.html']];
 const published = { 'index.html': 'index.html', 'install.html': 'install.html', 'manager.html': 'jank.html', 'devices.html': 'devices.html' };
 const navOf = h => h.match(/<nav[^>]*aria-label="Jank pages"[^>]*>([\s\S]*?)<\/nav>/)[1];
 const tabsOf = h => [...navOf(h).matchAll(/<a href="([^"]+)"([^>]*)>([\s\S]*?)<\/a>/g)].map(m => ({ href: m[1], cur: /aria-current="page"/.test(m[2]), text: m[3] }));
@@ -46,7 +46,7 @@ const copies = site.build.filter(a => a.copy);
 for (const [pub, file] of Object.entries(published)) {
   ok(copies.some(a => (pub === file ? [].concat(a.copy).includes(`site/${file}`) && !a.as : a.copy === `site/${file}` && a.as === pub)), `site.json puts site/${file} at ${pub}`);
 }
-ok(site.nav.map(e => e.href).join() === ',install.html,manager.html,devices.html' && site.nav.map(e => e.label).join() === 'About,Install,Manager,Devices', 'site.json: the tabs, in order');
+ok(site.nav.map(e => e.href).join() === ',install.html,manager.html,manual.html,devices.html' && site.nav.map(e => e.label).join() === 'About,Installer,Manager,Manual,Devices', 'site.json: the tabs, in order');
 // the old addresses keep working (2026-11-27, Device became Manager, Build became Devices): released firmware links
 // device.html from the page it embeds, the Wishes site links build.html. Each forwards with its query and #part.
 for (const [old, now] of [['device.html', 'manager.html'], ['build.html', 'devices.html']]) {
