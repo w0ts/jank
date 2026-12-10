@@ -127,9 +127,29 @@ The table `N16R8` in `firmware/main/board.c` is chosen at run time by the flash'
 | BCK | **13** | `dac_bck`: I2S master, 3.072 MHz |
 | WSEL | **15** | `dac_ws`: 48 kHz |
 | DIN | **17** | `dac_din`: 32-bit stereo, Philips |
-| RST | **16** | `dac_rst`: driven **low by `board_init` at every start**, before any I2C or I2S (after a restart or an update the DAC stays in reset), then the toggle (>= 100 ms low, high, 10 ms) in `dn2dac_start` |
+| RST | **42** | `dac_rst` (was 16 by wire until the back-to-back stack below): driven **low by `board_init` at every start**, before any I2C or I2S (after a restart or an update the DAC stays in reset), then the toggle (>= 100 ms low, high, 10 ms) in `dn2dac_start` |
 | MCLK | **11** | `dac_mclk_low`: an output held **low** for good, never clocked (the PLL runs from BCLK) |
 | SPK- / SPK+ | not connected | the class-D amplifier stays off (headphones only, the owner's ruling) |
+
+**The back-to-back stack (the owner, 2026-12-10).** The N16R8 face down, the DAC face up, backs together (kapton between), the DAC's pins
+through the N16R8's holes. From Adafruit's board file (`Adafruit TLV320DAC3100 I2S DAC.brd`, github.com/adafruit/Adafruit-TLV320DAC3100-I2S-DAC-PCB)
+[D]: board 31.75 x 25.4 mm; JP3 (10 pins, VIN first) at y 2.54 and JP1 (8 pins: MICBIAS AIN1 AIN2 GPIO1 RESET OUTR OUTL MIC) at y 22.86, **20.32 mm
+(0.8") apart**; JP1 pin k sits across from JP3 pin k + 2. The N16R8's outer columns are ~20.4 mm apart [I: scaled from the maker's drawing; **[O]**
+check by laying the boards together]. So JP3 goes into the left outer column (VIN on VIN) and JP1 into the **right outer column**, rows 8 to 1:
+
+| JP1 pin | lands on | done |
+|---|---|---|
+| MICBIAS | **GPIO37** (octal PSRAM data) | **cut** |
+| AIN1 | GPIO38 | in (DAC analog input; GPIO untouched) |
+| AIN2 | GPIO40 | in (the same) |
+| GPIO1 | GPIO41 | in (the DAC's GPIO1 is left at its reset state by the sequence [D: jank_tlvdac.c]; disabled per TI [I]) |
+| RESET | **GPIO42** | in: `dac_rst`, no wire |
+| OUTR | **GPIO45** (strapping: VDD_SPI) | **cut** (the jack is wired on the DAC board, not through the header) |
+| OUTL | GPIO5 | **cut** (audio onto a GPIO) |
+| MIC | GPIO2 | in |
+
+JP3: VIN GND SDA DIN WSEL BCK MCLK in; SCL (on the 3v3 pad), SPK-, SPK+ cut; **SCL by wire to GPIO18**, the only wire. The firmware drives none of
+2, 38, 40, 41 [D: board.c tables, grep].
 
 What runs [D: the code; nothing of it measured on a unit]: only in USB host mode, `usb.c` calls `dn2dac_start` before the audio client. No ACK at 0x18:
 the bus is deleted, RST is held low, no I2S, no task, and the audio client does not start for the DAC (the board's `host_audio` stays 0). An ACK: I2S

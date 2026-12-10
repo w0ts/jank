@@ -89,7 +89,7 @@ static DRAM_ATTR const struct board LCD2 = {
 /* "ESP32-S3-N16R8 MINI" (NICE!MCU, Type-C, BOOT + RESET, a red power LED, one RGB LED), a bare board like the XIAO with a
  * TLV320DAC3100 headphone DAC (Adafruit 6309) wired 2026-12-10, pins from the maker's drawing, owner-approved (docs/dn2-dac.md
  * section 1.4): I2C SDA GPIO21, SCL GPIO18 (the DAC board's 10 k pull-ups to its own 3.3 V), address 0x18; I2S BCK GPIO13,
- * WSEL GPIO15, DIN GPIO17; RST GPIO16 (10 k pull-up on the DAC board; driven low at every start, board_init); the DAC's MCLK on
+ * WSEL GPIO15, DIN GPIO17; RST GPIO42 (the 8-pin edge lands on the right outer column when the boards are stacked back to back, docs/dn2-dac.md 1.4; 10 k pull-up on the DAC board; driven low at every start, board_init); the DAC's MCLK on
  * GPIO11, held low (never clocked: the PLL runs from BCLK); SPK- / SPK+ not connected (the speaker amplifier stays off), VIN from
  * the VIN pad. Measured 2026-11-30: ESP32-S3 QFN56 v0.2,
  * 16 MB quad flash (JEDEC b3 4018), 8 MB PSRAM, MAC 8c:45:98:8d:07:54; the RGB LED is a WS2812 on GPIO48 (seen lit by a
@@ -112,7 +112,7 @@ static DRAM_ATTR const struct board N16R8 = {
     .bridge_slots_psram = 1, .host_audio = 0,   /* as the XIAO: the same internal RAM (octal PSRAM, no more RAM than it) */
     .has_linein = 0, .linein_gpio = -1, .linesense_gpio = -1, .cell_gpio = -1, .cell_div = 1, .cell_empty_mv = 0,
 #if JK_DN2_DAC
-    .dac = 1, .dac_sda = 21, .dac_scl = 18, .dac_rst = 16, .dac_bck = 13, .dac_ws = 15, .dac_din = 17, .dac_mclk_low = 11,
+    .dac = 1, .dac_sda = 21, .dac_scl = 18, .dac_rst = 42, .dac_bck = 13, .dac_ws = 15, .dac_din = 17, .dac_mclk_low = 11,
     .dac_i2c_addr = 0x18, .dac_i2s_port = 0,
 #endif
 };
