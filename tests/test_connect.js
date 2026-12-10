@@ -403,7 +403,7 @@ const tap = (page, k) => { page.clock.t += 60; page.key('keydown', k); page.cloc
   ({ page: p, midi } = await connected(undefined, dev.opts));
   await settle();
   eq([shown(p, 'pl-pick'), p.el('pl-pick').textContent, p.el('pl-pick-help').textContent], [true, "Choose the device's output", "Choose the device's output (jank) once."], 'no device output chosen yet: the chooser button and its one line');
-  eq(dev.calls, { getUserMedia: 0, selectAudioOutput: 0, enumerate: 1, stopped: 0 }, 'the card read the device list (ids, no permission) and asked for nothing');
+  eq(dev.calls, { getUserMedia: 0, selectAudioOutput: 0, enumerate: 2, stopped: 0 }, 'the card read the device list (ids, no permission: once at load, once on connect to follow the unit, 1405864) and asked for nothing');
   p.el('pl-dir').fire('change', { target: { files: [{ name: 'a.mp3', webkitRelativePath: 'Music/a.mp3', slice: () => ({ arrayBuffer: async () => new ArrayBuffer(0) }) }] } });
   await settle();
   p.el('pl-list').children[0].click();
