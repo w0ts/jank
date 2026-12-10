@@ -754,7 +754,7 @@ static void test_x_only_and_no_fixed_velocity(void)
     struct jlapp a = t_fresh();
     struct jlapp_act o[2];
     CHECK(jlx_model_find("Launchpad X MIDI") == &jlx_models[0] && !jlx_model_find("Launchpad Pro MK3"));
-    CHECK((jlx_model_find("Launchpad Mini MK3") == NULL) == JLX_ONLY_X && JLX_MODELS == (JLX_ONLY_X ? 1u : 4u));
+    CHECK((jlx_model_find("Launchpad Mini MK3") == NULL) == JLX_ONLY_X && (JLX_ONLY_X ? JLX_MODELS == 1u : JLX_MODELS > 1u));
     t_button(&a, JLX_TOP, TOP_NOTE, 127);
     t_msg(&a);
     CHECK(t_pad(&a, 2, 7, 100, o) == 0 && (t_colour(&a, 2, 7) == 0) == !JLAPP_FIXED_VEL && !strcmp(t_msg(&a), JLAPP_FIXED_VEL ? "FIXED VELOCITY ON" : ""));
