@@ -97,7 +97,7 @@ static void test_roles_by_product_name(void)
     CHECK(jlapp_role_from_name("Launchpad MK2") == JLAPP_LPX);
     CHECK(jlapp_role_from_name("Launchpad Pro") == JLAPP_LPX);
     CHECK(jlapp_role_from_name("Launchpad Pro MK3") == JLAPP_OTHER);    /* another protocol */
-    CHECK(jlapp_role_from_name("Launchpad Mini") == JLAPP_OTHER);       /* red / green */
+    CHECK(jlapp_role_from_name("Launchpad Mini") == JLAPP_LPX);         /* red / green: a model of the table since b81678e (core/jank_lpx.h) */
     CHECK(jlapp_role_from_name("OP-Z") == JLAPP_OTHER);
     CHECK(jlapp_role_from_name("") == JLAPP_OTHER && jlapp_role_from_name(NULL) == JLAPP_OTHER);
 }
