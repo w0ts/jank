@@ -38,6 +38,8 @@
 
 #define EVENTS 8u
 #define XFERS 4u                         /* transfers in flight: 8 ms of audio queued at the host */
+#define XFERS_DAC 8u                     /* with the headphone DAC: 16 ms. A late client task must not leave the host without a transfer: an
+                                            isochronous packet not asked for is lost, a 1 ms hole in the sound, a click (the User, 2026-12-11) */
 #define PACKETS 2u                       /* packets (1 ms frames) a transfer */
 #define CTRL_TIMEOUT_MS 1000u
 #define CTRL_DATA_MAX 128u               /* a RANGE answer (98 bytes) rounded up to EP0's packet size, 64 at most */
@@ -84,7 +86,8 @@ static struct {
     uint32_t packets, errors;             /* under s_mux */
     char name[JK_USB_NAME_MAX + 1];
     uint16_t vid, pid;                    /* its beat_latency's key (core/jank_lat.h); with name, under s_mux */
-    usb_transfer_t *x[XFERS];
+    usb_transfer_t *x[XFERS_DAC];
+    uint8_t nx;                          /* of x, made for this stream: XFERS, or XFERS_DAC with the DAC */
 } s_dev;
 
 /* the client task's while a stream runs, on the heap only then (8.8 KB, the resampler's table most of it): internal RAM
@@ -327,7 +330,7 @@ static esp_err_t select_stream(usb_device_handle_t h, const struct ju_dev *d, co
 
 static void free_transfers(void)
 {
-    for (uint32_t i = 0; i < XFERS; i++)
+    for (uint32_t i = 0; i < XFERS_DAC; i++)
         if (s_dev.x[i]) {
             usb_host_transfer_free(s_dev.x[i]);
             s_dev.x[i] = NULL;
@@ -361,7 +364,8 @@ static esp_err_t start_stream(usb_device_handle_t h, const struct ju_alt *a, uin
 #endif
     if (e != ESP_OK)
         return e;
-    for (uint32_t i = 0; i < XFERS && e == ESP_OK; i++) {
+    s_dev.nx = (uint8_t)(s_dev.dac ? XFERS_DAC : XFERS);
+    for (uint32_t i = 0; i < s_dev.nx && e == ESP_OK; i++) {
         e = usb_host_transfer_alloc((size_t)a->mps * PACKETS, PACKETS, &s_dev.x[i]);
         if (e != ESP_OK)
             break;
@@ -384,7 +388,7 @@ static esp_err_t start_stream(usb_device_handle_t h, const struct ju_alt *a, uin
     s_dev.rate = rate;
     s_dev.active = 1;
     uac_host_stream(1);
-    for (uint32_t i = 0; i < XFERS; i++) {
+    for (uint32_t i = 0; i < s_dev.nx; i++) {
         __atomic_add_fetch(&s_dev.inflight, 1u, __ATOMIC_RELEASE);
         if (usb_host_transfer_submit(s_dev.x[i]) != ESP_OK) {
             __atomic_sub_fetch(&s_dev.inflight, 1u, __ATOMIC_RELEASE);

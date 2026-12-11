@@ -260,7 +260,8 @@ Approaches, assessed:
 | D. `jp_rs` (the polyphase 48 -> 44.1 kHz) | wrong ratio, int16, 7 KB table | not usable here |
 
 Ring size and latency: USB side delivers 2 ms bursts (a transfer's two packets) [D]; target fill **12 ms (576 frames)**, ring capacity 32 ms = 1536 frames x 8 B = 12 KB (it was 4 ms / 16 ms until 2026-12-11: the User heard 4-5 glitches a minute, and each came with an underrun shown on the DN2's screen as `DAC GAP n`; the boxes also show `W`, the longest wait between two USB audio packets)
-(PSRAM is fine for the ring, the DMA buffers must be internal). Latency DN2 sound -> jack: DN2 buffering 1-3 ms [O] + USB 2 ms + ring 12 ms + I2S DMA 5.3 ms + codec ~1 ms [I] = **about 21-24 ms**
+(PSRAM is fine for the ring, the DMA buffers must be internal). Latency DN2 sound -> jack: DN2 buffering 1-3 ms [O] + USB 2 ms + ring 12 ms + I2S DMA 10.7 ms + codec ~1 ms [I] = **about 27-30 ms**.
+Clicks without an underrun (2026-12-11, read in the code, not measured): the DAC task (priority 20) and the USB audio client (22) ran on core 0 under Wi-Fi (23); with 5.3 ms of DMA a late DAC task makes the DMA send zeros (auto clear), and with 8 ms of transfers queued a late client loses isochronous packets. Since then: the DAC task at 23, 8 DMA buffers (10.7 ms), 8 transfers (16 ms) with the DAC; the boxes on the Digitone show `GAP` (ring underruns), `DRY` (the DMA sent zeros, `on_send_q_ovf`) and `W` (the longest wait between two packets), only when GAP or DRY changes
 (DW cue-usb-jank.md's budget is 10-20 ms [I]). Underrun: the I2S task fades the last frames to zero over 64 frames and counts it; an overrun (ring full) drops the oldest 1 ms.
 
 **CPU and RAM on the S3 in host mode.** The repository has **no measurement** of the USB audio client's CPU or RAM on a unit: docs/usb.md says "Not measured on a unit" for the DN2 path [D].

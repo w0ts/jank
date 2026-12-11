@@ -2,14 +2,15 @@
 /* The headphone DAC (dn2dac.h, docs/dn2-dac.md S4): the I2C probe and the executor of core/jank_tlvdac.h's op lists, the I2S
  * transmitter, and the task that feeds it from core/jank_dacring.h's ring (rate matching "A", underrun fade).
  *
- * The task (core 0, under the USB client's priority) writes 64-frame blocks; i2s_channel_write blocks until the DMA has room, so the
+ * The task (core 0, at Wi-Fi's priority: under it, Wi-Fi could hold the core longer than the DMA lasts, and the DMA then sends zeros,
+ * a click no ring counter sees) writes 64-frame blocks; i2s_channel_write blocks until the DMA has room, so the
  * I2S clock paces it. Its states:
  *   refilling  the ring is below the target fill (start, or after an underrun): it plays the rest of the underrun's fade, then zeros
  *              (jdr_fade), and takes nothing off the ring;
  *   playing    the ring reached the target: jdr_pull (trimmed by the controller); an underrun goes back to refilling.
  * No packet for GAP_MUTE_MS while refilling (the Digitone stopped, went, or its stream was closed): the runtime mute (analog volume to
  * mute, the soft step, the DAC mute). It is undone (DAC mute off, the volume) when the ring reaches the target again, before the
- * first real block. The register writes run between blocks: 4 DMA buffers (5.3 ms) cover a few writes at 100 kHz; while muted or
+ * first real block. The register writes run between blocks: 8 DMA buffers (10.7 ms) cover a few writes at 100 kHz; while muted or
  * refilling the DMA plays zeros anyway (auto clear).
  * The ring is shared with the USB client task (dn2dac_push): a spinlock around each push and pull (a 64-frame copy). */
 #include "dn2dac.h"
@@ -33,7 +34,7 @@
 #include "usb_host_mode.h"                /* g_hostdiag: the host record that `diag` prints */
 
 #define BLOCK 64u                          /* frames an I2S write (1.33 ms) and a DMA buffer */
-#define DMA_BUFS 4u                        /* 5.3 ms of DMA buffering: 4 x 64 x 8 B = 2 KB internal */
+#define DMA_BUFS 8u                        /* 10.7 ms of DMA buffering: 8 x 64 x 8 B = 4 KB internal (was 4, 5.3 ms, until 2026-12-11) */
 #define RING_FRAMES 1536u                  /* 32 ms: 12 KB, PSRAM first */
 #define RING_TARGET 576u                   /* 12 ms (was 4: the User saw each glitch come with an underrun, 2026-12-11): the cue's added delay */
 #define I2C_HZ 100000u                     /* the writes are few: the slow mode, kind to the DAC board's 10 k pull-ups and wires */
@@ -44,7 +45,8 @@
 #define GAP_MUTE_MS 100u                   /* no packet for so long while refilling: the runtime mute */
 #define VOL_STEP_MS 10u                    /* the volume slides one cc this often (jdv_step): 127 cc in 1.3 s */
 #define TASK_STACK 3072
-#define TASK_PRIO 20                       /* under the USB audio client (22) that fills the ring */
+#define TASK_PRIO 23                       /* Wi-Fi's (23, core 0): it was 20, under Wi-Fi, the USB clients and the host library; a block's
+                                              work is a 64-frame copy, a few us */
 #define TASK_CORE 0
 
 static const char *TAG = "dac";
@@ -62,6 +64,7 @@ static volatile uint8_t s_want_cc = DN2DAC_START_CC;
 static volatile uint32_t s_gap_max_us;     /* the longest time between two packets while playing, since dn2dac_gap_take_us */
 static volatile uint32_t s_last_push_us;   /* the low 32 bits of esp_timer_get_time at the last packet (differences wrap cleanly) */
 static uint32_t s_i2c_errors, s_i2s_errors;
+static volatile uint32_t s_dma_dry;         /* times the DMA ran out of written blocks while up (it then sends zeros): the task was late */
 static uint8_t s_page = JTL_PAGE_UNKNOWN;  /* the task's: the codec's current page */
 static uint8_t s_applied_cc = 0xFF;        /* the task's: the level last written (0xFF: none) */
 static int32_t s_block[2u * BLOCK];        /* the task's */
@@ -129,6 +132,17 @@ static void bus_close(void)
 
 /* ---- I2S: master TX, 48 kHz, 32-bit stereo Philips, no MCLK out ---- */
 
+/* the driver's queue of sent buffers overflowed: every DMA buffer went out without a new block, zeros are playing */
+static IRAM_ATTR bool on_dma_dry(i2s_chan_handle_t h, i2s_event_data_t *ev, void *ctx)
+{
+    (void)h;
+    (void)ev;
+    (void)ctx;
+    if (s_up)
+        s_dma_dry++;
+    return false;
+}
+
 static esp_err_t i2s_open(void)
 {
     const struct board *b = g_board;
@@ -148,8 +162,11 @@ static esp_err_t i2s_open(void)
         },
     };
     esp_err_t e = i2s_new_channel(&cc, &s_tx, NULL);
+    const i2s_event_callbacks_t cbs = { .on_send_q_ovf = on_dma_dry };
     if (e == ESP_OK)
         e = i2s_channel_init_std_mode(s_tx, &sc);
+    if (e == ESP_OK)
+        e = i2s_channel_register_event_callback(s_tx, &cbs, NULL);
     if (e == ESP_OK)
         e = i2s_channel_enable(s_tx);
     return e;
@@ -420,6 +437,7 @@ void dn2dac_stats(struct dn2dac_stats *out)
     out->muted = s_muted;
     out->i2c_errors = s_i2c_errors;
     out->i2s_errors = s_i2s_errors;
+    out->dma_dry = s_dma_dry;
     if (!s_up)
         return;
     portENTER_CRITICAL(&s_mux);

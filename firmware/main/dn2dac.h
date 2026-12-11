@@ -43,6 +43,7 @@ struct dn2dac_stats {
     uint32_t fill, underruns, overrun_frames, trims_drop, trims_insert;
     int32_t rate_ppm;
     uint32_t i2c_errors, i2s_errors;
+    uint32_t dma_dry;                      /* the DMA ran out of blocks (zeros played): the task was late */
 };
 void dn2dac_stats(struct dn2dac_stats *out);
 #endif
