@@ -830,6 +830,21 @@ static void test_usb(void)
     CHECK(strstr(out, "usb_audio=48000/2/24\n") && strstr(out, "usb_midi_dropped=3\n") && ends(out, "ok\n"));
 }
 
+/* the headphone DAC (S6): `status` says its state (none on a board without one); `dac` says it with its counters */
+static void test_dac(void)
+{
+    setup();
+    CHECK(run("status") == JK_CTL_NONE && strstr(out, "dac=none\n") && !strstr(out, "fill="));
+    snap.dac.state = JK_DAC_FOUND;
+    CHECK(run("status") == JK_CTL_NONE && strstr(out, "dac=found\n"));
+    snap.dac.state = JK_DAC_ABSENT;
+    CHECK(run("status") == JK_CTL_NONE && strstr(out, "dac=absent\n"));
+    CHECK(run("dac") == JK_CTL_NONE && !strcmp(out, "dac=absent\nfill=0\nunder=0\ntrim=0\ni2c_err=0\nok\n"));
+    snap.dac = (struct jk_dac){JK_DAC_UP, 192, 3, 7, 1};
+    CHECK(run("dac") == JK_CTL_NONE && !strcmp(out, "dac=up\nfill=192\nunder=3\ntrim=7\ni2c_err=1\nok\n"));
+    CHECK(!strcmp(jk_dac_state_name(JK_DAC_FAILED), "failed") && !strcmp(jk_dac_state_name(200), "none"));
+}
+
 /* the longest status (a host with four devices, eight peers, every number at its longest) fits the firmware's answer
  * buffer (JK_CTL_OUT_MAX, ctl.c) with its closing ok */
 static void test_status_size(void)
@@ -871,6 +886,7 @@ static void test_status_size(void)
     snap.beat.bar_lead_x100 = -2147483647;
     snap.usb.audio_packets = snap.usb.audio_errors = snap.usb.midi_dropped = 4294967295u;
     snap.midi_ticks = snap.midi_resync = 4294967295u;
+    snap.dac.state = JK_DAC_STARTING;                                 /* "dac=starting": its longest state */
     snap.beat.audio = snap.beat.audio_live = snap.hold = 1;           /* the audio lines at their longest */
     snap.outputs = JHO_RUNNING;
     snap.beat.level_db = snap.beat.level_min_db = snap.beat.level_max_db = snap.beat.peak_db = -99;
@@ -1063,6 +1079,7 @@ int main(void)
     test_button();
     test_usb();
     test_usb_set();
+    test_dac();
     test_status_size();
     test_about();
     test_lead();

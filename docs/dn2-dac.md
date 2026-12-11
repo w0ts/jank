@@ -161,7 +161,9 @@ ring to reach the target before playing (at the start and after every underrun; 
 to `core/jank_dacring` with a host test), and after 100 ms with no packet it applies the runtime mute, undone before the next real block.
 The audio client taps a stream only when it is 48 kHz, 2 channels, 4-byte subframes (the Digitone's): the packet bytes go into the ring as they are.
 On a board with `host_audio` 0 the tracker's `struct work` (8.8 KB) is then not made; the diag's `uac_peak` comes from the raw frames' top 16 bits.
-`dn2dac_set_level(cc)` is the entry point for S5. Not done (S6): `status` fields; `dn2dac_stats` exists for them.
+`dn2dac_set_level(cc)` is the entry point for S5. S6's fields (2026-12-11): `status` `dac=` and the `dac` reply (`docs/firmware.md`); a
+device start (a computer on the cable) probes the DAC too (`dn2dac_probe`: the reset toggle, the I2C probe, RST low again), so on a
+computer `status` says `dac=found` or `absent`. The docs of S6 (`docs/boards.md`, `docs/usb.md`) are not done.
 `JK_DN2_DAC` is 1 by default (`usb_host_mode.h`); `JANK_DN2_DAC=0 scripts/build.sh auto` (a variant of its own: CMake reads it when the build is
 configured) leaves the DAC files out and defines it 0, the image as before (built 2026-12-10: the same code and RAM sizes as main 92348a1; .rodata
 +16 B, the longer build path in assert strings).

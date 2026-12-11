@@ -25,6 +25,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "jank_core.h"
 #include "jank_dacring.h"
 #include "jank_dacvol.h"
 #include "jank_tlvdac.h"
@@ -54,6 +55,7 @@ static int32_t *s_ring_buf;
 static struct jdr s_ring;                  /* under s_mux */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint8_t s_present, s_up, s_playing, s_muted;
+static volatile uint8_t s_state = JK_DAC_UNPROBED;   /* `status` dac= (enum jk_dac_state) */
 static volatile uint8_t s_want_cc = DN2DAC_START_CC;
 static volatile uint32_t s_last_push_us;   /* the low 32 bits of esp_timer_get_time at the last packet (differences wrap cleanly) */
 static uint32_t s_i2c_errors, s_i2s_errors;
@@ -249,12 +251,14 @@ static void dac_task(void *arg)
     (void)arg;
     if (codec_init() != 0) {
         ESP_LOGE(TAG, "register sequence failed: the DAC is off");
+        s_state = JK_DAC_FAILED;
         teardown();
         vTaskDelete(NULL);
         return;
     }
     s_last_push_us = (uint32_t)esp_timer_get_time();
     s_up = 1;
+    s_state = JK_DAC_UP;
     ESP_LOGI(TAG, "TLV320DAC3100 up: 48 kHz, level %u (ceil code %u)", (unsigned)s_want_cc, (unsigned)DN2DAC_CEIL_DEFAULT);
     for (;;) {
         size_t written = 0;
@@ -305,9 +309,11 @@ esp_err_t dn2dac_start(void)
         e = i2c_master_probe(s_bus, (uint16_t)b->dac_i2c_addr, I2C_TIMEOUT_MS);
     if (e != ESP_OK) {
         ESP_LOGI(TAG, "no DAC at 0x%02x (%s): off", (unsigned)b->dac_i2c_addr, esp_err_to_name(e));
+        s_state = JK_DAC_ABSENT;
         teardown();
         return ESP_ERR_NOT_FOUND;
     }
+    s_state = JK_DAC_STARTING;
     i2c_device_config_t dc = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = (uint16_t)b->dac_i2c_addr,
@@ -324,10 +330,29 @@ esp_err_t dn2dac_start(void)
         e = ESP_ERR_NO_MEM;
     if (e != ESP_OK) {
         ESP_LOGE(TAG, "DAC at 0x%02x, but its start failed: %s", (unsigned)b->dac_i2c_addr, esp_err_to_name(e));
+        s_state = JK_DAC_FAILED;
         teardown();
         return e;
     }
     return ESP_OK;
+}
+
+esp_err_t dn2dac_probe(void)
+{
+    const struct board *b = g_board;
+    esp_err_t e;
+    if (!BOARD_DAC)
+        return ESP_ERR_NOT_SUPPORTED;
+    if (s_present)
+        return ESP_ERR_INVALID_STATE;
+    reset_toggle();
+    e = bus_open();
+    if (e == ESP_OK)
+        e = i2c_master_probe(s_bus, (uint16_t)b->dac_i2c_addr, I2C_TIMEOUT_MS);
+    ESP_LOGI(TAG, "probe at 0x%02x: %s", (unsigned)b->dac_i2c_addr, e == ESP_OK ? "found" : esp_err_to_name(e));
+    s_state = e == ESP_OK ? JK_DAC_FOUND : JK_DAC_ABSENT;
+    teardown();                             /* the bus given back, RST low: as board_init left it */
+    return e == ESP_OK ? ESP_OK : ESP_ERR_NOT_FOUND;
 }
 
 int dn2dac_present(void) { return s_present; }
@@ -351,6 +376,7 @@ void dn2dac_set_level(uint8_t cc)
 void dn2dac_stats(struct dn2dac_stats *out)
 {
     memset(out, 0, sizeof *out);
+    out->state = BOARD_DAC ? s_state : JK_DAC_NONE;
     out->present = s_present;
     out->up = s_up;
     out->playing = s_playing;

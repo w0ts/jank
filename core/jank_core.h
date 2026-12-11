@@ -253,6 +253,19 @@ void jk_cfg_set_usbnet(struct jk_cfg *c, int on);
  * side is a host: no computer, no card), RESTART (the switch was changed: the USB side restarts, or at the next start while an update is unconfirmed) */
 enum jk_usbnet_state { JK_USBNET_OFF = 0, JK_USBNET_WAITING, JK_USBNET_UP, JK_USBNET_HOST, JK_USBNET_RESTART };
 const char *jk_usbnet_state_name(uint8_t st);
+/* The headphone DAC (firmware dn2dac.h, docs/dn2-dac.md), `status` dac=: NONE (the board has none), UNPROBED (not looked for yet),
+ * ABSENT (no answer on I2C at its address), FOUND (it answered the probe a device start makes; held in reset again: it only plays in
+ * USB host mode), STARTING (host mode: it answered, the register sequence runs), UP (it plays the Digitone's stream), FAILED (it
+ * answered, but its start or its register sequence failed) */
+enum jk_dac_state { JK_DAC_NONE = 0, JK_DAC_UNPROBED, JK_DAC_ABSENT, JK_DAC_FOUND, JK_DAC_STARTING, JK_DAC_UP, JK_DAC_FAILED };
+const char *jk_dac_state_name(uint8_t st);
+struct jk_dac {
+    uint8_t state;                    /* enum jk_dac_state */
+    uint32_t fill;                    /* UP: frames in its ring now */
+    uint32_t underruns;               /* UP: the ring ran dry */
+    uint32_t trims;                   /* UP: frames the rate matching dropped or inserted */
+    uint32_t i2c_errors;              /* register writes that failed */
+};
 /* The card's "open" latch. TinyUSB's NCM driver never calls tud_network_init_cb (measured on FB58: usbnet_state stayed waiting while the Mac's en15 was active), so
  * the network counts as open when a frame came from the computer (jk_usbnet_frame, from the receive callback). A cable that was mounted and is not any more clears
  * it (jk_usbnet_state sees the mounted -> not mounted change; a poll before the first mount clears nothing, so the enumeration cannot race it). */
@@ -297,7 +310,7 @@ size_t jk_intr_summary(const char *dump, char *out, size_t cap);
 /* drive and MIDI updates: refused while playing ("stop first"): flash erases would stall USB, Wi-Fi and the tracker */
 #define JK_STOP_FIRST "the session or the MIDI clock is playing: stop first"
 
-#define JK_CTL_OUT_MAX 2040u         /* the firmware's answer buffer (ctl.c): the longest status (1871) and `beat` with every counter at its largest (1963, M2m's profile) fit with the ok, tests/test_ctl.c; under usb.c's 2048 */
+#define JK_CTL_OUT_MAX 2040u         /* the firmware's answer buffer (ctl.c): the longest status (2032, with dac=) and `beat` with every counter at its largest (1963, M2m's profile) fit with the ok, tests/test_ctl.c; under usb.c's 2048 */
 /* the control line protocol (SysEx on the USB MIDI port: jank_sysex.h). Each answer is lines of text ending in "ok" or "err <why>". */
 /* the beat tracker's numbers, for the `beat` command (BENCH BUILD, see README) */
 #define JK_WEIGHTS_NONE 0u           /* no network weights in the "beatw" partition: no beat follow (core/beat/beat_weights.h) */
@@ -461,7 +474,8 @@ struct jk_snapshot {
     int8_t batt_pct;                  /* -1: no battery gauge */
     char board[12];                   /* the board the firmware is built for ("xiao", "lcd2"): `get` says it so the page picks the screen */
     struct jk_usb usb;
-    uint8_t sleep, bright;            /* the menu's SCREEN OFF (0 NEVER, 1 30 S, 2 1 MIN, 3 5 MIN) and BRIGHTNESS (10..100 %), for `get` sleep= bright= */
+    struct jk_dac dac;                /* `status` dac= (and its counters while it plays) */
+    uint8_t sleep, bright;           /* the menu's SCREEN OFF (0 NEVER, 1 30 S, 2 1 MIN, 3 5 MIN) and BRIGHTNESS (10..100 %), for `get` sleep= bright= */
     uint8_t lead;                     /* LINK TRANSPORT FOLLOW+LEAD (1) or FOLLOW (0): the menu's own preference (uiscreen.c uis_lead_get), for `get` lead= */
     struct jk_sys sys;                /* for `about` (ctl.c fills it from the ui task's sampler) */
     struct jk_bridge b;

@@ -446,6 +446,14 @@ esp_err_t usb_start(const uint8_t mac[6], usb_frame_fn rx, usb_free_fn tx_done, 
         e = usbrole_start();             /* no port chip, HOST: the host first, the device window and the retries (core/jank_usbrole.h) */
     if (e != ESP_OK)
         ESP_LOGE(TAG, "start: %s", esp_err_to_name(e));
+#if JK_DN2_DAC
+    {
+        /* the headphone DAC plays only in host mode; here it is only looked for, so `status` says dac=found or absent on a computer */
+        esp_err_t d = dn2dac_probe();
+        if (d != ESP_OK && d != ESP_ERR_NOT_SUPPORTED && d != ESP_ERR_NOT_FOUND)
+            ESP_LOGE(TAG, "headphone DAC probe: %s", esp_err_to_name(d));
+    }
+#endif
     return e;
 }
 

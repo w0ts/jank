@@ -16,6 +16,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "dn2dac.h"
 #include "jank_net.h"
 #include "jank_peer.h"
 
@@ -572,6 +573,13 @@ void bridge_snapshot(struct jk_snapshot *s)
     s->uptime_s = (uint32_t)(esp_timer_get_time() / 1000000);
     s->batt_pct = (int8_t)linein_batt_pct();   /* the cell from the LINE IN's ADC pattern (linein.c); -1: none */
     snprintf(s->board, sizeof s->board, "%s", BOARD_NAME);
+#if JK_DN2_DAC
+    {
+        struct dn2dac_stats d;             /* the headphone DAC: `status` dac=, `dac` (its own spinlock, outside the bridge's lock) */
+        dn2dac_stats(&d);
+        s->dac = (struct jk_dac){d.state, d.fill, d.underruns, d.trims_drop + d.trims_insert, d.i2c_errors};
+    }
+#endif
 }
 
 

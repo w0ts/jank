@@ -107,9 +107,14 @@ while alone); in AUDIO mode the tracker leads it and the MIDI clock starts on it
   or audio path) fills them; the screen and `about` read the same values, nothing is sampled for the reply (`uis_sys`). Unknown: `-1`, `temp_c=-999`,
   `reset=` empty (the screen's own unknowns; the page shows `-`). `panic=<task>@0x4200abcd` (after `reset`) is the last panic since power was lost (the task and the faulting address), empty when there was none; the ABOUT screen's PANIC row shows it. The name and version are not in it (`get` has `version=`). It is a second reply because
   `status` has no room for it: the answer buffer is `JK_CTL_OUT_MAX` = 2040 bytes (under usb.c's 2048; the SysEx layer chunks any length into 30-character
-  frames), the longest `status` is 1894 bytes (`tests/test_ctl.c` prints it) and `about` is up to 273. The page asks for `about` only while its simulated
+  frames), the longest `status` is 2032 bytes (`tests/test_ctl.c` prints it) and `about` is up to 306. The page asks for `about` only while its simulated
   screen shows ABOUT (every 1.5 s, one at a time), so its other polling is unchanged; a Jank without the command answers `err unknown command`, and the
   page then leaves the screen's values as `-`.
+- **The headphone DAC** (`docs/dn2-dac.md`): `status` has `dac=` (`none` on a board without one, `unprobed`, `absent`: no answer on I2C,
+  `found`: it answered the probe a device start makes, and is held in reset again, as it plays only in USB host mode, `starting`, `up`: it
+  plays, `failed`). **`dac`** answers `dac=`, `fill=` (frames in its ring), `under=` (underruns), `trim=` (frames the rate matching dropped
+  or inserted), `i2c_err=` (failed register writes), then `ok`; the counters are 0 until it plays. A reply of its own, as `about`: in `status`
+  they would pass the answer buffer.
 - **`play` starts on the next bar line** (`quantum` beats). The start goes out 150 ms before that bar, as "playing from
   bar B" (Link's isPlaying, beats B, time stamp now), so every peer starts on B: Live and LinkHut read B, the FM-1 and the
   stick's own MIDI clock start on the next bar line they have not sent yet (`core/jank_start.h`). The session playing

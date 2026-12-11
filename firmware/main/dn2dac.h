@@ -19,6 +19,10 @@
  * answer: I2S starts clocking silence, a task runs the register sequence (about 1.4 s, docs/dn2-dac.md section 2) and then plays the
  * ring. ESP_ERR_NOT_SUPPORTED: the board has no DAC. */
 esp_err_t dn2dac_start(void);
+/* A device start (usb.c, a computer on the cable: the DAC does not play): the same reset toggle and I2C probe, then the bus given back
+ * and RST held low again, for `status` dac=found / absent. ESP_OK: it answered; ESP_ERR_NOT_FOUND: no answer; ESP_ERR_NOT_SUPPORTED:
+ * the board has no DAC; ESP_ERR_INVALID_STATE: it already runs. About 110 ms. */
+esp_err_t dn2dac_probe(void);
 /* 1: the DAC answered and its task runs (the audio client may start for it and feed it) */
 int dn2dac_present(void);
 /* 1: the register sequence is through: dn2dac_push is taken (before it, and after a failed sequence, packets are dropped) */
@@ -30,6 +34,7 @@ void dn2dac_push(const uint8_t *packet, size_t bytes);
 void dn2dac_set_level(uint8_t cc);
 
 struct dn2dac_stats {
+    uint8_t state;                         /* core/jank_core.h enum jk_dac_state */
     uint8_t present, up, playing, muted;
     uint32_t fill, underruns, overrun_frames, trims_drop, trims_insert;
     int32_t rate_ppm;

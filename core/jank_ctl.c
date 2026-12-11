@@ -72,6 +72,12 @@ const char *jk_usbnet_state_name(uint8_t st)
     return st < sizeof NAME / sizeof NAME[0] ? NAME[st] : "off";
 }
 
+const char *jk_dac_state_name(uint8_t st)
+{
+    static const char *const NAME[] = {"none", "unprobed", "absent", "found", "starting", "up", "failed"};
+    return st < sizeof NAME / sizeof NAME[0] ? NAME[st] : "none";
+}
+
 void jk_usbnet_frame(struct jk_usbnet_link *l) { l->open = 1; }
 
 uint8_t jk_usbnet_state(struct jk_usbnet_link *l, int host, int sw_on, int boot_on, int mounted)
@@ -365,6 +371,14 @@ static void put_bar(const struct jk_beat *t, struct writer *w)
 }
 
 /* the USB port: what runs, what the CC chip sees, the devices hosted and the audio the tracker hears */
+/* `dac`: the headphone DAC's state, its ring's fill, underruns, rate trims and failed register writes (the counters are 0 until it
+ * plays). A reply of its own: in `status` they would pass JK_CTL_OUT_MAX (tests/test_ctl.c); `status` has dac= only */
+static void cmd_dac(const struct jk_dac *d, struct writer *w)
+{
+    put(w, "dac=%s\nfill=%lu\nunder=%lu\ntrim=%lu\ni2c_err=%lu\nok\n", jk_dac_state_name(d->state), (unsigned long)d->fill,
+        (unsigned long)d->underruns, (unsigned long)d->trims, (unsigned long)d->i2c_errors);
+}
+
 static void put_usb(const struct jk_usb *u, struct writer *w)
 {
     put(w, "usb_role=%s\nusb_cc=%s\n", jur_usb_name(u->stack), u->has_port ? jur_cc_name(u->cc) : "nochip");
@@ -447,6 +461,7 @@ static void cmd_status(const struct jk_cfg *c, const struct jk_snapshot *s, uint
     put_bar(&s->beat, w);
     put_nudge(c, &s->beat, w);
     put_usb(&s->usb, w);
+    put(w, "dac=%s\n", jk_dac_state_name(s->dac.state));
     for (uint32_t i = 0; i < JK_PEERS; i++) {
         const struct jk_peer *p = &b->peer[i];
         if (!p->used || now_ms - p->t_heard >= JK_HEARD_MS)
@@ -887,6 +902,8 @@ enum jk_ctl_action jk_ctl_line(const char *line, struct jk_cfg *cfg, const struc
         cmd_status(cfg, snap, now_ms, &w);
     else if (!strcmp(s, "about"))
         cmd_about(snap, &w);
+    else if (!strcmp(s, "dac"))
+        cmd_dac(&snap->dac, &w);
     else if (!strcmp(s, "beat"))
         cmd_beat(cfg, &snap->beat, &w);
     else if (!strncmp(s, "set lead", 8) && (!s[8] || s[8] == ' ')) {
@@ -948,7 +965,7 @@ enum jk_ctl_action jk_ctl_line(const char *line, struct jk_cfg *cfg, const struc
         else
             put(&w, "err home line too long\n");
     } else if (!strcmp(s, "help"))
-        put(&w, "get\nstatus\nabout\nhome\nbeat\nscan\nset group|name|filter|peer|transport|lead|sleep|bright|quantum|offset|beat|beat_latency|beat_latency_usb|lat_trim|autobar|usbmidi|lowconf|threshold|pause_db|rate|follower|skip|graded|newsong|burn|usb|source|line_gain|net|ssid|pass <value>\nforget <ssid>\ntempo <bpm>\nplay\nstop\nfold x2|/2|1\nnudge beat +-0.5..3\nnudge ms +-1..10\nreboot\nbootloader\nok\n");
+        put(&w, "get\nstatus\nabout\ndac\nhome\nbeat\nscan\nset group|name|filter|peer|transport|lead|sleep|bright|quantum|offset|beat|beat_latency|beat_latency_usb|lat_trim|autobar|usbmidi|lowconf|threshold|pause_db|rate|follower|skip|graded|newsong|burn|usb|source|line_gain|net|ssid|pass <value>\nforget <ssid>\ntempo <bpm>\nplay\nstop\nfold x2|/2|1\nnudge beat +-0.5..3\nnudge ms +-1..10\nreboot\nbootloader\nok\n");
     else if (!strcmp(s, "reboot") || !strcmp(s, "bootloader")) {
         put(&w, "ok\n");
         return s[0] == 'r' ? JK_CTL_REBOOT : JK_CTL_BOOTLOADER;
