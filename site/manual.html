@@ -23,7 +23,7 @@
 
     <h3>What the hub must have</h3>
     <ul>
-      <li><b>Its own USB-C plug or cable for the host</b> (the upstream side). On a jank usbusb, a bare XIAO or an FM-1, the hub's plug goes straight into the host.</li>
+      <li><b>Its own USB-C plug or cable for the host</b> (the upstream side). On a Jank Nano, a Jank Dac Mini or an FM-1, the hub's plug goes straight into the host; on the Jank, into the LCD-2's own USB-C.</li>
       <li><b>A power input</b>: a USB-C PD port for a charger, on most hubs labelled PD. The hub passes that power up its plug to the host and to the gear on its ports.</li>
       <li><b>USB-A ports</b> for the gear (the Launchpad, the Digitone).</li>
       <li><b>Few extras.</b> A hub with USB ports only is best. A dock's card reader, network or video adapter shows up as more USB devices, and the hosts have few channels to spare (below).</li>
@@ -32,7 +32,7 @@
 
     <h3>Why the 5 V matters</h3>
     <ul>
-      <li><b>Jank:</b> a bare XIAO takes its own 5 V from the hub's upstream cable (or from 5 V on its 5V pin). The jank001's TO DEVICE port gives no power: bus-powered gear needs its own supply or a powered hub (<a href="https://github.com/w0ts/jank/blob/main/docs/usb.md#host-mode">docs/usb.md</a>).</li>
+      <li><b>Jank:</b> every Jank device takes its own 5 V from the hub's upstream cable. The Jank's DEVICE socket gives no real power and cannot host: use the hub on the LCD-2's own USB-C (<a href="https://github.com/w0ts/jank/blob/main/docs/usb.md#host-mode">docs/usb.md</a>).</li>
       <li><b>Optimist:</b> the FM-1 gives its USB port no power, so the hub must bring it up the cable (<a href="https://w0ts.github.io/optimist/webapp/launchpad/hardware.html">the Launchpad's hardware page</a>).</li>
       <li><b>Wishes:</b> the Digitone II connects only when it sees 5 V on its USB cable. Its USB chip has no way to pretend otherwise, so no firmware change can avoid the powered hub (<a href="https://github.com/w0ts/dn2-wishes/blob/main/docs/design/system/usb-no-vbus.md">usb-no-vbus.md</a>).</li>
     </ul>

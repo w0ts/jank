@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jank · Devices</title>
-<meta name="description" content="The four Jank devices and how to build each: the jank001 (modular, audio, MIDI, USB), the jank usbusb (mini), the jank usb (nano) and the jank dac (cue), a headphone box for the Digitone II.">
+<meta name="description" content="The three Jank devices and how to build each: the Jank (screen, MIDI, modular, battery), the Jank Nano (a bare ESP32-S3 board) and the Jank Dac Mini (a headphone box for the Digitone II), each also as a USB host through a hub.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23000'/%3E%3Cg transform='translate(2.7 6.2) scale(1.4)' fill='none' stroke='%23A06CF0' stroke-width='2'%3E%3Crect x='1' y='1' width='10' height='6' rx='1.5'/%3E%3Crect x='8' y='7' width='10' height='6' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://w0ts.github.io/site-style/common.css">
 <style>
@@ -15,7 +15,7 @@
 .tabs[role="tablist"] { margin: 8px 0 12px; }
 .tabs[role="tablist"] button { font-weight: 600; }
 .tabs.devices[role="tablist"] button { font-size: 1.05em; }
-/* the jank dac's wiring drawing: green = the pin goes in, red = pull it out, blue = the wire, orange = a hole left empty */
+/* the Dac Mini's wiring drawing: green = the pin goes in, red = pull it out, blue = the wire, orange = a hole left empty */
 .dacmap { --in: #16a34a; --cut: #d7263d; --wire: #1e6fd9; --pwr: #d97706; --hole: Canvas; }
 .dacmap svg { width: 100%; max-width: 860px; height: auto; display: block; }
 .dacmap .key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.9em; margin: 8px 0 0; padding: 0; list-style: none; }
@@ -29,41 +29,37 @@
 <main>
   <!--w0ts:header-->
 
-  <div class="wip" role="alert"><b>Work in progress</b>The first jank001 boards have arrived and run the firmware, but they are not finished: USB host works for MIDI through a hub on the LCD-2's own USB-C (audio not confirmed; the DEVICE socket cannot host), the line in can see a plug that is not there, and the clock and reset outs look weak (see "State of the first boards" below). The case is a first design. The boxes of the jank usbusb, the jank usb and the jank dac are being designed and have not been printed; their sizes are estimates until the parts are measured. Use everything on this page at your own risk.</div>
-
   <section>
-    <h2>Four devices, one firmware</h2>
+    <h2>Three devices, one firmware</h2>
     <p>Every Jank device is an ESP32-S3 running the same firmware: it finds out at the start which board it runs on. Pick one:</p>
-    <ul>
-      <li><b>jank001</b> (modular, audio, MIDI, USB): the full device, with a colour screen, MIDI outs (TRS + DIN), clock and reset outs for modular gear, a line in, a USB port for gear, a D-pad and a battery.</li>
-      <li><b>jank usbusb</b> (mini): a Seeed XIAO ESP32-S3 riding on a small USB-C hub. A USB host for gear with a USB port: the Launchpad X and the Digitone II of the <a href="https://w0ts.github.io/dn2-wishes/controller.html">Wishes controller</a>, for example.</li>
-      <li><b>jank usb</b> (nano): the XIAO alone in a tiny box, for a computer or any USB host that speaks MIDI clock or Link.</li>
-      <li><b>jank dac</b> (cue): an ESP32-S3-N16R8 board and a headphone DAC, back to back in a small box. The Digitone II's USB host, with a headphone jack: the cue box of the <a href="https://w0ts.github.io/dn2-wishes/cue.html">Wishes cue mode</a>.</li>
-    </ul>
+    <table>
+      <tr><th>Device</th><th>What it is</th><th>State</th></tr>
+      <tr><td><b>Jank</b></td><td>The full device: our board with a colour screen, MIDI outs (TRS + DIN), clock and reset outs for modular gear, a line in, a D-pad and a battery, in a printed case.</td><td>Built and tested. The line in is unreliable and the clock and reset outs are weak; the rest works.</td></tr>
+      <tr><td><b>Jank Nano</b></td><td>Any ESP32-S3 board on its own, bare: for a computer or any USB host that speaks MIDI clock or Link.</td><td>Runs on the XIAO and the N16R8 MINI. No case.</td></tr>
+      <tr><td><b>Jank Dac Mini</b></td><td>An ESP32-S3-N16R8 board and a headphone DAC, back to back in a small box: the cue box of the <a href="https://w0ts.github.io/dn2-wishes/cue.html">Wishes cue mode</a> for the Digitone II.</td><td>Tested with the Digitone II. Case done. Its firmware is on <code>main</code>, not in a release yet.</td></tr>
+    </table>
+    <p><b>Each one also comes as a USB host, with a hub.</b> Set to USB host, a Jank device drives gear with a USB port (a Launchpad X, a Digitone II with <a href="https://w0ts.github.io/dn2-wishes/controller.html">Wishes</a>, other USB MIDI gear). It cannot power that gear, so it goes into the upstream side of a powered USB hub, and the gear goes into the hub's ports. Each device's tab says how; the <a href="manual.html#usb-hub">Manual</a> says which hubs work.</p>
     <div class="tabs devices" role="tablist" aria-label="Which device">
-      <button type="button" role="tab" id="tab-moaudius" aria-selected="true" aria-controls="dev-moaudius">jank001</button>
-      <button type="button" role="tab" id="tab-usbusb" aria-selected="false" aria-controls="dev-usbusb" tabindex="-1">usbusb (mini)</button>
-      <button type="button" role="tab" id="tab-usb" aria-selected="false" aria-controls="dev-usb" tabindex="-1">usb (nano)</button>
-      <button type="button" role="tab" id="tab-dac" aria-selected="false" aria-controls="dev-dac" tabindex="-1">dac (cue)</button>
+      <button type="button" role="tab" id="tab-jank" aria-selected="true" aria-controls="dev-jank">Jank</button>
+      <button type="button" role="tab" id="tab-nano" aria-selected="false" aria-controls="dev-nano" tabindex="-1">Jank Nano</button>
+      <button type="button" role="tab" id="tab-dac" aria-selected="false" aria-controls="dev-dac" tabindex="-1">Jank Dac Mini</button>
     </div>
   </section>
 
-  <div id="dev-moaudius" role="tabpanel" aria-labelledby="tab-moaudius">
+  <div id="dev-jank" role="tabpanel" aria-labelledby="tab-jank">
   <section>
-    <h2>Build a jank001</h2>
-    <p>The jank001 is a <a href="https://www.waveshare.com/esp32-s3-lcd-2.htm">Waveshare ESP32-S3-LCD-2</a> (the ESP32-S3 with its 2 inch colour screen) on our board, in a printed box. Our board brings the MIDI outs (TRS + DIN each), the clock and reset outs, the line in, the USB port for gear and the D-pad. The LCD-2 sits in our board's notch; two small bridge strips join its pins to ours from below. Nothing is soldered between them: the LCD-2 stays removable. A 2000 mAh LiPo cell lies on the case floor.</p>
+    <h2>Build a Jank</h2>
+    <p>The Jank is a <a href="https://www.waveshare.com/esp32-s3-lcd-2.htm">Waveshare ESP32-S3-LCD-2</a> (the ESP32-S3 with its 2 inch colour screen) on our board, in a printed box. Our board brings the MIDI outs (TRS + DIN each), the clock and reset outs, the line in, the USB port for gear and the D-pad. The LCD-2 sits in our board's notch; two small bridge strips join its pins to ours from below. Nothing is soldered between them: the LCD-2 stays removable. A 2000 mAh LiPo cell lies on the case floor.</p>
     <div class="pics">
       <img src="img/moaudius/board-top.webp" alt="Our board from above, rendered: the notch for the LCD-2 on the left, the D-pad switches, the USB-C pair at the top edge" width="1568" height="1064" loading="lazy">
       <img src="img/moaudius/board-3d.webp" alt="Our board rendered in 3D, from above at an angle: the notch, the D-pad switches, the sockets along the edges" width="1568" height="1176" loading="lazy">
       <img src="img/moaudius/board-bottom.webp" alt="Our board from below, rendered: the two DIN sockets, the jacks and the two header rows J15 and J16 along the notch" width="1568" height="1064" loading="lazy">
     </div>
-    <h3 id="state">State of the first boards (December 2026)</h3>
+    <h3 id="state">State (December 2026)</h3>
     <ul>
-      <li><b>Works:</b> the board and the LCD-2 together, the screen, the D-pad, the firmware (the same image as every Jank device), all four MIDI outs (both TRS and both DIN).</li>
-      <li><b>Clock and reset outs:</b> they pulse, but the level looks weak. Not measured yet.</li>
-      <li><b>Line in:</b> the firmware sees a plug in LINE IN when there is none, so the line in stays on, and it picks up noise from USB (about -64 dB with nothing plugged in, -50 dB with USB connected, -35 dB with music). Not fixed yet.</li>
-      <li><b>USB host through a hub:</b> MIDI works, audio not confirmed yet. Set USB to HOST and plug the LCD-2's own USB-C into a powered hub with the gear, as with the other janks: the Digitone II sees it and MIDI goes through. It restarts once or twice after plugging in before it settles.</li>
-      <li><b>USB host on the DEVICE socket:</b> does not work: that socket gives the gear only a weak 5 V signal, not real power. Use a hub on the LCD-2's own USB-C instead.</li>
+      <li><b>Works:</b> the board and the LCD-2 together, the screen, the D-pad, the battery, all four MIDI outs (both TRS and both DIN), USB to a computer, USB host through a hub.</li>
+      <li><b>Clock and reset outs:</b> they pulse, but the level is weak. Not measured yet.</li>
+      <li><b>Line in:</b> unreliable. The firmware can see a plug in LINE IN when there is none, and the line in picks up noise from USB. USB audio from a computer is the way in for beat follow for now.</li>
     </ul>
 
     <p>The steps: buy the LCD-2 and the other parts, order our board and the strips from JLCPCB, print the case, put it together, install the firmware. The design files: <a href="https://github.com/w0ts/jank/tree/main/hardware/jank-moaudius">hardware/jank-moaudius/</a> (its <a href="https://github.com/w0ts/jank/blob/main/hardware/jank-moaudius/README.md">README</a>, the <a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/lcd2-schematic.pdf">schematic</a>, the case's <a href="https://github.com/w0ts/jank/blob/main/hardware/jank-moaudius/case/BOX.md">BOX.md</a>).</p>
@@ -83,7 +79,7 @@
       <tr><td><b>Screws:</b> 4 x M2 x 5 pan head (ISO 7045), 2 x M3 x 6 countersunk (ISO 10642)</td><td></td><td>M2: the board to the case. M3: the lid, sideways through the walls.</td></tr>
       <tr><td><b>Filament</b></td><td></td><td>The print projects use Bambu PLA Basic in black, pink and grey (two-colour labels and symbols).</td></tr>
       <tr><td><b>Rubber or foam strip</b>, ~2 mm</td><td></td><td>Round the cell in its corner.</td></tr>
-      <tr><td><b>A short USB-C cable</b></td><td></td><td>Only for USB host mode (gear with a USB port), outside the box: see <a href="#firmware">The firmware</a>.</td></tr>
+      <tr><td><b>A powered USB hub</b></td><td><a href="manual.html#usb-hub">Manual</a></td><td>Only for the hub variant (gear with a USB port): see <a href="#jank-hub">With a USB hub</a>.</td></tr>
     </table>
   </section>
 
@@ -262,104 +258,64 @@
         <img src="img/moaudius/box-inside.webp" alt="The bottom part with the parts under the board, rendered: the strips in their rails, the cell in its corner behind its own wall, the screw tubes" width="1600" height="1200" loading="lazy">
         <img src="img/moaudius/floor-map.webp" alt="The bottom part from above, rendered from box2.scad: the two strips (teal), the cell (blue), the power switch in the bottom wall (black), the parts under our board (grey) and the four screw tubes (dots)" width="1200" height="1100" loading="lazy">
         <div class="msg PHOTO-TODO">Photo to come: the cell in its corner and the lead routed to the switch and the LCD-2</div></li>
-      <li><b>Close it.</b> Put the bottom part on: its inner lip rises inside the top part's outer skirt, which aligns them. Then four M2 x 6 screws from under the box, up the four screw tubes (a PH1 screwdriver fits): each head sits on its tube's shoulder, and the screw goes through our board into the face boss's insert.</li>
+      <li><b>Close it.</b> Put the bottom part on: its inner lip rises inside the top part's outer skirt, which aligns them. Then four M2 x 5 screws from under the box, up the four screw tubes (a PH1 screwdriver fits): each head sits on its tube's shoulder, and the screw goes through our board into the face boss's insert.</li>
       <li><b>The power switch</b> snaps into the round hole in the bottom wall, last.
-        <div class="msg PHOTO-TODO">Photo to come: the finished jank001</div></li>
+        <div class="msg PHOTO-TODO">Photo to come: the finished Jank</div></li>
     </ol>
   </section>
 
   <section id="firmware">
     <h2>The firmware</h2>
-    <p>On the <a href="install.html">Install</a> page, flash from the browser: one firmware for every device, it finds out at the start which one it runs on. Then run and watch it on the <a href="manager.html">Manager</a> page.</p>
-    <p>USB: the LCD-2's own USB-C (left wall, labelled ESP) is for a computer or a charger. For gear with a USB port (host mode), a short USB-C cable outside the box joins the LCD-2's USB-C to J1 (top wall, ESP), and the gear goes into J4 (DEVICE). J4 gives that gear no power: bus-powered gear needs its own power or a powered hub.</p>
+    <p>On the <a href="install.html">Install</a> page, flash from the browser: one firmware for every device, it finds out at the start which one it runs on. Then run and watch it on the <a href="manager.html">Manager</a> page. The LCD-2's own USB-C (left wall, labelled ESP) is for a computer or a charger.</p>
   </section>
-  </div><!-- /dev-moaudius -->
 
-  <div id="dev-usbusb" role="tabpanel" aria-labelledby="tab-usbusb" hidden>
+  <section id="jank-hub">
+    <h2>With a USB hub</h2>
+    <ol>
+      <li><b>Set it to USB host:</b> USB to HOST in the Jank's menu, or <b>Set USB host over USB MIDI</b> in the Install page's next steps.</li>
+      <li><b>The LCD-2's own USB-C</b> (ESP, left wall) into the upstream side of a powered hub, the gear into the hub's ports. It may restart once or twice after plugging in before it settles.</li>
+    </ol>
+    <p>The DEVICE socket on the top wall cannot host: it does not give the gear real power. Always use the hub on the LCD-2's own USB-C.</p>
+  </section>
+  </div><!-- /dev-jank -->
+
+  <div id="dev-nano" role="tabpanel" aria-labelledby="tab-nano" hidden>
   <section>
-    <h2>Build a jank usbusb</h2>
-    <p>The jank usbusb is a Seeed XIAO ESP32-S3 on a small 4-in-1 USB-C hub. A U-shaped adapter turns the hub's own USB-C plug back over the hub, and the XIAO plugs onto it upside down, its parts facing the hub. A charger in the hub's power port feeds the hub, the XIAO and the gear. Jank runs as a USB host: the gear in the hub's ports gets Jank's clock and the Link session, and for the <a href="https://w0ts.github.io/dn2-wishes/controller.html">Wishes controller</a> a Launchpad X plays and drives a Digitone II. No soldering.</p>
-    <img class="small" src="https://files.seeedstudio.com/wiki/SeeedStudio-XIAO-ESP32S3/img/xiaoesp32s3.jpg" alt="A Seeed XIAO ESP32-S3, the board of the jank usbusb and the jank usb (picture: Seeed Studio)" width="1400" height="1050" loading="lazy">
+    <h2>Build a Jank Nano</h2>
+    <p>The Jank Nano is an ESP32-S3 board on its own: nothing to solder, no case. Plugged into a computer it is a USB network adapter (Live, Bitwig or any Link app joins the Jank session), a USB-MIDI clock and a sound output for beat follow. It also works in any USB host that speaks MIDI clock.</p>
+    <img class="small" src="https://files.seeedstudio.com/wiki/SeeedStudio-XIAO-ESP32S3/img/xiaoesp32s3.jpg" alt="A Seeed XIAO ESP32-S3, one board the Jank Nano runs on (picture: Seeed Studio)" width="1400" height="1050" loading="lazy">
   </section>
 
-  <section id="usbusb-need">
+  <section id="nano-need">
     <h2>What you need</h2>
     <table>
       <tr><th>What</th><th>Where</th><th>Notes</th></tr>
-      <tr><td><b>Seeed XIAO ESP32-S3</b></td><td><a href="https://www.aliexpress.com/item/1005006987905528.html">AliExpress</a></td><td>The plain one (not Sense). Its antenna comes in its box.</td></tr>
-      <tr><td><b>4-in-1 USB-C hub</b>, colour <i>TYPE C PD 60W</i></td><td><a href="https://www.aliexpress.com/item/1005006955083287.html">AliExpress</a></td><td>A USB-C plug for the XIAO, a PD 60W USB-C power input, one USB 3.0 and two USB 2.0 ports.</td></tr>
-      <tr><td><b>180° U-shaped USB-C adapter</b>, colour <i>C-Type-c</i></td><td><a href="https://www.aliexpress.com/item/1005009174100984.html">AliExpress</a></td><td>A USB-C socket on one leg (onto the hub's plug), a USB-C plug on the other (into the XIAO). Pick the C-Type-c colour.</td></tr>
-      <tr><td><b>A USB-C charger</b></td><td></td><td>Into the hub's PD port. The hub passes its power up its plug to the XIAO: that is what lets the XIAO run as a host. Not tried with this hub yet.</td></tr>
-      <tr><td><b>The printed box</b></td><td>below</td><td>It holds the hub's end on both sides and covers the XIAO and its antenna; every port of the hub stays free.</td></tr>
-      <tr><td><b>A USB-C data cable</b></td><td></td><td>For the first install from a computer.</td></tr>
-    </table>
-  </section>
-
-  <section id="usbusb-together">
-    <h2>Put it together</h2>
-    <ol>
-      <li><b>Install the firmware first</b>, on the XIAO alone: see <a href="#usbusb-firmware">The firmware</a>.</li>
-      <li><b>The antenna</b> onto the XIAO's small antenna connector (U.FL): press it straight down until it clicks.</li>
-      <li><b>The adapter</b>: its USB-C socket onto the hub's plug.</li>
-      <li><b>The XIAO</b> onto the adapter's plug, parts facing the hub: it lies back over the hub.</li>
-      <li><b>The box</b> round it all, with the antenna laid along the hub inside it.</li>
-    </ol>
-    <div class="msg PHOTO-TODO">Photo to come: the jank usbusb put together, before the box</div>
-  </section>
-
-  <section id="usbusb-case">
-    <h2>Print the box</h2>
-    <p>The box is being designed: its files come here once its first print fits. Until the hub and the adapter are measured, its sizes are estimates.</p>
-  </section>
-
-  <section id="usbusb-firmware">
-    <h2>The firmware</h2>
-    <ol>
-      <li><b>Install Jank</b> on the <a href="install.html">Install</a> page, the XIAO alone on a computer (a new XIAO: hold its BOOT button while plugging it in). For the Wishes controller, install the flavour <a href="install.html?flavour=jank-dn2-launchpadx">Launchpad X controller for the Digitone II</a>.</li>
-      <li><b>Set it to USB host</b> on that page's next steps (<b>Set USB host over USB MIDI</b>), still on the computer.</li>
-      <li><b>Unplug it, put it together</b>, then the charger into the hub's PD port and the gear (the Launchpad X, the Digitone II) into the hub's USB ports.</li>
-    </ol>
-    <p>Plugged into a computer again, Jank starts as a USB device, so the Install and <a href="manager.html">Manager</a> pages can always reach it. Host mode in detail: <a href="https://github.com/w0ts/jank/blob/main/docs/usb.md#host-mode">docs/usb.md</a>.</p>
-  </section>
-  </div><!-- /dev-usbusb -->
-
-  <div id="dev-usb" role="tabpanel" aria-labelledby="tab-usb" hidden>
-  <section>
-    <h2>Build a jank usb</h2>
-    <p>The jank usb is a Seeed XIAO ESP32-S3 alone, with its antenna, in a tiny printed box. Plugged into a computer it is a USB network adapter (Live, Bitwig or any Link app joins the Jank session), a USB-MIDI clock and a sound output for beat follow. It also works in any USB host that speaks MIDI clock. One button, one LED. No soldering.</p>
-  </section>
-
-  <section id="usb-need">
-    <h2>What you need</h2>
-    <table>
-      <tr><th>What</th><th>Where</th><th>Notes</th></tr>
-      <tr><td><b>Seeed XIAO ESP32-S3</b></td><td><a href="https://www.aliexpress.com/item/1005006987905528.html">AliExpress</a></td><td>The plain one (not Sense). Its antenna comes in its box.</td></tr>
-      <tr><td><b>The printed box</b></td><td>below</td><td>The XIAO and its antenna, the antenna's lead folded inside.</td></tr>
+      <tr><td><b>An ESP32-S3 board</b></td><td></td><td>Tried: the <b>Seeed XIAO ESP32-S3</b> (the plain one, not Sense; <a href="https://www.aliexpress.com/item/1005006987905528.html">AliExpress</a>; fit the antenna from its box) and the <b>ESP32-S3-N16R8 MINI</b>. Another ESP32-S3 board whose USB-C goes to the chip's own USB pins runs as a XIAO when it has 8 MB of flash or less; one with 16 MB is taken for the Jank's LCD-2.</td></tr>
       <tr><td><b>A USB-C data cable</b></td><td></td><td>Some cables only charge: Jank needs one that carries data.</td></tr>
+      <tr><td><b>A powered USB hub</b></td><td><a href="manual.html#usb-hub">Manual</a></td><td>Only for the hub variant: see <a href="#nano-hub">With a USB hub</a>.</td></tr>
     </table>
   </section>
 
-  <section id="usb-together">
-    <h2>Put it together</h2>
-    <ol>
-      <li><b>Install the firmware</b> on the <a href="install.html">Install</a> page (a new XIAO: hold its BOOT button while plugging it in).</li>
-      <li><b>The antenna</b> onto the XIAO's antenna connector: press it straight down until it clicks.</li>
-      <li><b>The box</b>: the XIAO in, the antenna's lead folded in its place, the box closed.</li>
-    </ol>
-    <div class="msg PHOTO-TODO">Photo to come: the jank usb in its box</div>
+  <section id="nano-firmware">
+    <h2>The firmware</h2>
+    <p>On the <a href="install.html">Install</a> page, the board on a computer (a new board: hold its BOOT button while plugging it in). Then run and watch it on the <a href="manager.html">Manager</a> page.</p>
   </section>
 
-  <section id="usb-case">
-    <h2>Print the box</h2>
-    <p>The box is being designed: its files come here once its first print fits.</p>
+  <section id="nano-hub">
+    <h2>With a USB hub</h2>
+    <ol>
+      <li><b>Set it to USB host</b> on the Install page's next steps (<b>Set USB host over USB MIDI</b>), still on the computer. For the <a href="https://w0ts.github.io/dn2-wishes/controller.html">Wishes controller</a>, install the flavour <a href="install.html?flavour=jank-dn2-launchpadx">Launchpad X controller for the Digitone II</a> first.</li>
+      <li><b>Unplug it</b>, then its USB-C into the upstream side of a powered hub, the charger into the hub's PD port and the gear (a Launchpad X, a Digitone II) into the hub's USB ports. The board takes its own 5 V from the hub's upstream cable.</li>
+    </ol>
+    <p>Plugged into a computer again, Jank starts as a USB device, so the Install and Manager pages can always reach it. Host mode in detail: <a href="https://github.com/w0ts/jank/blob/main/docs/usb.md#host-mode">docs/usb.md</a>.</p>
   </section>
-  </div><!-- /dev-usb -->
+  </div><!-- /dev-nano -->
 
   <div id="dev-dac" role="tabpanel" aria-labelledby="tab-dac" hidden>
   <section>
-    <h2>Build a jank dac</h2>
-    <p>The jank dac is a cue box for the Digitone II: Jank is the DN2's USB host and plays the audio it sends on a pair of headphones. With the <a href="https://w0ts.github.io/dn2-wishes/cue.html">Wishes cue mode</a> that is the cue: a track you take out of the main mix to hear it first. The DN2's cue knobs (MIX, VOL) set what you hear; the box has no controls. Inside: an ESP32-S3-N16R8 MINI board face down and Adafruit's TLV320DAC3100 headphone DAC face up, back to back on their header pins, one wire between them.</p>
-    <div class="msg warn"><b>First unit</b> It plays the Digitone II (2026-12-11), with some glitches still being looked into. The box has not been printed yet, and its heights are estimates. The DAC is in the firmware on <code>main</code>, not in a release yet.</div>
+    <h2>Build a Jank Dac Mini</h2>
+    <p>The Jank Dac Mini is a cue box for the Digitone II: Jank is the DN2's USB host and plays the audio it sends on a pair of headphones. With the <a href="https://w0ts.github.io/dn2-wishes/cue.html">Wishes cue mode</a> that is the cue: a track you take out of the main mix to hear it first. The DN2's cue knobs (MIX, VOL) set what you hear; the box has no controls. Inside: an ESP32-S3-N16R8 MINI board face down and Adafruit's TLV320DAC3100 headphone DAC face up, back to back on their header pins, one wire between them.</p>
+    <div class="msg warn"><b>Firmware on main only</b> The DAC is in the firmware on <code>main</code>, not in a release yet: see <a href="#dac-firmware">The firmware</a>.</div>
   </section>
 
   <section id="dac-need">
@@ -369,7 +325,7 @@
       <tr><td><b>ESP32-S3-N16R8 MINI</b></td><td></td><td>The small ESP32-S3 board with 16 MB flash, 8 MB PSRAM and one USB-C, 22.4 x 32.6 mm, two outer pin columns 0.8" apart.</td></tr>
       <tr><td><b>Adafruit TLV320DAC3100 I2S DAC</b> (product 6309)</td><td><a href="https://www.adafruit.com/product/6309">Adafruit</a></td><td>The headphone jack is on it. Its two header strips (10 and 8 pins) join the two boards.</td></tr>
       <tr><td><b>A short thin wire</b></td><td></td><td>For SCL: 1.6 mm thick at most, insulation included (the box has a channel for it).</td></tr>
-      <tr><td><b>A powered USB hub</b></td><td></td><td>The jank dac is the host: it powers nothing itself. Its USB-C goes to the hub, the Digitone II into the hub, and the hub powers the jank dac back through that cable.</td></tr>
+      <tr><td><b>A powered USB hub</b></td><td><a href="manual.html#usb-hub">Manual</a></td><td>The Dac Mini always runs as the hub variant: it is the Digitone II's host and powers nothing itself. Its USB-C goes to the hub, the Digitone II into the hub, and the hub powers the Dac Mini back through that cable.</td></tr>
       <tr><td><b>The printed box</b></td><td><a href="#dac-case">below</a></td><td>Two parts, snapped together.</td></tr>
       <tr><td><b>A USB-C data cable</b></td><td></td><td>For the install from a computer.</td></tr>
     </table>
@@ -438,7 +394,7 @@
       <li><b>Update it to a build of <code>main</code></b>: <code>make flash</code> in <a href="https://github.com/w0ts/jank">the source</a>. The release does not have the DAC yet. The firmware finds out by itself that it runs on the N16R8.</li>
       <li><b>Check the DAC</b>, still on the computer: <code>python scripts/ctl.py status</code> says <code>dac=found</code>. <code>absent</code>: the DAC did not answer; look at SDA, the SCL wire and VIN.</li>
       <li><b>Set it to USB host</b>: <b>Set USB host over USB MIDI</b> in the Install page's next steps, or <code>python scripts/ctl.py set usb host</code>.</li>
-      <li><b>Plug it in</b>: the jank dac into the powered hub, the Digitone II into the hub, headphones into the jack. On the DN2: Wishes v1.0.1 or later; it switches itself to USB CUE (<a href="https://w0ts.github.io/dn2-wishes/cue.html">the cue page</a> has the keys).</li>
+      <li><b>Plug it in</b>: the Dac Mini into the upstream side of the powered hub, the Digitone II into the hub, headphones into the jack. On the DN2: Wishes v1.0.1 or later; it switches itself to USB CUE (<a href="https://w0ts.github.io/dn2-wishes/cue.html">the cue page</a> has the keys).</li>
     </ol>
     <p>The volume is the DN2's: its cue VOL knob scales what it sends, and the DAC plays at a fixed level. Turn VOL down before the first listen.</p>
   </section>
@@ -446,10 +402,12 @@
 
 </main>
 <script>
-// in-page tabs, each tab list on its own: the four devices, and inside the moaudius the two ways to have its board
-// made. The address picks: #moaudius / #usbusb / #usb / #dac a device, #full / #hand a way (its device too), and any other
-// #id opens the tabs that hold it (#together, #usbusb-firmware...).
+// in-page tabs, each tab list on its own: the three devices, and inside the Jank the two ways to have its board
+// made. The address picks: #jank / #nano / #dac a device, #full / #hand a way (its device too), and any other
+// #id opens the tabs that hold it (#together, #nano-hub...). The old addresses (shared links, the Wishes site) still land.
 (() => {
+  const OLD = { moaudius: "jank", usbusb: "nano", usb: "nano", "usbusb-firmware": "nano-hub", "usbusb-need": "nano-need",
+    "usb-need": "nano-need", "usbusb-together": "nano", "usb-together": "nano", "usbusb-case": "nano", "usb-case": "nano" };
   const lists = [...document.querySelectorAll('[role="tablist"]')].map((l) => [...l.querySelectorAll('[role="tab"]')]);
   const pick = (tabs, tab) => {
     for (const t of tabs) {
@@ -477,8 +435,9 @@
     });
   }
   const go = () => {
-    const id = decodeURIComponent(location.hash.slice(1));
-    if (!id) return;
+    const raw = decodeURIComponent(location.hash.slice(1));
+    if (!raw) return;
+    const id = OLD[raw] || raw;
     const tab = document.getElementById("tab-" + id);
     if (tab && tab.getAttribute("role") === "tab") { reveal(tab); pick(listOf(tab), tab); return; }
     const el = document.getElementById(id);
@@ -486,7 +445,7 @@
   };
   go();
   addEventListener("hashchange", go);
-  // a link inside the page to a section in another tab (#usbusb-firmware) opens that tab
+  // a link inside the page to a section in another tab (#nano-hub) opens that tab
   document.addEventListener("click", (e) => {
     const a = e.target.closest('a[href^="#"]');
     if (a) { const el = document.getElementById(a.getAttribute("href").slice(1)); if (el) reveal(el); }
@@ -494,7 +453,7 @@
 })();
 </script>
 <script>
-// the jank dac's wiring drawing and pin tables, to scale (mm x s): the N16R8 face down, the DAC face up over it, rotated 90 degrees
+// the Dac Mini's wiring drawing and pin tables, to scale (mm x s): the N16R8 face down, the DAC face up over it, rotated 90 degrees
 // (docs/dn2-dac.md, "The back-to-back stack"; hardware/dac-case uses the same frame)
 (() => {
   const s = 16, ox = 250, oy = 44, X = (m) => ox + m * s, Y = (m) => oy + m * s;
