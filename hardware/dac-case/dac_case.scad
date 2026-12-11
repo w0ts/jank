@@ -63,10 +63,14 @@ tab_t = 1.0;  tab_w = 7.0;
 bump = 0.5;              // the snap bump; 0.3 of it is interference (clr = 0.2 is free)
 groove = 0.6;
 press = 0.05;            // the tabs' feet over the DAC's face (they hold it down)
-wire_ch = 0.8;           // the SCL wire's channel in the X+ wall (its run round the DAC's edge, IO18 at Y 11.2)
-wire_y = [4, 13];
+// The SCL wire (the User, 2026-12-11): it leaves the N16R8's component face beside the USB-C, on its X+ side, and goes
+// round the board's USB-C edge up to the DAC. 1.2 .. 1.6 mm thick. Its channel is cut into the USB-C end wall's inside,
+// from beside the cable's opening to the X+ wall; that wall is thicker by the channel's depth.
+wire_d = 1.6 + 0.2;      // the User: 1.2 .. 1.6 mm (ESTIMATE until measured) + clearance
+wall_u = wall + wire_d;  // the USB-C end wall
+rib = 0.6;               // between the cable's opening and the channel
 tabs_xm = [[1.5, 8.5], [21.5, 28.5]];     // tab spans (Y) on the X- wall
-tabs_xp = [[14.5, 21.5], [23.0, 29.5]];   // on the X+ wall (clear of the wire channel)
+tabs_xp = [[14.5, 21.5], [23.0, 29.5]];   // on the X+ wall
 
 // ---- derived: the DAC in the case frame (rotated 90 degrees: its x runs along +Y, its y along -X)
 jp3_X = n_w - col_vin;
@@ -91,7 +95,8 @@ z_fw = z_nt + 0.1;                       // the base's jack-end wall stops here;
 
 cx0 = X0 - clr;  cx1 = X1 + clr;
 ox0 = cx0 - wall; ox1 = cx1 + wall;
-cy0 = min(Y0, -usb_lip) - clr;  oy0 = cy0 - wall;
+cy0 = min(Y0, -usb_lip) - clr;  oy0 = cy0 - wall_u;
+wire_x0 = n_w / 2 + mold[0] / 2 + mold_clr + rib;   // the wire channel: X wire_x0 .. cx1, Y cy0 - wire_d .. cy0
 fy_in = n_len + clr;  fy_out = fy_in + wall;   // the base's lower jack end (the N16R8 reaches further than the DAC)
 jy0 = Y1 + clr;  jy1 = jy0 + wall_j;           // the lid's jack-end wall
 by1 = jy0 - clr;                               // where the base's long walls end, above z_fw
@@ -159,7 +164,7 @@ module base() {
               oy0 - 1, cy0 + e);                                                          // USB-C plug
         box(n_w - led_zone[1], n_w - led_zone[0], led_zone[2], led_zone[3],
             z_bot + led_t, e);                                                            // thin floor under the LEDs
-        box(cx1 - e, cx1 + wire_ch, wire_y[0], wire_y[1], 0, z_lid + 1);                  // SCL wire channel
+        box(wire_x0, cx1 + e, cy0 - wire_d, cy0 + e, 0, z_lid + 1);                      // SCL wire channel
         for (t = tabs_xm) box(cx0 - groove, cx0 + e, t[0] - 0.5, t[1] + 0.5, bump_z - 0.1,
                               bump_z + 2 * bump + 0.3);                                   // snap grooves
         for (t = tabs_xp) box(cx1 - e, cx1 + groove, t[0] - 0.5, t[1] + 0.5, bump_z - 0.1,
@@ -168,10 +173,7 @@ module base() {
     }
     // ledges the DAC rests on (its 1.6 mm overhang past the N16R8 on both long sides)
     box(cx0 - e, -ledge_in, cy0 - e, by1, 0, z_db - 0.05);
-    difference() {
-        box(n_w + ledge_in, cx1 + e, cy0 - e, by1, 0, z_db - 0.05);
-        box(n_w, cx1 + 1, wire_y[0], wire_y[1], -1, z_db);
-    }
+    box(n_w + ledge_in, cx1 + e, cy0 - e, by1, 0, z_db - 0.05);
 }
 
 // ---- lid
@@ -207,7 +209,7 @@ if (part == "lid") lid();
 if (part == "assembly") { color("silver") base(); color("lightgrey", 0.35) lid(); color("darkgreen") contents(); }
 if (part == "closed") { color("silver") base(); color("lightgrey") lid(); }
 if (part == "exploded") { color("silver") base(); color("darkgreen") contents(); translate([0, 0, 22]) color("lightgrey") lid(); }
-if (part == "cut_x") intersection() {   // across, at the SCL wire channel and a lid tab
+if (part == "cut_x") intersection() {   // across, at a lid tab
     union() { color("silver") base(); color("lightgrey") lid(); color("darkgreen") contents(); }
     box(ox0 - 5, ox1 + 5, 6, 60, z_bot - 5, z_top + 5);
 }
@@ -227,5 +229,7 @@ if (part == "check_lid") intersection() { lid(); contents(); }
 if (part == "check_lidbase") intersection() { translate([0, 0, e]) lid(); base(); }   // the lid rests ON the walls
 if (part == "check_drop") intersection() { base(); drop_sweep(); }      // the stack drops in from above
 if (part == "check_plugs") intersection() { union() { base(); lid(); } plugs(); }
+if (part == "check_wire") intersection() { union() { base(); lid(); }      // the wire's run round the USB-C edge is free
+    box(wire_x0 + 0.1, n_w, cy0 - wire_d + 0.1, 0, 0.1, z_lid - 0.1); }
 if (part == "near_ledges") intersection() { base(); translate([0, 0, -0.1]) piece(5); }   // the DAC sits on the ledges
 if (part == "near_tabs") intersection() { translate([0, 0, -0.1]) lid(); piece(5); }      // the tabs press the DAC

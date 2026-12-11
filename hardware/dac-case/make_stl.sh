@@ -33,7 +33,7 @@ chk() {   # part
 
 exp base_print dac_case_base
 exp lid_print dac_case_lid
-for c in check_base check_lid check_lidbase check_drop check_plugs near_ledges near_tabs; do chk "$c"; done
+for c in check_base check_lid check_lidbase check_drop check_plugs check_wire near_ledges near_tabs; do chk "$c"; done
 O -D 'part="base"' -o "$OUT/.check.stl" "$SCAD" 2>&1 | grep -o "jank dac case[^\"]*" || true
 
 # renders: P = preview (the see-through lid), R = full render (the cuts keep each part's colour)

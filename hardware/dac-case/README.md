@@ -19,7 +19,7 @@ grey plastic. OpenSCAD, parametric; every STL is one closed, manifold solid.
 | ![USB-C end](renders/closed_usb.png) | ![jack end](renders/closed_jack.png) |
 | ![exploded](renders/exploded.png) | ![on the bed](renders/print.png) |
 
-**Outer size: 29.3 x 37.1 x 19.9 mm** (the top is 35.3 long; the lower part is 1.8 longer at the jack end, because
+**Outer size: 29.3 x 38.9 x 19.9 mm** (the top is 37.1 long; the lower part is 1.8 longer at the jack end, because
 the N16R8 reaches past the DAC there).
 
 ## Print
@@ -32,8 +32,11 @@ the N16R8 reaches past the DAC there).
 ## Build
 
 1. Trim the header pins: at most 3 mm under the N16R8 and 2.5 mm over the DAC.
-2. Drop the stack into the base, USB-C first into its end. The DAC's two long edges sit on the ledges. The SCL wire
-   runs round the DAC's edge in the channel cut into the wall on the side away from the jack.
+2. Drop the stack into the base, USB-C first into its end. The DAC's two long edges sit on the ledges. The SCL
+   wire leaves the N16R8's component face beside the USB-C and goes round the board's USB-C edge up to the DAC, in
+   the channel cut into the USB-C end wall's inside (1.8 deep, from 7.2 mm right of the USB-C's centre to the side
+   wall). Lay it so it crosses that edge at least 2.7 mm right of the USB-C receptacle's side: closer in, the
+   cable's plug body would press on it.
 3. Press the lid on. Its jack-end wall drops over the jack's barrel, and its four tabs snap into the wall grooves and
    hold the DAC down by its edges. To open it, put a nail in the notch under the lid's edge at the USB-C end.
 
@@ -53,6 +56,7 @@ the N16R8 reaches past the DAC there).
 | `check_lidbase` | empty | the lid and the base do not overlap |
 | `check_drop` | empty | the stack can be lowered straight into the base |
 | `check_plugs` | empty | a USB-C overmold and a 10 mm headphone plug body fit |
+| `check_wire` | empty | the SCL wire's run round the USB-C edge (1.8 x the channel's width, floor to lid) is free |
 | `near_ledges`, `near_tabs` | contact | the DAC rests on the ledges, and the tabs reach its face (0.05 mm over it) |
 
 ## Measure before printing
@@ -72,6 +76,7 @@ Frame: X across, Y along from the N16R8's USB-C edge, Z up from the floor's insi
 | 8 | The PH2.0 socket's height over the DAC's face | `ph_h` | 5.0 |
 | 9 | Where the N16R8's LEDs are (the floor window covers x 5..19 from the VIN edge, y 4..18 from the USB-C edge) | `led_zone` | 5, 19, 4, 18 |
 | 10 | Your USB-C cable's overmold, width x height | `mold` | 12.5, 7.0 |
+| 11 | The SCL wire's thickness with its insulation (the User: 1.2 .. 1.6 mm) | `wire_d` | 1.6 + 0.2 |
 
 Item 1 matters most: a different gap moves the N16R8 and its USB-C against the opening.
 
