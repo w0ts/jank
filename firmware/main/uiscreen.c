@@ -728,11 +728,11 @@ static void dark_frame(uint8_t *fb)
         memset(lcd_ink(), 0, JO_LCD2_INK_BYTES);
 }
 
-static void show_frame(const uint8_t *fb)
+static void show_frame(const uint8_t *fb, int light)
 {
     UIS_T0();
     if (BOARD_LCD)
-        lcd_show(fb);
+        lcd_show(fb, light);
     else
         oled_show(fb, uis_contrast());
     UIS_ADD(s_show_us);
@@ -744,7 +744,7 @@ void uis_boot_screen(void)
     if (!s_screen)
         return;
     draw_frame(s_fb, build_ctx(NULL, bridge_ms()), bridge_ms());
-    show_frame(s_fb);
+    show_frame(s_fb, 1);
 }
 
 static void step(uint32_t now, struct uis_led *led)
@@ -782,12 +782,12 @@ static void step(uint32_t now, struct uis_led *led)
     if (!s_screen)
         return;
     if (jo_asleep(&s_in, c, now)) {
-        dark_frame(fb);                   /* SCREEN OFF: a dark frame; the panel stays on (the 2.42"'s power rule) */
-        show_frame(fb);
+        dark_frame(fb);                   /* SCREEN OFF: a dark frame; the panel stays on (the 2.42"'s power rule), the LCD-2's backlight goes off */
+        show_frame(fb, 0);
         return;
     }
     draw_frame(fb, c, now);
-    show_frame(fb);
+    show_frame(fb, 1);
 }
 
 /* the ui task's step, timed for the ABOUT screen's UI LOOP row */

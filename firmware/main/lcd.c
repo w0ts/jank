@@ -59,6 +59,7 @@ static uint8_t *s_ui_fb, *s_shown_fb;
 static uint8_t *s_pend, *s_work;        /* swapped, not copied, when the task takes the pending frame */
 static uint8_t s_valid;                 /* s_shown_* is what the panel holds */
 static uint8_t s_pend_new;              /* a frame is waiting in s_pend */
+static uint8_t s_pend_light = 1, s_light = 1;   /* the backlight the pending frame asks for, and the one the pin has (lcd_open lights it) */
 
 static bool chunk_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *ev, void *ctx)
 {
@@ -212,13 +213,14 @@ uint8_t *lcd_ink(void) { return s_ui_ink; }
 
 uint8_t *lcd_frame(void) { return s_ui_fb; }
 
-void lcd_show(const uint8_t fb[JO_LCD2_FB_BYTES])
+void lcd_show(const uint8_t fb[JO_LCD2_FB_BYTES], int light)
 {
     if (!s_task)
         return;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     memcpy(s_pend, fb, JO_LCD2_FB_BYTES);
     memcpy(s_pend_ink, s_ui_ink, JO_LCD2_INK_BYTES);
+    s_pend_light = (uint8_t)(light != 0);
     s_pend_new = 1;
     xSemaphoreGive(s_lock);
     xTaskNotifyGive(s_task);
@@ -242,13 +244,20 @@ static int take_pending(void)
     return fresh;
 }
 
+/* SCREEN OFF switches the backlight off too (the User, 2026-12-11), after its dark frame is on the panel; it comes back after the first
+ * frame of the woken screen, so the old picture never shows. The panel itself stays on */
 static void lcd_task(void *arg)
 {
+    uint8_t light;
     (void)arg;
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        if (take_pending())
-            lcd_present(s_work, s_work_ink);
+        if (!take_pending())
+            continue;
+        lcd_present(s_work, s_work_ink);
+        light = s_pend_light;
+        if (light != s_light && gpio_set_level(BOARD_LCD_BL_GPIO, light) == ESP_OK)
+            s_light = light;
     }
 }
 

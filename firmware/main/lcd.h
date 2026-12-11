@@ -18,8 +18,8 @@ uint8_t *lcd_ink(void);
 uint8_t *lcd_frame(void);
 /* the driver task (core 0, the lowest priority above idle); nothing without a screen */
 esp_err_t lcd_start(void);
-/* hand a frame over: fb and the plane lcd_ink() holds are copied; the task sends it */
-void lcd_show(const uint8_t fb[JO_LCD2_FB_BYTES]);
+/* hand a frame over: fb and the plane lcd_ink() holds are copied; the task sends it, then sets the backlight to light (0 off, 1 on) */
+void lcd_show(const uint8_t fb[JO_LCD2_FB_BYTES], int light);
 /* send a frame now, on the caller's task: only the frame pages that differ from the panel's (pixels or ink); the first frame in full */
 esp_err_t lcd_present(const uint8_t fb[JO_LCD2_FB_BYTES], const uint8_t ink[JO_LCD2_INK_BYTES]);
 #endif
