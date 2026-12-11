@@ -151,6 +151,8 @@ check by laying the boards together]. So JP3 goes into the left outer column (VI
 JP3: VIN GND SDA DIN WSEL BCK MCLK in; SCL (on the 3v3 pad), SPK-, SPK+ cut; **SCL by wire to GPIO18**, the only wire. The firmware drives none of
 2, 38, 40, 41 [D: board.c tables, grep].
 
+The printed case for this stack: [hardware/dac-case](../hardware/dac-case/README.md) (designed 2026-12-11, not printed; measure the board gap first).
+
 What runs [D: the code; nothing of it measured on a unit]: only in USB host mode, `usb.c` calls `dn2dac_start` before the audio client. No ACK at 0x18:
 the bus is deleted, RST is held low, no I2S, no task, and the audio client does not start for the DAC (the board's `host_audio` stays 0). An ACK: I2S
 starts clocking zeros, a task (`dac`, core 0, priority 20, 3 KB stack) runs the sequence of section 2 and the start-up level (`DN2DAC_START_CC` 64 with
