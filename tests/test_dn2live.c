@@ -2023,6 +2023,56 @@ static void test_an_older_digitone_gets_no_dac_bit(void)
     CHECK(live_on_what(&d, 3000000) == 1);
 }
 
+/* protocol 17 (dn2-wishes 1.1.0, LC_DACVOL): jank with a DAC says "my DAC follows VOL" (bit 3) with its DAC role, once the Digitone said protocol >= 17; then the DAC's
+ * level is VOL (byte 129). A Digitone that refuses the bit (status 2) gets LIVE ON again at once without it, and the bit is not sent again on that connection */
+static void test_the_dac_follows_vol_from_protocol_17(void)
+{
+    struct jdl d;
+    jdl_init(&d);
+    jdl_want_push(&d, 0);
+    jdl_want_dacvol(&d, 1);
+    CHECK(live_on_what(&d, 1000) == 0 && jdl_cue_vol(&d) == 127);   /* the protocol not known yet: nothing new; VOL unknown reads full */
+    reply(&d, JDL_CMD_LIVE, 0);
+    status14(&d, 1500000, 16, 131, 0, 0);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 2000000) == 2);                       /* protocol 16: the DAC role only */
+    reply(&d, JDL_CMD_LIVE, 0);
+    CHECK(jdl_is_live(&d) && !jdl_dacvol_on(&d));
+    status14(&d, 2500000, 17, 131, 0, 0);                         /* (byte 129 = 100) */
+    CHECK(live_on_what(&d, 2500001) == 10);                      /* protocol 17 learnt while live: LIVE ON again at once, the DAC role and "my DAC follows VOL" */
+    CHECK(!jdl_dacvol_on(&d));                                   /* not before the Digitone took it */
+    reply(&d, JDL_CMD_LIVE, 0);
+    CHECK(jdl_dacvol_on(&d) && jdl_cue_vol(&d) == 100);
+    jdl_want_push(&d, 1);                                        /* a Launchpad: no DAC role, so no bit 3 either */
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 4000000) == 1 && !jdl_dacvol_on(&d));
+    reply(&d, JDL_CMD_LIVE, 0);
+    CHECK(!jdl_dacvol_on(&d));
+    jdl_want_push(&d, 0);
+    jdl_want_dacvol(&d, 0);                                      /* a board without a DAC: the role only */
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 5000000) == 2);
+    /* a Digitone that says 17 but refuses the bit: LIVE ON again at once without it, live control on, the bit never again */
+    jdl_want_dacvol(&d, 1);
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 6000000) == 10);
+    reply(&d, JDL_CMD_LIVE, 2);
+    CHECK(d.dacvol_refused && !jdl_is_live(&d) && !jdl_dacvol_on(&d));
+    CHECK(live_on_what(&d, 6000001) == 2);                       /* at once, without the bit */
+    reply(&d, JDL_CMD_LIVE, 0);
+    CHECK(jdl_is_live(&d) && !jdl_dacvol_on(&d));
+    jdl_reask(&d);
+    CHECK(live_on_what(&d, 7000000) == 2);
+    reply(&d, JDL_CMD_LIVE, 0);
+    {
+        uint8_t o[64], b[32];
+        size_t k = jdl_poll(&d, 7000001, o, sizeof o);
+        CHECK(k == 0 || !(request_body(o, k, b) >= 4 && b[2] == JDL_CMD_LIVE && b[3] == 1));   /* refused: no LIVE ON again for it (a status may go) */
+    }
+    jdl_init(&d);                                                /* the Digitone went: forgotten */
+    CHECK(!d.dacvol_refused && !d.dacvol);
+}
+
 int main(void)
 {
     test_seq_never_sets_the_pause_bit();
@@ -2037,6 +2087,7 @@ int main(void)
     test_the_loop_mask_trails_steps_and_an_old_build_sends_none();
     test_the_dac_role_is_declared_from_protocol_15();
     test_an_older_digitone_gets_no_dac_bit();
+    test_the_dac_follows_vol_from_protocol_17();
     test_the_dac_with_a_launchpad();
     test_the_loop_mask_in_live_status();
     test_loop_request_and_answer_in_steps();

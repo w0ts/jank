@@ -419,6 +419,9 @@ struct jdl {
     uint8_t state;                     /* enum jdl_state */
     uint8_t no_push;                   /* LIVE ON without the note push (jdl_want_push) */
     uint8_t dac;                       /* the DAC bit with the note push too (jdl_want_dac) */
+    uint8_t dacvol, dacvol_refused;    /* "my DAC follows VOL" wanted (jdl_want_dacvol); the Digitone refused it (status 2): not sent again until jdl_init */
+    uint8_t on_vol, on_vol_ok;         /* the last LIVE ON carried it (its seq: on_seq); the Digitone answered that LIVE ON with 0 */
+    uint16_t on_seq;
     uint8_t dn2_proto;                 /* the protocol the Digitone last said in a LIVE STATUS: kept across jdl_restart, forgotten by jdl_init (0: not known) */
     uint8_t play_ok;                   /* PLAY has not been refused (status 2): 1 until it is */
     uint8_t msg_ok;                    /* MESSAGE has not been refused (status 2: a Digitone build without it): 1 until it is */
@@ -492,6 +495,14 @@ void jdl_want_push(struct jdl *d, int on);
  * push and the DAC role (what 3), once the Digitone said protocol >= 15. Off (jdl_init, and Jank: its DAC role is only without a Launchpad): as jdl_want_push says. Taken at the
  * next LIVE ON; jdl_init / jdl_restart turn it off */
 void jdl_want_dac(struct jdl *d, int on);
+/* protocol 17 (dn2-wishes 1.1.0, LC_DACVOL): with the DAC role, LIVE ON also says "my DAC follows VOL" (bit 3, 0x08) while on: the Digitone then sends the cue without its
+ * VOL, and the host's DAC takes VOL from LIVE STATUS byte 129 (jdl_dacvol_on, jdl_cue_vol). Only once a LIVE STATUS showed protocol >= 17; a Digitone that refuses the bit
+ * (status 2) gets LIVE ON again at once without it, and never again until jdl_init. Taken at the next LIVE ON; jdl_init / jdl_restart turn it off */
+void jdl_want_dacvol(struct jdl *d, int on);
+/* 1: live, and the LIVE ON the Digitone took said "my DAC follows VOL": the DAC's level is jdl_cue_vol; 0: the Digitone applies VOL itself, the DAC stays at its fixed level */
+int jdl_dacvol_on(const struct jdl *d);
+/* VOL (LIVE STATUS byte 129, 0..127) as the last status or CUE SET answer said it; 127 before one did */
+uint8_t jdl_cue_vol(const struct jdl *d);
 int jdl_is_live(const struct jdl *d);
 int jdl_can_play(const struct jdl *d);                       /* live, and PLAY has not been refused */
 

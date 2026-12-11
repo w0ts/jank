@@ -25,6 +25,9 @@
 #include "uiscreen.h"
 #include "usb_host_mode.h"
 #include "usb_lp_int.h"
+#if JK_DN2_DAC
+#include "dn2dac.h"
+#endif
 
 /* The Launchpad X has ONE USB-MIDI streaming interface (diag: ifs:1) with TWO cables, the high nibble of every USB-MIDI packet: 0 is the "DAW" port, 1 the
  * "MIDI" port (a Mac lists them as "LPX DAW" and "LPX MIDI"). Programmer mode's lights, and its setup messages, take effect on cable 1. Measured
@@ -388,12 +391,32 @@ void usb_lp_rx(enum jlapp_role r, const uint8_t *packets, size_t n)
     }
 }
 
+#if JK_DN2_DAC
+/* the headphone DAC's level (protocol 17, LC_DACVOL): while the Digitone took "my DAC follows VOL", the DAC is set from VOL (LIVE STATUS byte 129) and the
+ * Digitone sends the cue without it; otherwise (an older Wishes, a Launchpad there, live control off) the Digitone applies VOL itself and the DAC stays at
+ * DN2DAC_START_CC, so VOL is never applied twice. Written only when it changes */
+static void dac_follow_vol(void)
+{
+    static uint8_t s_cc = DN2DAC_START_CC;
+    uint8_t cc;
+    jlpd2_set_dacvol(&s_d, dn2dac_up());   /* (only a DAC that plays says so) */
+    cc = jdl_dacvol_on(&s_d.jdl) ? jdl_cue_vol(&s_d.jdl) : DN2DAC_START_CC;
+    if (cc != s_cc) {
+        s_cc = cc;
+        dn2dac_set_level(cc);
+    }
+}
+#endif
+
 void usb_lp_pump(void)
 {
     struct jlx_frame want;
     uint8_t out[4 * BATCH];
     size_t room, n;
     jlpd2_pump(&s_d, now_ms());       /* live control, the reads, the Digitone's queue out */
+#if JK_DN2_DAC
+    dac_follow_vol();
+#endif
     prefs_pump(now_ms());
     if (!s_lpx_up)
         return;

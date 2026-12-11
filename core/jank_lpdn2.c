@@ -506,6 +506,12 @@ void jlpd2_set_dac(struct jlpd2 *p, int on)
     jdl_want_dac(&p->jdl, p->dac);
 }
 
+void jlpd2_set_dacvol(struct jlpd2 *p, int on)
+{
+    p->dacvol = (uint8_t)(on != 0);
+    jdl_want_dacvol(&p->jdl, p->dacvol);
+}
+
 /* live control's own: asked for and kept, the first requests of a connection, the transport rule */
 static int jlpd2_pump_live(struct jlpd2 *p, uint32_t t, uint8_t *sx, size_t cap)
 {
@@ -513,6 +519,7 @@ static int jlpd2_pump_live(struct jlpd2 *p, uint32_t t, uint8_t *sx, size_t cap)
     int live;
     jdl_want_push(&p->jdl, p->lpx_up);
     jdl_want_dac(&p->jdl, p->dac);     /* (jdl_restart turns it off: the host's word holds) */
+    jdl_want_dacvol(&p->jdl, p->dacvol);
     jlpd2_send(p, sx, jdl_poll(&p->jdl, t, sx, cap));
     live = jdl_is_live(&p->jdl);
     jlpd2_sync_live(p);
