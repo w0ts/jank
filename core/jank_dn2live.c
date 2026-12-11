@@ -28,6 +28,7 @@ void jdl_init(struct jdl *d)
     d->play_ok = 1;
     d->read_ok = 1;
     d->msg_ok = 1;
+    d->dbg_ok = 1;
     d->scale_ok = 1;
     d->scale_set_ok = 1;
     d->mix_set_ok = 1;
@@ -898,6 +899,15 @@ static void take_steps(struct jdl *d, const struct jd2_reply *r)
 
 int jdl_can_message(const struct jdl *d) { return d->state == JDL_LIVE && d->msg_ok; }
 
+int jdl_can_debug_log(const struct jdl *d) { return d->state == JDL_LIVE && d->dbg_ok; }
+
+size_t jdl_debug_log(struct jdl *d, uint32_t now_ms, const uint8_t *line, size_t n, uint8_t *out, size_t cap)
+{
+    if (!jdl_can_debug_log(d) || !line || n == 0 || n > JDL_DEBUG_MAX)
+        return 0;
+    return send(d, now_ms, JDL_CMD_DEBUG_LOG, line, n, out, cap);
+}
+
 size_t jdl_message(struct jdl *d, uint32_t now_ms, const char *text, uint8_t tenths, uint8_t *out, size_t cap)
 {
     uint8_t args[1u + JDL_MSG_MAX];
@@ -1000,7 +1010,11 @@ enum jdl_in jdl_input(struct jdl *d, const uint8_t *sx, size_t n, struct jdl_not
         d->msg_ok = 0;
         return JDL_IN_REPLY;
     }
-    if (r.cmd != JDL_CMD_LIVE && r.cmd != JDL_CMD_TRACK && r.cmd != JDL_CMD_PLAY && r.cmd != JDL_CMD_STEPS && r.cmd != JDL_CMD_STEP && r.cmd != JDL_CMD_MESSAGE &&
+    if (r.cmd == JDL_CMD_DEBUG_LOG && r.status == ST_NOT_UNDERSTOOD) {   /* a build without DEBUG LOG (our lines are always 1..40 bytes): none from now on */
+        d->dbg_ok = 0;
+        return JDL_IN_REPLY;
+    }
+    if (r.cmd != JDL_CMD_LIVE && r.cmd != JDL_CMD_TRACK && r.cmd != JDL_CMD_PLAY && r.cmd != JDL_CMD_STEPS && r.cmd != JDL_CMD_STEP && r.cmd != JDL_CMD_MESSAGE && r.cmd != JDL_CMD_DEBUG_LOG &&
         r.cmd != JDL_CMD_MIXER && r.cmd != JDL_CMD_SCALE && r.cmd != JDL_CMD_SCALE_SET && r.cmd != JDL_CMD_MIXER_SET && r.cmd != JDL_CMD_MUTE_SET && r.cmd != JDL_CMD_CUE_SET && r.cmd != JDL_CMD_RECORD &&
         r.cmd != JDL_CMD_PATTERNS && r.cmd != JDL_CMD_PATTERN && r.cmd != JDL_CMD_TRANSPORT && r.cmd != JDL_CMD_CHAIN && r.cmd != JDL_CMD_JANK_PAGE &&
         r.cmd != JDL_CMD_JANK_OPEN && r.cmd != JDL_CMD_LINK_MODE && r.cmd != JDL_CMD_PAGES && r.cmd != JDL_CMD_LOOP && r.cmd != JDL_CMD_LENGTH &&

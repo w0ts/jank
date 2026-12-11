@@ -694,6 +694,14 @@ int usb_uac_host_id(uint16_t *vid, uint16_t *pid)
     return on;
 }
 
+void usb_uac_host_counts(uint32_t *good, uint32_t *bad)
+{
+    portENTER_CRITICAL(&s_mux);
+    *good = s_dev.packets;
+    *bad = s_dev.errors;
+    portEXIT_CRITICAL(&s_mux);
+}
+
 void usb_uac_host_list(struct jk_usb *u)
 {
     char name[JK_USB_NAME_MAX + 1];

@@ -747,6 +747,29 @@ static void test_a_message_needs_live_control_and_a_digitone_that_has_it(void)
     CHECK(!jdl_is_live(&d) && d.msg_ok);
 }
 
+static void test_a_debug_log_line(void)
+{
+    struct jdl d;
+    uint8_t out[JDL_DEBUG_SX_MAX], body[64], line[JDL_DEBUG_MAX + 1];
+    size_t n;
+    for (size_t i = 0; i < sizeof line; i++)
+        line[i] = (uint8_t)(0xF0u + i);                                                /* binary: top bits set */
+    jdl_init(&d);
+    CHECK(!jdl_can_debug_log(&d) && jdl_debug_log(&d, 0, line, 4, out, sizeof out) == 0);   /* not live */
+    d = live(0);
+    n = jdl_debug_log(&d, 10, line, JDL_DEBUG_MAX, out, sizeof out);               /* the longest fits JDL_DEBUG_SX_MAX */
+    CHECK(n > 0 && n <= JDL_DEBUG_SX_MAX && request_body(out, n, body) == 3 + JDL_DEBUG_MAX && body[2] == JDL_CMD_DEBUG_LOG && memcmp(body + 3, line, JDL_DEBUG_MAX) == 0);
+    CHECK(jdl_debug_log(&d, 11, line, JDL_DEBUG_MAX + 1, out, sizeof out) == 0);   /* 41: the Digitone would refuse it */
+    CHECK(jdl_debug_log(&d, 11, line, 0, out, sizeof out) == 0 && jdl_debug_log(&d, 11, NULL, 4, out, sizeof out) == 0);
+    CHECK(jdl_debug_log(&d, 11, line, 4, out, 8) == 0);                            /* no room */
+    CHECK(jdl_debug_log(&d, 12, line, 4, out, sizeof out) > 0);
+    reply_to(&d, d.seq, JDL_CMD_DEBUG_LOG, 0, NULL, 0);                               /* kept: nothing changes */
+    CHECK(jdl_can_debug_log(&d) && jdl_is_live(&d));
+    CHECK(jdl_debug_log(&d, 13, line, 4, out, sizeof out) > 0);
+    reply_to(&d, d.seq, JDL_CMD_DEBUG_LOG, 2, NULL, 0);                               /* a Digitone build without it: never again, live control stays */
+    CHECK(!jdl_can_debug_log(&d) && jdl_is_live(&d) && jdl_can_message(&d) && jdl_debug_log(&d, 14, line, 4, out, sizeof out) == 0);
+}
+
 /* a MIXER answer: mute tracks 1 and 3, solo track 16, active track 5; track i: VOL 10 + i, PAN 64 + i, DEL 20 + i, REV 30 + i, CHR 40 + i, LEVEL 50 + i */
 static size_t mixer_data(uint8_t *data)
 {
@@ -2116,6 +2139,7 @@ int main(void)
     test_no_mixer_read_unless_live();
     test_a_message_for_the_digitones_screen();
     test_a_message_needs_live_control_and_a_digitone_that_has_it();
+    test_a_debug_log_line();
     test_reading_a_page_of_steps();
     test_a_damaged_steps_answer_is_not_taken();
     test_editing_a_step();

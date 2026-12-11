@@ -48,6 +48,10 @@ enum jdl_mix_param { JDL_MIX_VOL = 0, JDL_MIX_PAN = 1, JDL_MIX_DEL = 2, JDL_MIX_
 #define JDL_CMD_TRACK 49u
 #define JDL_CMD_MESSAGE 54u            /* u8 duration (100 ms units, 0 = 1 s), then 1..20 characters 0x20..0x7e: a box over the Digitone's page (stage 5) */
 #define JDL_MSG_MAX 20u
+#define JDL_CMD_DEBUG_LOG 77u          /* 1..40 bytes, a format byte first: a line in the Digitone's debug log (RAM, its ms time added; dn2-wishes 1.1.0 rc6)
+                                          -> u32 entry, u32 lines dropped; status 2: no bytes, more than 40, or a build without it */
+#define JDL_DEBUG_MAX 40u
+#define JDL_DEBUG_SX_MAX (6u + (3u + JDL_DEBUG_MAX) + (3u + JDL_DEBUG_MAX + 6u) / 7u + 1u)   /* 57: the longest DEBUG LOG SysEx */
 #define JDL_CMD_PLAY 53u             /* not 50: the Digitone's stage 4 uses 50 SCALE, 51 PATTERNS, 52 SONG (renumbered 2026-11-24 at its request); MESSAGE will be 54 */
 #define JDL_CMD_PUSH 47u               /* the push's command number (its cmd byte on the wire is 0xAF) */
 #define JDL_NOTES_MAX 16u              /* notes in one push */
@@ -425,6 +429,7 @@ struct jdl {
     uint8_t dn2_proto;                 /* the protocol the Digitone last said in a LIVE STATUS: kept across jdl_restart, forgotten by jdl_init (0: not known) */
     uint8_t play_ok;                   /* PLAY has not been refused (status 2): 1 until it is */
     uint8_t msg_ok;                    /* MESSAGE has not been refused (status 2: a Digitone build without it): 1 until it is */
+    uint8_t dbg_ok;                    /* DEBUG LOG has not been refused (status 2: a build without it; our lines are always 1..40 bytes) */
     uint8_t asked;                     /* a live request has been sent, at sent_ms */
     uint32_t on_ms;                    /* the last LIVE ON */
     uint8_t on_sent, relive;           /* a LIVE ON has been sent; "not live" answers since it last stayed live (jdl_poll's back-off) */
@@ -592,6 +597,10 @@ int jdl_take_step_notes(struct jdl *d, struct jdl_step_notes *out);
  * Digitone's default, 1 s). Only while live and while MESSAGE has not been refused; else 0 (also for text the Digitone would refuse: empty, too long, a character outside
  * 0x20..0x7e). It changes nothing on the Digitone and never covers one of stock's dialogs. A newer message replaces the one showing. */
 int jdl_can_message(const struct jdl *d);
+/* A line for the Digitone's debug log (DEBUG LOG, 77): `n` of 1..JDL_DEBUG_MAX bytes, a format byte first. 0 when not live, refused
+ * before, out of range, or no room in `out` (JDL_DEBUG_SX_MAX). */
+size_t jdl_debug_log(struct jdl *d, uint32_t now_ms, const uint8_t *line, size_t n, uint8_t *out, size_t cap);
+int jdl_can_debug_log(const struct jdl *d);
 size_t jdl_message(struct jdl *d, uint32_t now_ms, const char *text, uint8_t tenths, uint8_t *out, size_t cap);
 
 /* Right after live control comes up: one PLAY "all notes off, every track", which every Digitone with PLAY takes without a sound and one without it refuses (status 2),

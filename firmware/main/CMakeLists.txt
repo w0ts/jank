@@ -12,7 +12,7 @@ if(DEFINED ENV{JANK_DN2_DAC} AND "$ENV{JANK_DN2_DAC}" STREQUAL "0")
     set(dac_srcs "")
     set(dac_off 1)
 else()
-    set(dac_srcs "dn2dac.c" "${core}/jank_tlvdac.c" "${core}/jank_dacvol.c" "${core}/jank_dacring.c")
+    set(dac_srcs "dn2dac.c" "${core}/jank_tlvdac.c" "${core}/jank_dacvol.c" "${core}/jank_dacring.c" "${core}/jank_dacdbg.c")
     set(dac_off 0)
 endif()
 # The beat network's weights are not in this image: the firmware reads them from its "beatw" partition (core/beat/beat_weights.h).

@@ -9,6 +9,8 @@
  *
  * Not verified on hardware yet: the product names the roles are told apart by, that the Digitone's sequencer notes come out of
  * its USB port, its cable number (1: the Launchpad's "MIDI" port, measured), the Launchpad taking lights SETTLE_MS after the Programmer mode message. */
+#include <stdio.h>
+#include <string.h>
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -27,6 +29,7 @@
 #include "usb_lp_int.h"
 #if JK_DN2_DAC
 #include "dn2dac.h"
+#include "jank_dacdbg.h"
 #endif
 
 /* The Launchpad X has ONE USB-MIDI streaming interface (diag: ifs:1) with TWO cables, the high nibble of every USB-MIDI packet: 0 is the "DAW" port, 1 the
@@ -407,34 +410,64 @@ static void dac_follow_vol(void)
     }
 }
 
-/* the glitch hunt (the User, 2026-12-11: 4 or 5 glitches a minute, each with an underrun): each DAC underrun or dry DMA shows "GAP<n> DRY<n> W<ms>"
- * on the Digitone's screen for 2 s (after a 3 s "DAC WATCH ON" when it first plays; "OK W<ms> T<trims> O<overflow frames>" every 10 s without one), so a glitch heard can be
- * matched with one seen, live (no flash write, no Wi-Fi) */
+/* each DAC underrun or dry DMA shows "GAP<n> DRY<n>" on the Digitone's screen for 2 s, at most every 2 s (the User, 2026-12-11) */
 static void dac_show_gaps(void)
 {
     static uint32_t s_under, s_dry, s_at_ms;
-    static uint8_t s_hello;
     struct dn2dac_stats st;
     char text[21];
     uint8_t sx[JLPD2_REQUEST_MAX];
     uint32_t now = now_ms();
     if (!jdl_is_live(&s_d.jdl) || !dn2dac_playing() || now - s_at_ms < 2000u)
         return;
-    if (!s_hello) {                  /* once, when the DAC first plays: what the box looks like, and that it reaches the screen */
-        s_hello = 1;
-        s_at_ms = now;
-        usb_lp_dn2_send(sx, jdl_message(&s_d.jdl, now, "DAC WATCH ON", 30, sx, sizeof sx));
-        return;
-    }
     dn2dac_stats(&st);
-    if (st.underruns == s_under && st.dma_dry == s_dry)   /* (no periodic box: the User does not read boxes) */
+    if (st.underruns == s_under && st.dma_dry == s_dry)
         return;
-    s_at_ms = now;                     /* GAP: ring underruns, DRY: the DMA sent zeros, W: the longest USB packet wait (ms) since the last box */
-    snprintf(text, sizeof text, "GAP%lu DRY%lu W%lu", (unsigned long)st.underruns, (unsigned long)st.dma_dry,
-             (unsigned long)(dn2dac_gap_take_us() / 1000u));
+    s_at_ms = now;
+    snprintf(text, sizeof text, "GAP%lu DRY%lu", (unsigned long)st.underruns, (unsigned long)st.dma_dry);
     s_under = st.underruns;
     s_dry = st.dma_dry;
     usb_lp_dn2_send(sx, jdl_message(&s_d.jdl, now, text, 20, sx, sizeof sx));
+}
+
+/* the DAC's counters into the Digitone's debug log (DEBUG LOG 77, core/jank_dacdbg.h): a line a second while the DAC plays and one at
+ * once on an underrun or a dry DMA; read on the Mac afterwards (scripts/dacdbg.py). A Digitone without the command refuses it once. */
+static void dac_debug_log(void)
+{
+    static uint32_t s_under, s_dry, s_at_ms;
+    struct dn2dac_stats st;
+    struct jdd_line l;
+    uint8_t line[JDD_LINE_BYTES], sx[JDL_DEBUG_SX_MAX];
+    uint32_t now = now_ms();
+    int kind;
+    if (!jdl_can_debug_log(&s_d.jdl) || !dn2dac_playing())
+        return;
+    dn2dac_stats(&st);
+    kind = jdd_due(now, s_at_ms, st.underruns, s_under, st.dma_dry, s_dry);
+    if (kind < 0)
+        return;
+    memset(&l, 0, sizeof l);
+    l.kind = (uint8_t)kind;
+    l.ms = now;
+    l.underruns = st.underruns;
+    l.dma_dry = st.dma_dry;
+    l.trims_drop = st.trims_drop;
+    l.trims_insert = st.trims_insert;
+    l.overrun_frames = st.overrun_frames;
+    usb_uac_host_counts(&l.usb_good, &l.usb_bad);
+    l.gap_us = dn2dac_gap_take_us();
+    l.fill = st.fill;
+    l.rate_ppm = st.rate_ppm;
+    s_at_ms = now;
+    if (kind == JDD_UNDER)             /* one event a line: a dry DMA at the same moment goes in the next */
+        s_under = st.underruns;
+    else if (kind == JDD_DRY)
+        s_dry = st.dma_dry;
+    else {
+        s_under = st.underruns;
+        s_dry = st.dma_dry;
+    }
+    usb_lp_dn2_send(sx, jdl_debug_log(&s_d.jdl, now, line, jdd_pack(&l, line), sx, sizeof sx));
 }
 #endif
 
@@ -447,6 +480,7 @@ void usb_lp_pump(void)
 #if JK_DN2_DAC
     dac_follow_vol();
     dac_show_gaps();
+    dac_debug_log();
 #endif
     prefs_pump(now_ms());
     if (!s_lpx_up)

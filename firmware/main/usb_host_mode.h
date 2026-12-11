@@ -69,6 +69,7 @@ uint32_t usb_lp_wait_ticks(void);                                               
 /* usb_uac_host.c: one hosted device's audio into the beat tracker's ring (usb_audio.h uac_feed) */
 esp_err_t usb_uac_host_start(void);
 void usb_uac_host_list(struct jk_usb *u);        /* its name and format */
+void usb_uac_host_counts(uint32_t *good, uint32_t *bad);   /* the audio packets taken and refused (bad status) since the stream opened */
 int usb_uac_host_id(uint16_t *vid, uint16_t *pid);   /* 1: a device streams, its VID:PID (beat_latency's key, core/jank_lat.h) */
 #if JK_DN2_AUDIO
 int usb_uac_host_dn2_audio(void);                /* 1: the Digitone's audio stream is open (or being opened) */

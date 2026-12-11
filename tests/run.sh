@@ -46,6 +46,8 @@ fi
 "$OUT/test_clockout"
 "$CC" $FLAGS "$HERE/tests/test_dacvol.c" "$HERE/core/jank_dacvol.c" -o "$OUT/test_dacvol"
 "$OUT/test_dacvol"
+"$CC" $FLAGS "$HERE/tests/test_dacdbg.c" "$HERE/core/jank_dacdbg.c" -o "$OUT/test_dacdbg"
+"$OUT/test_dacdbg"
 "$CC" $FLAGS "$HERE/tests/test_tlvdac.c" "$HERE/core/jank_tlvdac.c" "$HERE/core/jank_dacvol.c" -o "$OUT/test_tlvdac"
 "$OUT/test_tlvdac"
 "$CC" $FLAGS "$HERE/tests/test_dacring.c" "$HERE/core/jank_dacring.c" -o "$OUT/test_dacring"
