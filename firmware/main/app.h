@@ -149,6 +149,7 @@ int midi_is_playing(void);                           /* a MIDI start went out (o
 
 /* bridge.c */
 esp_err_t bridge_start(const struct jk_cfg *cfg, const uint8_t mac[6], const uint8_t peer_mac[6]);
+esp_err_t bridge_start_audio(void);                          /* the beat tracker and LINE IN: in bridge_start, or in host mode after ui_start */
 void bridge_apply(const struct jk_cfg *cfg);                 /* a setting changed */
 void bridge_snapshot(struct jk_snapshot *s);
 void bridge_away(int away);                                  /* the radio is on another channel: nothing to send */
@@ -189,6 +190,7 @@ uint32_t bridge_ms(void);
 /* ui.c: button, LED, group scan */
 esp_err_t ui_screen_early(void);                             /* app_main, before the radio: the screen found and switched on */
 esp_err_t ui_start(void);
+int ui_start_step(void);                                     /* the last step ui_start reached: 1 pins, 2 screen, 3 lock, 4 LED, 5 task */
 esp_err_t ui_scan_table(struct js_table *out);               /* blocks about 1.05 s; joins nothing */
 
 /* ctl.c: the control protocol on the serial */

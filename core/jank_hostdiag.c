@@ -47,7 +47,7 @@ static void clean_name(const struct jhd_dev *v, char out[JHD_NAME_MAX + 2])
 
 static const char *step_name(uint8_t step)
 {
-    static const char *const NAME[] = {"none", "hostlib", "client", "client_task", "midi_task", "role", "radio", "bridge", "beat", "crash"};
+    static const char *const NAME[] = {"none", "hostlib", "client", "client_task", "midi_task", "role", "radio", "bridge", "beat", "crash", "ui", "audio"};
     return step < sizeof NAME / sizeof NAME[0] ? NAME[step] : "?";
 }
 

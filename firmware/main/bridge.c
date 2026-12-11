@@ -776,6 +776,19 @@ esp_err_t bridge_start(const struct jk_cfg *cfg, const uint8_t mac[6], const uin
             usbrole_host_failed(JHD_STEP_BRIDGE, ESP_ERR_NO_MEM);
         return ESP_ERR_NO_MEM;
     }
+    /* host mode: the tracker and LINE IN wait for the UI (bridge_start_audio, called by app_main after ui_start). Started here, they left
+     * the LCD-2 4 KB for the UI's stack (2026-12-11, "main:268 NOMEM u5 I5/4": the tracker's headroom counts the UI's 6 KB only, not the
+     * screen's task nor LINE IN). The tracker already gives way when its block is not there: it is the part that can, so it goes last. */
+    return usb_is_host() ? ESP_OK : bridge_start_audio();
+}
+
+esp_err_t bridge_start_audio(void)
+{
+    static uint8_t started;
+    esp_err_t e;
+    if (started)
+        return ESP_OK;
+    started = 1;
     hostdiag_mark(JHD_STEP_BEAT);
     e = beat_start();
     if (e != ESP_OK) {
@@ -786,6 +799,7 @@ esp_err_t bridge_start(const struct jk_cfg *cfg, const uint8_t mac[6], const uin
     /* the LINE IN after the tracker (its ring is ready); not fatal: without it the rest runs on USB audio */
     if (linein_start() != ESP_OK)
         ESP_LOGE(TAG, "LINE IN task: no memory");
+    hostdiag_mark(JHD_STEP_AUDIO);
     usb_host_boot_done();                /* the start-up is through: a host start's hang guard (usb.c) stands down */
     return ESP_OK;
 }

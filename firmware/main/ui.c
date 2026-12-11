@@ -494,6 +494,10 @@ esp_err_t ui_screen_early(void)
     return ESP_OK;
 }
 
+static int s_start_step;
+
+int ui_start_step(void) { return s_start_step; }
+
 esp_err_t ui_start(void)
 {
     esp_err_t e = ESP_OK;
@@ -506,16 +510,23 @@ esp_err_t ui_start(void)
     for (size_t i = 0; i < sizeof PADS / sizeof PADS[0]; i++)
         if (PADS[i] >= 0)
             c.pin_bit_mask |= 1ull << PADS[i];
+    s_start_step = 1;
     e = gpio_config(&c);
-    if (e == ESP_OK)
+    if (e == ESP_OK) {
+        s_start_step = 2;
         e = oled_start();
+    }
+    if (e != ESP_OK)
+        return e;
+    s_start_step = 3;
     s_scanning = xSemaphoreCreateMutex();
     if (!s_scanning)
         return ESP_ERR_NO_MEM;
-    if (e == ESP_OK)
-        e = led_up();
+    s_start_step = 4;
+    e = led_up();
     if (e != ESP_OK)
         return e;
+    s_start_step = 5;
     /* priority 2: below the beat tracker (3, beat.c). At 5 the LCD-2's colour redraw (up to 160 ms a pass, measured 2026-12-04) held the
      * tracker back: its steps came late, its ring filled. Buttons, LED and screen wait at most one tracker step (about 5 ms) */
     return xTaskCreatePinnedToCore(ui_task, "ui", 6144, NULL, UI_PRIO, NULL, 0) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;

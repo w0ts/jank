@@ -14,6 +14,7 @@
 #include "nvs_flash.h"
 #include "board.h"
 #include "jank_panic.h"
+#include "usb_host_mode.h"
 
 static const char *TAG = "jank";
 
@@ -21,11 +22,19 @@ static const char *TAG = "jank";
  * chip has no console, so this is how a start that fails names its step */
 static char s_why[JK_PANIC_MSG];
 #define MUST(x) must((x), __LINE__)
+/* at most 999: three digits, so the crash text below always fits its 40 bytes; kib999 for bytes as KiB */
+static unsigned cap999(size_t v) { return v > 999u ? 999u : (unsigned)v; }
+static unsigned kib999(size_t bytes) { return cap999(bytes >> 10); }
 static void must(esp_err_t e, int line)
 {
     if (e == ESP_OK)
         return;
-    snprintf(s_why, sizeof s_why, "main:%d %s", line, esp_err_to_name(e));
+    if (e == ESP_ERR_NO_MEM)               /* which memory ran out: internal and DMA free / largest block in KiB, ui_start's step */
+        snprintf(s_why, sizeof s_why, "main:%u NOMEM u%u I%u/%u D%u/%u", cap999((size_t)line), cap999((size_t)ui_start_step()),
+                 kib999(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)), kib999(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+                 kib999(heap_caps_get_free_size(MALLOC_CAP_DMA)), kib999(heap_caps_get_largest_free_block(MALLOC_CAP_DMA)));
+    else
+        snprintf(s_why, sizeof s_why, "main:%d %s", line, esp_err_to_name(e));
     esp_system_abort(s_why);
 }
 static SemaphoreHandle_t s_cfg_lock;
@@ -228,6 +237,19 @@ void app_diag(char *out, size_t cap)
              r < sizeof why / sizeof why[0] ? why[r] : "?", restart_why_last(), (unsigned)s_save_pending, s_nvs_note);
 }
 
+/* The screen's and buttons' tasks. In host mode a failure is a host start that used the memory: kept, and a restart as a device, as the
+ * host stack's own steps do (usbrole.c), rather than a crash at every boot. */
+static void ui_up(void)
+{
+    esp_err_t e;
+    if (usb_is_host())
+        hostdiag_mark(JHD_STEP_UI);
+    e = ui_start();
+    if (e != ESP_OK && usb_is_host())
+        usbrole_host_failed(JHD_STEP_UI, e);
+    MUST(e);
+}
+
 void app_main(void)
 {
     uint8_t efuse[6], mac[6], peer_mac[6];
@@ -257,6 +279,7 @@ void app_main(void)
     MUST(ctl_start());
     MUST(ui_screen_early());  /* the screen's panel on while the radio is still off (the 2.42"'s rule) */
     MUST(bridge_start(&s_cfg, mac, peer_mac));
-    MUST(ui_start());
+    ui_up();
+    MUST(bridge_start_audio());          /* host mode: the tracker and LINE IN after the UI (bridge.c); device mode: started already */
     ota_validate_start();
 }
