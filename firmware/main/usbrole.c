@@ -130,6 +130,16 @@ static esp_err_t pins_up(void)
     return e;
 }
 
+/* Whether the port's rules apply (has_port). The jank001 (moaudius) set to HOST: no. A USB hub sends 5 V up its upstream cable (that is
+ * how a bare XIAO is powered on it); on the LCD-2's socket the port's rule read that as a computer and made the unit a device, so jank and
+ * the Digitone II on the hub were both devices and nothing was seen, while an N16R8 on the same hub hosted (the User, 2026-12-11). With HOST the LCD-2's own socket now follows the
+ * XIAO's rules: the host stack first, a device seen keeps it, device windows let a computer in (its first SETUP keeps the device). The
+ * DEVICE socket's 5 V signal (HOST_EN) is then never raised; with DEVICE the port's rules stand (never host). */
+static uint8_t port_rules(const struct jk_cfg *cfg)
+{
+    return (uint8_t)(s_port != NULL && !(BOARD_USBPORT_MOAUDIUS && cfg->usb == JUR_USB_HOST));
+}
+
 uint8_t usbrole_boot(void)
 {
     struct jk_cfg cfg;
@@ -144,7 +154,7 @@ uint8_t usbrole_boot(void)
         ESP_LOGE(TAG, "pins: %s", esp_err_to_name(e));
     app_cfg_get(&cfg);
     memset(&b, 0, sizeof b);
-    b.has_port = (uint8_t)(s_port != NULL);
+    b.has_port = port_rules(&cfg);
     b.setting = host_blocked() ? JUR_USB_DEVICE : jur_effective_setting(cfg.usb, cfg.usb_set, b.has_port);   /* a XIAO with no choice made acts as HOST; a failed host start keeps it a device */
     if (s_port && s_port->read(&st) == 0)
         b.cc = st.cc;
@@ -227,7 +237,7 @@ static void publish(const struct jur_in *in, const struct jur_out *o, uint8_t di
 {
     portENTER_CRITICAL(&s_mux);
     s_pub.stack = s_stack;
-    s_pub.has_port = (uint8_t)(s_port != NULL);
+    s_pub.has_port = in->has_port;
     s_pub.cc = in->cc;
     s_pub.cc_dir = dir;
     s_pub.vbus_on = (uint8_t)(o->vbus_on && s_prepared);
@@ -279,7 +289,7 @@ static void role_task(void *arg)
         if (s_stack == JUR_STACK_DEVICE && tud_connected())
             s_computer = 1;            /* a computer's first SETUP (sticky: the XIAO's HOST setting stays a device then) */
         memset(&in, 0, sizeof in);
-        in.has_port = (uint8_t)(s_port != NULL);
+        in.has_port = port_rules(&cfg);
         in.setting = host_blocked() ? JUR_USB_DEVICE : jur_effective_setting(cfg.usb, cfg.usb_set, in.has_port);
         in.cc = st.cc;
         in.vbus = (uint8_t)pin_level(BOARD_VBUS_SENSE_GPIO);
