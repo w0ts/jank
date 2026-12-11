@@ -152,8 +152,12 @@ Where the role comes from (`core/jank_usbrole.c`, host-tested):
   for it); a stack runs at least 3 s before the next one. The setting DEVICE keeps the port a sink: never 5 V, the charger
   always charges. The usb order (no TUSB320) behaves as the XIAO.
 - **Jank moaudius** (lcd2 board, `main/usbport_moaudius.c`, `core/jank_usbhost.c`, host-tested in `tests/test_usbhost.c`): no
-  CC chip. **A computer or a charger on the LCD-2's own USB-C (VBUS sense, GPIO10, high) always wins**: the device stack,
-  HOST_EN low. Only with the setting HOST and VBUS sense low does the board act as a host on the OUT port (J4, TO DEVICE):
+  CC chip. **Set to HOST (2026-12-11), the LCD-2's own USB-C follows the XIAO's rules** (`port_rules`, `main/usbrole.c`): the
+  host stack first, a device seen keeps it, device windows let a computer in. A USB hub sends 5 V up its upstream cable (a bare
+  XIAO lives on it); on that socket the port's rule took it for a computer and made the unit a device: jank and the Digitone
+  II on the hub both devices, nothing seen, while an N16R8 on the same hub hosted. HOST_EN (the DEVICE socket's signal) is then never raised. The rules below are
+  the port's, and apply with the setting DEVICE. **A computer or a charger on the LCD-2's own USB-C (VBUS sense, GPIO10,
+  high) always wins**: the device stack, HOST_EN low. Only with the setting HOST and VBUS sense low does the board act as a host on the OUT port (J4, TO DEVICE):
   HOST_EN (GPIO17) high puts a 680 ohm "5 V present" signal and Rp 56 k on J4's VBUS / CC, no power (bus-powered gear needs
   its own supply or a powered hub). Gear on J4 cannot be seen without a CC chip, so the host stack simply waits with the
   signal on. The rules, in this order of importance:
