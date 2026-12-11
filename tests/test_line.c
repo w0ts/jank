@@ -74,9 +74,9 @@ static void test_parse(void)
     CHECK(r.line_n == 0 && out[0] == 0 && out[199] == 0);
 }
 
-/* the moaudius (lcd2): LINE_IN GPIO7 = ADC1 channel 6, the cell GPIO5 = channel 4; LINE_SENSE GPIO8 = channel 7 is in no pattern yet, so
+/* the Jank (lcd2): LINE_IN GPIO7 = ADC1 channel 6, the cell GPIO5 = channel 4; LINE_SENSE GPIO8 = channel 7 is in no pattern yet, so
  * a word of it (it should never come) is "other", never mixed into the line */
-static void test_moaudius_channels(void)
+static void test_jank_channels(void)
 {
     uint32_t conv[JL_CONV_MAX];
     uint16_t out[JL_FRAME];
@@ -363,7 +363,7 @@ int main(void)
 {
     test_rates();
     test_parse();
-    test_moaudius_channels();
+    test_jank_channels();
     test_fit();
     test_cond();
     test_cell();

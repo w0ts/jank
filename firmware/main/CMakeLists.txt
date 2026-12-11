@@ -20,7 +20,7 @@ idf_component_register(
     SRCS "main.c" "board.c" "bridge.c" "radio.c" "usb.c" "usb_midi_host.c" "usb_lp.c" "usb_lpmenu.c" "${core}/jank_lpx.c" "${core}/jank_lpnote.c" "${core}/jank_lpapp.c" "${core}/jank_lpsess.c" "${core}/jank_lpsessapp.c" "${core}/jank_lptrans.c" "${core}/jank_lpstep.c" "${core}/jank_lpmix.c" "${core}/jank_lpprefs.c" "${core}/jank_lpscales_dn2.c" "${core}/jank_lpout.c" "${core}/jank_lpdn2.c" "${core}/jank_dn2rpc.c" "${core}/jank_dn2live.c" "${core}/jank_dn2live9.c" "${core}/jank_dn2menu.c" "hostdiag.c" "restartwhy.c" "${core}/jank_hostdiag.c" "${core}/jank_hostfilter.c" "${core}/jank_fsclamp.c" "wsvc.c" "${core}/jank_wsvc.c" "wota.c" "${core}/jank_wota.c" "${core}/jank_sha256.c" "midi.c" "ui.c" "ctl.c" "store.c" "ota.c" "download.c" "drive.c" "clkprobe.c" "fft_dsp.c"
          "usb_audio.c" "beat.c" "linein.c" "${core}/jank_line.c"
          "usb_hostlib.c" "usb_uac_host.c" "usbrole.c" "usbport_tusb320.c" "pump.c" "power.c"
-         "usbport_moaudius.c" "${core}/jank_usbhost.c"
+         "usbport_jank.c" "${core}/jank_usbhost.c"
          "panic_info.c" "${core}/jank_panic.c" "board_i2c.c" ${screen_srcs} "uiscreen.c" "uis_dn2.c" "${core}/jank_led.c"
          "${core}/jank_oled_gfx.c" "${core}/jank_oled_menu.c" "${core}/jank_oled_press.c" "${core}/jank_oled_draw.c" "${core}/jank_oled_qr.c" "${core}/jank_oled_input.c" "${core}/jank_oled_text.c"
          "${core}/jank_usbrole.c" "${core}/jank_tusb320.c" "${core}/jank_uacdesc.c" "${core}/jank_pcm.c" "${core}/jank_midiq.c"

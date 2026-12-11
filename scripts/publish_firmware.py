@@ -5,7 +5,7 @@
   python3 -I scripts/publish_firmware.py TAG [--no-build]
 
 HEAD must be the tag TAG and the checkout clean. It builds the one release image (scripts/build.sh auto: the bare XIAO or the
-jank moaudius, told apart at the start, firmware/main/board.c), takes the parts from the build's flash_args (bootloader, partition table, otadata, app) and the
+Jank, told apart at the start, firmware/main/board.c), takes the parts from the build's flash_args (bootloader, partition table, otadata, app) and the
 beatw partition's place from the built partition table, and writes the release's assets in worktrees/jank-scratch/release/TAG/:
 jank-BOARD-TAG.bin (the app image: also what a copy onto the JANK drive takes), jank-BOARD-TAG-<part>.bin for the other parts,
 and the manifest jank-BOARD-TAG.json (each part's asset and address, the beatw place). The release workflow
@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BOARDS = {"auto": "Bare device (Seeed XIAO ESP32-S3) or jank moaudius"}
+BOARDS = {"auto": "Bare device (Seeed XIAO ESP32-S3) or Jank"}
 BEATW_SUBTYPE = 0x40
 
 

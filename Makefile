@@ -5,7 +5,7 @@
 #   make page                         expand site/src/*.html (+ ui/*) into site/: jank.html (the Manager page, the file the firmware
 #                                     embeds), index.html (About), install.html, devices.html (Devices: lists the photos still to come)
 #   make publish-page                 publish the COMMITTED pages of main to https://w0ts.github.io/jank/ (runs the Pages workflow)
-#   make build                        build the release firmware: XIAO or jank moaudius, told apart at the start (scripts/build.sh auto)
+#   make build                        build the release firmware: XIAO or Jank, told apart at the start (scripts/build.sh auto)
 # FW names the firmware checkout, BEAT the beat folder; both default to this checkout (main).
 
 FW     ?= .

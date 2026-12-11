@@ -45,7 +45,7 @@ static DRAM_ATTR const struct board XIAO = {
     .lcd = 0, .lcd_mosi_gpio = -1, .lcd_sclk_gpio = -1, .lcd_cs_gpio = -1, .lcd_dc_gpio = -1, .lcd_rst_gpio = -1, .lcd_bl_gpio = -1,
     .cc_scl_gpio = -1, .cc_sda_gpio = -1, .cc_int_gpio = -1,
     .host_en_gpio = -1, .vbus_sense_gpio = -1, .line_detect_gpio = -1, .pump_gpio = -1,
-    .usbport_tusb320 = 0, .usbport_moaudius = 0,
+    .usbport_tusb320 = 0, .usbport_jank = 0,
     .bridge_slots_psram = 1,              /* (2026-11-22: with both boards' drivers in one image the 30 KB no longer fit in
                                              internal RAM: ui_start failed with ESP_ERR_NO_MEM, measured with `diag`) */
     .host_audio = 0,                      /* host mode: no audio client, no beat tracker: the Digitone and the Launchpad together need the RAM
@@ -61,11 +61,11 @@ static DRAM_ATTR const struct board XIAO = {
 #endif
 
 #if CONFIG_JANK_BOARD_LCD2 || CONFIG_JANK_BOARD_AUTO
-/* Waveshare ESP32-S3-LCD-2 (sku 30306, ESP32-S3R8, 16 MB flash) on the jank moaudius, pins from the LCD-2's schematic and
- * hardware/jank-moaudius/parts.py (docs/lcd2.md has the sources and what is not verified). The screen: 240 x 320 ST7789 on
+/* Waveshare ESP32-S3-LCD-2 (sku 30306, ESP32-S3R8, 16 MB flash) on the Jank, pins from the LCD-2's schematic and
+ * hardware/jank/parts.py (docs/lcd2.md has the sources and what is not verified). The screen: 240 x 320 ST7789 on
  * SPI, landscape (lcd.c); LCD_RST is GPIO0 through R16 "NC/0R" (the panel is reset by command); backlight GPIO1 high.
  * YES is BOOT and GPIO16, NO is GPIO21; MIDI OUT 1 GPIO13 (J16.8) and OUT 2 GPIO9 (J16.12) from one UART TX, inverted (AO3400A sinks: the
- * line idles low). HOST_EN 17 only through usbport_moaudius.c; VBUS_SENSE 10 (10 k / 15 k: 3.0 V at 5 V); LIN_DET 18 (high =
+ * line idles low). HOST_EN 17 only through usbport_jank.c; VBUS_SENSE 10 (10 k / 15 k: 3.0 V at 5 V); LIN_DET 18 (high =
  * a plug); LINE IN node A GPIO7 (ADC1_CH6), node B GPIO8 (not sampled yet); the cell on BAT_ADC GPIO5 (R19 200 k / R20
  * 100 k: a third); V5_EN 4, CLK 15, RST 2 (power.c drives them at boot). Bridge slots in PSRAM: internal DRAM is full. */
 static DRAM_ATTR const struct board LCD2 = {
@@ -80,7 +80,7 @@ static DRAM_ATTR const struct board LCD2 = {
     .lcd = 1, .lcd_mosi_gpio = 38, .lcd_sclk_gpio = 39, .lcd_cs_gpio = 45, .lcd_dc_gpio = 42, .lcd_rst_gpio = -1, .lcd_bl_gpio = 1,
     .cc_scl_gpio = -1, .cc_sda_gpio = -1, .cc_int_gpio = -1,
     .host_en_gpio = 17, .vbus_sense_gpio = 10, .line_detect_gpio = 18, .pump_gpio = -1,
-    .usbport_tusb320 = 0, .usbport_moaudius = 1, .bridge_slots_psram = 1, .host_audio = 1,
+    .usbport_tusb320 = 0, .usbport_jank = 1, .bridge_slots_psram = 1, .host_audio = 1,
     .has_linein = 1, .linein_gpio = 7, .linesense_gpio = 8,
     .cell_gpio = 5, .cell_div = 3, .cell_empty_mv = 3300,
     BOARD_NO_DAC
@@ -110,7 +110,7 @@ static DRAM_ATTR const struct board N16R8 = {
     .lcd = 0, .lcd_mosi_gpio = -1, .lcd_sclk_gpio = -1, .lcd_cs_gpio = -1, .lcd_dc_gpio = -1, .lcd_rst_gpio = -1, .lcd_bl_gpio = -1,
     .cc_scl_gpio = -1, .cc_sda_gpio = -1, .cc_int_gpio = -1,
     .host_en_gpio = -1, .vbus_sense_gpio = -1, .line_detect_gpio = -1, .pump_gpio = -1,
-    .usbport_tusb320 = 0, .usbport_moaudius = 0,
+    .usbport_tusb320 = 0, .usbport_jank = 0,
     .bridge_slots_psram = 1, .host_audio = 0,   /* as the XIAO: the same internal RAM (octal PSRAM, no more RAM than it) */
     .has_linein = 0, .linein_gpio = -1, .linesense_gpio = -1, .cell_gpio = -1, .cell_div = 1, .cell_empty_mv = 0,
 #if JK_DN2_DAC
@@ -138,7 +138,7 @@ static DRAM_ATTR const struct board MINI22 = {
     .lcd = 0, .lcd_mosi_gpio = -1, .lcd_sclk_gpio = -1, .lcd_cs_gpio = -1, .lcd_dc_gpio = -1, .lcd_rst_gpio = -1, .lcd_bl_gpio = -1,
     .cc_scl_gpio = 11, .cc_sda_gpio = 12, .cc_int_gpio = 39,
     .host_en_gpio = 42, .vbus_sense_gpio = 38, .line_detect_gpio = 16, .pump_gpio = -1,
-    .usbport_tusb320 = 1, .usbport_moaudius = 0, .bridge_slots_psram = 0, .host_audio = 1,
+    .usbport_tusb320 = 1, .usbport_jank = 0, .bridge_slots_psram = 0, .host_audio = 1,
     .has_linein = 1, .linein_gpio = 9, .linesense_gpio = -1,
     .cell_gpio = 4, .cell_div = 2, .cell_empty_mv = 3300,
     BOARD_NO_DAC
@@ -158,10 +158,10 @@ DRAM_ATTR const struct board *g_board = &MINI22;
 static const char *s_how = "built for it";
 DRAM_ATTR int8_t g_vbus_sense_gpio = -1;
 
-/* VBUS sense is on the PCB (the moaudius's 10 k / 15 k divider on GPIO10); the bare LCD-2 leaves the pin open, and then USB
+/* VBUS sense is on the PCB (the Jank's 10 k / 15 k divider on GPIO10); the bare LCD-2 leaves the pin open, and then USB
  * never showed itself to a computer (usb.c's VBUS monitor kept the D+ pull-up off: the User, 2026-12-04, "jank does not
  * appear for the manager"). A pin that follows the internal pull-up and then the pull-down has nothing on it: no VBUS sense,
- * and the unit acts as a board with no port chip (usbport_moaudius.c does not open; usbrole's host-then-device rounds, as on
+ * and the unit acts as a board with no port chip (usbport_jank.c does not open; usbrole's host-then-device rounds, as on
  * the XIAO). With the PCB the 15 k to GND holds the pin against the ~45 k pulls.
  * The pull-up's level is read by the ADC, not as a digital input: a PCB unit on its cell with the LCD-2's USB-C on the ESP socket
  * (its VBUS open: the host set-up) puts the pin near 0.8 V with the pull-up, at the digital input's threshold. Read as high, the

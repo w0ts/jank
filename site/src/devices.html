@@ -51,9 +51,9 @@
     <h2>Build a Jank</h2>
     <p>The Jank is a <a href="https://www.waveshare.com/esp32-s3-lcd-2.htm">Waveshare ESP32-S3-LCD-2</a> (the ESP32-S3 with its 2 inch colour screen) on our board, in a printed box. Our board brings the MIDI outs (TRS + DIN each), the clock and reset outs, the line in, the USB port for gear and the D-pad. The LCD-2 sits in our board's notch; two small bridge strips join its pins to ours from below. Nothing is soldered between them: the LCD-2 stays removable. A 2000 mAh LiPo cell lies on the case floor.</p>
     <div class="pics">
-      <img src="img/moaudius/board-top.webp" alt="Our board from above, rendered: the notch for the LCD-2 on the left, the D-pad switches, the USB-C pair at the top edge" width="1568" height="1064" loading="lazy">
-      <img src="img/moaudius/board-3d.webp" alt="Our board rendered in 3D, from above at an angle: the notch, the D-pad switches, the sockets along the edges" width="1568" height="1176" loading="lazy">
-      <img src="img/moaudius/board-bottom.webp" alt="Our board from below, rendered: the two DIN sockets, the jacks and the two header rows J15 and J16 along the notch" width="1568" height="1064" loading="lazy">
+      <img src="img/jank/board-top.webp" alt="Our board from above, rendered: the notch for the LCD-2 on the left, the D-pad switches, the USB-C pair at the top edge" width="1568" height="1064" loading="lazy">
+      <img src="img/jank/board-3d.webp" alt="Our board rendered in 3D, from above at an angle: the notch, the D-pad switches, the sockets along the edges" width="1568" height="1176" loading="lazy">
+      <img src="img/jank/board-bottom.webp" alt="Our board from below, rendered: the two DIN sockets, the jacks and the two header rows J15 and J16 along the notch" width="1568" height="1064" loading="lazy">
     </div>
     <h3 id="state">State (December 2026)</h3>
     <ul>
@@ -62,7 +62,7 @@
       <li><b>Line in:</b> unreliable. The firmware can see a plug in LINE IN when there is none, and the line in picks up noise from USB. USB audio from a computer is the way in for beat follow for now.</li>
     </ul>
 
-    <p>The steps: buy the LCD-2 and the other parts, order our board and the strips from JLCPCB, print the case, put it together, install the firmware. The design files: <a href="https://github.com/w0ts/jank/tree/main/hardware/jank-moaudius">hardware/jank-moaudius/</a> (its <a href="https://github.com/w0ts/jank/blob/main/hardware/jank-moaudius/README.md">README</a>, the <a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/lcd2-schematic.pdf">schematic</a>, the case's <a href="https://github.com/w0ts/jank/blob/main/hardware/jank-moaudius/case/BOX.md">BOX.md</a>).</p>
+    <p>The steps: buy the LCD-2 and the other parts, order our board and the strips from JLCPCB, print the case, put it together, install the firmware. The design files: <a href="https://github.com/w0ts/jank/tree/main/hardware/jank">hardware/jank/</a> (its <a href="https://github.com/w0ts/jank/blob/main/hardware/jank/README.md">README</a>, the <a href="https://github.com/w0ts/jank/raw/main/hardware/jank/lcd2-schematic.pdf">schematic</a>, the case's <a href="https://github.com/w0ts/jank/blob/main/hardware/jank/case/BOX.md">BOX.md</a>).</p>
   </section>
 
   <section>
@@ -93,18 +93,18 @@
 
     <div id="way-full" role="tabpanel" aria-labelledby="tab-full">
       <p><b>JLCPCB solders everything</b>: the small parts on top, the two USB-C sockets J1 / J4, and under the board the DIN sockets, the jacks and the header rows J15 / J16 (Standard assembly, both sides). No soldering on the board for you.</p>
-      <h3>The files (folder <a href="https://github.com/w0ts/jank/tree/main/hardware/jank-moaudius/fab/full">fab/full/</a>)</h3>
+      <h3>The files (folder <a href="https://github.com/w0ts/jank/tree/main/hardware/jank/fab/full">fab/full/</a>)</h3>
       <ul>
-        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/fab/full/gerbers.zip"><code>gerbers.zip</code></a>: the board (upload it as it is).</li>
-        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/fab/full/bom.csv"><code>bom.csv</code></a>: the parts list (BOM).</li>
-        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/fab/full/cpl.csv"><code>cpl.csv</code></a>: where each part goes (pick and place, CPL).</li>
+        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank/fab/full/gerbers.zip"><code>gerbers.zip</code></a>: the board (upload it as it is).</li>
+        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank/fab/full/bom.csv"><code>bom.csv</code></a>: the parts list (BOM).</li>
+        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank/fab/full/cpl.csv"><code>cpl.csv</code></a>: where each part goes (pick and place, CPL).</li>
       </ul>
       <h3>Step by step</h3>
       <ol>
 <!--@include site/src/devparts/jlc-board.html-->
       <li><b>Switch on PCB Assembly.</b> Then:<ul><li>tick <b>Assemble bottom side</b> too (the DINs, the jacks and J15 / J16 are underneath),</li><li><b>PCBA Type: Standard</b> (Economic cannot assemble both sides),</li><li><b>Assembly Side: Both Sides</b>,</li><li>PCBA Qty 5, Edge Rails at <i>Added by JLCPCB</i>.</li></ul>
         JLCPCB then says the board grows to 95.5 x 92 mm: it adds two 5 mm edge rails, which come off the boards after (the form offers JLCPCB's depaneling service for that).
-        <img class="shot" src="img/moaudius/jlc-assembly-full.webp" alt="JLCPCB's PCB Assembly section: both sides ticked, PCBA Type Standard, Assembly Side Both Sides, PCBA Qty 5, and the note that the board grows to 95.5 by 92 mm with edge rails" width="800" height="544" loading="lazy"></li>
+        <img class="shot" src="img/jank/jlc-assembly-full.webp" alt="JLCPCB's PCB Assembly section: both sides ticked, PCBA Type Standard, Assembly Side Both Sides, PCBA Qty 5, and the note that the board grows to 95.5 by 92 mm with edge rails" width="800" height="544" loading="lazy"></li>
 <!--@include site/src/devparts/jlc-next.html-->
       <li><b>Upload the BOM and the CPL.</b> <code>bom.csv</code> as the BOM, <code>cpl.csv</code> as the pick and place file, then <b>Process BOM &amp; CPL</b>.
         <div class="msg PHOTO-TODO">Photo to come: JLCPCB's BOM and CPL upload (fully assembled)</div></li>
@@ -118,19 +118,19 @@
 
     <div id="way-hand" role="tabpanel" aria-labelledby="tab-hand" hidden>
       <p><b>JLCPCB fits the small parts on top</b> (Economic assembly, top side). <b>You solder the through-hole parts</b>: the two USB-C sockets J1 / J4 (from below), the DIN sockets, the jacks and the header rows J15 / J16. You buy those parts from LCSC.</p>
-      <h3>The files (folder <a href="https://github.com/w0ts/jank/tree/main/hardware/jank-moaudius/fab/default">fab/default/</a>)</h3>
+      <h3>The files (folder <a href="https://github.com/w0ts/jank/tree/main/hardware/jank/fab/default">fab/default/</a>)</h3>
       <ul>
-        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/fab/default/gerbers.zip"><code>gerbers.zip</code></a>: the board (upload it as it is).</li>
-        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/fab/default/bom.csv"><code>bom.csv</code></a>: the parts JLCPCB fits (BOM).</li>
-        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/fab/default/cpl.csv"><code>cpl.csv</code></a>: where each part goes (pick and place, CPL).</li>
-        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/fab/default/hand.csv"><code>hand.csv</code></a>: the parts you solder (the table below).</li>
-        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/fab/default/lcsc-order.txt"><code>lcsc-order.txt</code></a>: those parts as LCSC part number, quantity: for 5 devices with bare strips, plus spares (2 USB-C, 4 sockets, 2 of each jack, DIN and header). Paste it into LCSC's Quick Order.</li>
+        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank/fab/default/gerbers.zip"><code>gerbers.zip</code></a>: the board (upload it as it is).</li>
+        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank/fab/default/bom.csv"><code>bom.csv</code></a>: the parts JLCPCB fits (BOM).</li>
+        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank/fab/default/cpl.csv"><code>cpl.csv</code></a>: where each part goes (pick and place, CPL).</li>
+        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank/fab/default/hand.csv"><code>hand.csv</code></a>: the parts you solder (the table below).</li>
+        <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank/fab/default/lcsc-order.txt"><code>lcsc-order.txt</code></a>: those parts as LCSC part number, quantity: for 5 devices with bare strips, plus spares (2 USB-C, 4 sockets, 2 of each jack, DIN and header). Paste it into LCSC's Quick Order.</li>
       </ul>
       <h3>Step by step</h3>
       <ol>
 <!--@include site/src/devparts/jlc-board.html-->
       <li><b>Switch on PCB Assembly</b> and keep JLCPCB's choices: <b>PCBA Type Economic</b>, <b>Assembly Side Top Side</b>, PCBA Qty 5.
-        <img class="shot" src="img/moaudius/jlc-assembly-default.webp" alt="JLCPCB's PCB Assembly section: top side ticked, PCBA Type Economic, Assembly Side Top Side, PCBA Qty 5" width="800" height="461" loading="lazy"></li>
+        <img class="shot" src="img/jank/jlc-assembly-default.webp" alt="JLCPCB's PCB Assembly section: top side ticked, PCBA Type Economic, Assembly Side Top Side, PCBA Qty 5" width="800" height="461" loading="lazy"></li>
 <!--@include site/src/devparts/jlc-next.html-->
       <li><b>Upload the BOM and the CPL.</b> <code>bom.csv</code> as the BOM, <code>cpl.csv</code> as the pick and place file, then <b>Process BOM &amp; CPL</b>.
         <div class="msg PHOTO-TODO">Photo to come: JLCPCB's BOM and CPL upload (hand-soldered way)</div></li>
@@ -173,16 +173,16 @@
     <h2>Order the bridge strips</h2>
     <p>Each device takes two strips, the same strip twice (turned 180 degrees it serves the other row). A strip is a 37.06 x 10 mm board with two 1 x 14 sockets: one takes the LCD-2's pins, the other our J15 / J16. A separate JLCPCB order, 10 strips for 5 devices, 1.6 mm thick. Two ways again:</p>
     <ul>
-      <li><b>Bare</b>, the PCB only: <a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/strip/fab/bare/gerbers.zip"><code>strip/fab/bare/gerbers.zip</code></a>. You solder 2 sockets C2905420 into each strip (they are in <code>lcsc-order.txt</code>; with the fully assembled board, buy 2 per strip from LCSC).</li>
-      <li><b>Assembled</b>, both sockets fitted by JLCPCB (Economic): <a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/strip/fab/assembled/gerbers.zip"><code>gerbers.zip</code></a>, <a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/strip/fab/assembled/bom.csv"><code>bom.csv</code></a>, <a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/strip/fab/assembled/cpl.csv"><code>cpl.csv</code></a> (folder <a href="https://github.com/w0ts/jank/tree/main/hardware/jank-moaudius/strip/fab/assembled">strip/fab/assembled/</a>).</li>
+      <li><b>Bare</b>, the PCB only: <a href="https://github.com/w0ts/jank/raw/main/hardware/jank/strip/fab/bare/gerbers.zip"><code>strip/fab/bare/gerbers.zip</code></a>. You solder 2 sockets C2905420 into each strip (they are in <code>lcsc-order.txt</code>; with the fully assembled board, buy 2 per strip from LCSC).</li>
+      <li><b>Assembled</b>, both sockets fitted by JLCPCB (Economic): <a href="https://github.com/w0ts/jank/raw/main/hardware/jank/strip/fab/assembled/gerbers.zip"><code>gerbers.zip</code></a>, <a href="https://github.com/w0ts/jank/raw/main/hardware/jank/strip/fab/assembled/bom.csv"><code>bom.csv</code></a>, <a href="https://github.com/w0ts/jank/raw/main/hardware/jank/strip/fab/assembled/cpl.csv"><code>cpl.csv</code></a> (folder <a href="https://github.com/w0ts/jank/tree/main/hardware/jank/strip/fab/assembled">strip/fab/assembled/</a>).</li>
     </ul>
     <ol>
       <li><b>Upload the strip's <code>gerbers.zip</code></b> on the quote page. JLCPCB reads <i>Detected 2 layer board of 10x37.06mm</i>.
-        <img class="shot" src="img/moaudius/jlc-strip-detected.webp" alt="JLCPCB after the strip's upload: both sides of the strip with its two rows of 14 holes, Detected 2 layer board of 10x37.06mm" width="800" height="233" loading="lazy"></li>
+        <img class="shot" src="img/jank/jlc-strip-detected.webp" alt="JLCPCB after the strip's upload: both sides of the strip with its two rows of 14 holes, Detected 2 layer board of 10x37.06mm" width="800" height="233" loading="lazy"></li>
       <li><b>PCB Qty 10</b>, thickness 1.6 mm. (The files name no surface finish for the strip; these screenshots use LeadFree HASL, like the board.)
-        <img class="shot" src="img/moaudius/jlc-strip-qty.webp" alt="JLCPCB's form for the strip: Layers 2, Dimensions 37.06 by 10, PCB Qty 10" width="800" height="207" loading="lazy"></li>
+        <img class="shot" src="img/jank/jlc-strip-qty.webp" alt="JLCPCB's form for the strip: Layers 2, Dimensions 37.06 by 10, PCB Qty 10" width="800" height="207" loading="lazy"></li>
       <li><b>Assembled strips only: switch on PCB Assembly</b>, Economic, Top Side, PCBA Qty 10; then NEXT, sign in, upload the strip's <code>bom.csv</code> and <code>cpl.csv</code>. Bare strips: no assembly, press SAVE TO CART.
-        <img class="shot" src="img/moaudius/jlc-strip-assembly.webp" alt="JLCPCB's PCB Assembly section for the strip: PCBA Type Economic, Top Side, PCBA Qty 10" width="800" height="461" loading="lazy"></li>
+        <img class="shot" src="img/jank/jlc-strip-assembly.webp" alt="JLCPCB's PCB Assembly section for the strip: PCBA Type Economic, Top Side, PCBA Qty 10" width="800" height="461" loading="lazy"></li>
     </ol>
     <div class="msg PHOTO-TODO">Photo to come: a bridge strip with its two sockets</div>
   </section>
@@ -191,20 +191,20 @@
     <h2>Print the case</h2>
     <p>Three parts: the <b>top part</b> (the face and the walls down to the joint), the <b>bottom part</b> (the floor and the walls up to it) and the <b>D-pad cap</b>. Four screws from underneath hold the bottom part, our board and the top part together. The face's labels and the cap's symbols are inlaid in a second colour (a multi-material printer).</p>
     <div class="pics">
-      <img src="img/moaudius/box-assembly.webp" alt="The closed case, rendered, seen from the front left: the screen window, the D-pad cap, the sockets in the walls" width="1600" height="1200" loading="lazy">
-      <img src="img/moaudius/box-exploded.webp" alt="The case taken apart, rendered: the top part with the cap above it, our board, the bottom part with the strips, the cell and the power switch" width="1600" height="1200" loading="lazy">
+      <img src="img/jank/box-assembly.webp" alt="The closed case, rendered, seen from the front left: the screen window, the D-pad cap, the sockets in the walls" width="1600" height="1200" loading="lazy">
+      <img src="img/jank/box-exploded.webp" alt="The case taken apart, rendered: the top part with the cap above it, our board, the bottom part with the strips, the cell and the power switch" width="1600" height="1200" loading="lazy">
     </div>
     <h3>Bambu Studio projects (ready to slice)</h3>
     <ul>
-      <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/case/box2-top-0.2.3mf"><code>box2-top-0.2.3mf</code></a>: the top part, black, face down, the labels pink. <b>0.2 mm nozzle</b>, 0.10 mm Standard (the labels' strokes are finer than a 0.4 nozzle's line).</li>
-      <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/case/box2-bottom-cap-0.4.3mf"><code>box2-bottom-cap-0.4.3mf</code></a>: plate 1 the bottom part (black, outside down), plate 2 the D-pad cap (grey, top down, the symbols pink). <b>0.4 mm nozzle</b>, 0.20 mm Standard.</li>
+      <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank/case/box2-top-0.2.3mf"><code>box2-top-0.2.3mf</code></a>: the top part, black, face down, the labels pink. <b>0.2 mm nozzle</b>, 0.10 mm Standard (the labels' strokes are finer than a 0.4 nozzle's line).</li>
+      <li><a href="https://github.com/w0ts/jank/raw/main/hardware/jank/case/box2-bottom-cap-0.4.3mf"><code>box2-bottom-cap-0.4.3mf</code></a>: plate 1 the bottom part (black, outside down), plate 2 the D-pad cap (grey, top down, the symbols pink). <b>0.4 mm nozzle</b>, 0.20 mm Standard.</li>
     </ul>
     <p>Both: Bambu PLA Basic (filament 1 black, 2 pink, 3 grey), Textured PEI plate. PLA softens from about 55 °C: keep the device out of a hot car and out of the sun.</p>
     <h3>Or STLs, for any slicer</h3>
-    <p>Export them from the source, <a href="https://github.com/w0ts/jank/blob/main/hardware/jank-moaudius/case/box2.scad"><code>box2.scad</code></a> (OpenSCAD): <code>openscad -D 'part="top_part"' -o top.stl box2.scad</code>, and the same with <code>bottom_part</code>, <code>cap</code>, <code>shell_labels</code> (the face's labels) and <code>cap_symbols</code>. They come out the way the parts sit in the device: print the top part face down, the bottom part outside down, the cap top down, and load each part with its inlays as one multi-part object so they stay aligned.</p>
+    <p>Export them from the source, <a href="https://github.com/w0ts/jank/blob/main/hardware/jank/case/box2.scad"><code>box2.scad</code></a> (OpenSCAD): <code>openscad -D 'part="top_part"' -o top.stl box2.scad</code>, and the same with <code>bottom_part</code>, <code>cap</code>, <code>shell_labels</code> (the face's labels) and <code>cap_symbols</code>. They come out the way the parts sit in the device: print the top part face down, the bottom part outside down, the cap top down, and load each part with its inlays as one multi-part object so they stay aligned.</p>
     <div class="pics">
-      <img src="img/moaudius/box-top.webp" alt="The case's face from above, rendered: the screen window, the D-pad, the inlaid labels MIDI, ESP, DEVICE, CLK, RST and LINE IN with their triangles" width="1600" height="1300" loading="lazy">
-      <img src="img/moaudius/box-cap-top.webp" alt="The D-pad cap from above, rendered: the up and down triangles, the X on the left arm and the tick on the right arm" width="1200" height="1200" loading="lazy">
+      <img src="img/jank/box-top.webp" alt="The case's face from above, rendered: the screen window, the D-pad, the inlaid labels MIDI, ESP, DEVICE, CLK, RST and LINE IN with their triangles" width="1600" height="1300" loading="lazy">
+      <img src="img/jank/box-cap-top.webp" alt="The D-pad cap from above, rendered: the up and down triangles, the X on the left arm and the tick on the right arm" width="1200" height="1200" loading="lazy">
     </div>
     <div class="msg PHOTO-TODO">Photo to come: the printed top part, bottom part and cap</div>
   </section>
@@ -223,8 +223,8 @@
       <li><b>The cap, then the board, into the top part.</b> The D-pad cap goes into its cross-shaped opening from inside (its flange stays under the face). Then the board, with the LCD-2 and the strips on it, goes into the top part from below, its four holes over the four bosses.
         <div class="msg PHOTO-TODO">Photo to come: the board in the top part, seen from below</div></li>
       <li><b>The cell</b> goes into the bottom part, in its corner: against its own wall and the bottom wall, the L at its top-left corner, with 2 mm of rubber or foam on its held sides. Route its lead to the power switch's place in the bottom wall and to the LCD-2's battery connector.
-        <img src="img/moaudius/box-inside.webp" alt="The bottom part with the parts under the board, rendered: the strips in their rails, the cell in its corner behind its own wall, the screw tubes" width="1600" height="1200" loading="lazy">
-        <img src="img/moaudius/floor-map.webp" alt="The bottom part from above, rendered from box2.scad: the two strips (teal), the cell (blue), the power switch in the bottom wall (black), the parts under our board (grey) and the four screw tubes (dots)" width="1200" height="1100" loading="lazy">
+        <img src="img/jank/box-inside.webp" alt="The bottom part with the parts under the board, rendered: the strips in their rails, the cell in its corner behind its own wall, the screw tubes" width="1600" height="1200" loading="lazy">
+        <img src="img/jank/floor-map.webp" alt="The bottom part from above, rendered from box2.scad: the two strips (teal), the cell (blue), the power switch in the bottom wall (black), the parts under our board (grey) and the four screw tubes (dots)" width="1200" height="1100" loading="lazy">
         <div class="msg PHOTO-TODO">Photo to come: the cell in its corner and the lead routed to the switch and the LCD-2</div></li>
       <li><b>Close it.</b> Put the bottom part on: its inner lip rises inside the top part's outer skirt, which aligns them. Then four M2 x 5 screws from under the box, up the four screw tubes (a PH1 screwdriver fits): each head sits on its tube's shoulder, and the screw goes through our board into the face boss's insert.</li>
       <li><b>The power switch</b> snaps into the round hole in the bottom wall, last.

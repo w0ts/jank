@@ -130,7 +130,7 @@ static esp_err_t pins_up(void)
     return e;
 }
 
-/* Whether the port's rules apply (has_port). The jank001 (moaudius) set to HOST: no. A USB hub sends 5 V up its upstream cable (that is
+/* Whether the port's rules apply (has_port). The Jank set to HOST: no. A USB hub sends 5 V up its upstream cable (that is
  * how a bare XIAO is powered on it); on the LCD-2's socket the port's rule read that as a computer and made the unit a device, so jank and
  * the Digitone II on the hub were both devices and nothing was seen, while an N16R8 on the same hub hosted (the User, 2026-12-11). With HOST the LCD-2's own socket now follows the
  * XIAO's rules: the host stack first, a device seen keeps it, device windows let a computer in (its first SETUP keeps the device). The
@@ -139,7 +139,7 @@ static uint8_t s_rules;                 /* port_rules' last answer: the no-port 
 
 static uint8_t port_rules(const struct jk_cfg *cfg)
 {
-    s_rules = (uint8_t)(s_port != NULL && !(BOARD_USBPORT_MOAUDIUS && cfg->usb == JUR_USB_HOST));
+    s_rules = (uint8_t)(s_port != NULL && !(BOARD_USBPORT_JANK && cfg->usb == JUR_USB_HOST));
     return s_rules;
 }
 

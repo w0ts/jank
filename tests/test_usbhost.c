@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Host tests of the moaudius's USB host gate (core/jank_usbhost.c) and of how it sits under the role core
+/* Host tests of the Jank's USB host gate (core/jank_usbhost.c) and of how it sits under the role core
  * (core/jank_usbrole.c): HOST_EN, the role. Exit status: the number of failed checks. */
 #include <stdio.h>
 #include <string.h>
@@ -186,7 +186,7 @@ static void test_wraparound(void)
     CHECK(r.o.host_en);
 }
 
-/* the gate under the role core with a port that reports cc = host when VBUS sense is up, else a device (usbport_moaudius.c) */
+/* the gate under the role core with a port that reports cc = host when VBUS sense is up, else a device (usbport_jank.c) */
 struct sys {
     struct juh h;
     struct jur r;

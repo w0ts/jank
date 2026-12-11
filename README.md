@@ -12,7 +12,7 @@ not an Ableton product.
 
 ```
 scripts/install_idf.sh       # once: ESP-IDF v5.5.6 into the scratch folder (needs Python 3.13)
-make build                   # scripts/build.sh auto: the release image, XIAO or jank moaudius, told apart at the start
+make build                   # scripts/build.sh auto: the release image, XIAO or Jank, told apart at the start
 make flash                   # build, then install on the running device: the JANK drive, else USB MIDI (scripts/ota.py)
 bash tests/run.sh            # the host tests (C and the pages' JS)
 ```
@@ -31,8 +31,8 @@ updates: [docs/firmware.md](docs/firmware.md), [docs/boards.md](docs/boards.md),
 
 ## Hardware
 
-- [jank moaudius](hardware/jank-moaudius/README.md): our board around the Waveshare ESP32-S3-LCD-2, and its printed case
-  (`hardware/jank-moaudius/case/`). The bare device is a Seeed XIAO ESP32-S3 alone.
+- [Jank](hardware/jank/README.md): our board around the Waveshare ESP32-S3-LCD-2, and its printed case
+  (`hardware/jank/case/`). The bare device is a Seeed XIAO ESP32-S3 alone.
 
 ## Docs
 

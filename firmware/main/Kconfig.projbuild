@@ -3,7 +3,7 @@ menu "jank"
         prompt "Board"
         default JANK_BOARD_XIAO
         config JANK_BOARD_AUTO
-            bool "XIAO or jank moaudius (LCD-2), told apart at the start (main/board.c): the release image"
+            bool "XIAO or Jank (LCD-2), told apart at the start (main/board.c): the release image"
             depends on IDF_TARGET_ESP32S3
         config JANK_BOARD_XIAO
             bool "Seeed XIAO ESP32S3"

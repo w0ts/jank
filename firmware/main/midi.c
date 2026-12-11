@@ -71,7 +71,7 @@ static esp_err_t bench_pins_up(void)
     return e;
 }
 
-/* The moaudius's CLK / RST jacks (board.h BOARD_CLK_GPIO / BOARD_RST_GPIO; the buffer U21 does not invert: two inverters in
+/* The Jank's CLK / RST jacks (board.h BOARD_CLK_GPIO / BOARD_RST_GPIO; the buffer U21 does not invert: two inverters in
  * series): a short pulse, high in the tick's interrupt and low JCO_PULSE_US later. What goes high is core/jank_clockout.c's
  * decision. The fall comes from a second hardware timer used as a one-shot, armed from inside on_alarm: no task, no polling,
  * and not the clock's own timer, so the next MIDI alarm is never touched. Its interrupt is core 1's too, one level under the
@@ -194,7 +194,7 @@ static esp_err_t tx_drive(int pin)
 /* More MIDI outs: the same UART TX signal on more pads, through the GPIO matrix, exactly as uart_set_pin routes the first
  * (pad to its GPIO function, then the signal. On the ESP32 / S2 the ROM patch enables the output after the signal is in
  * place; on the S3 the ROM routine enables it first, so the pad is driven low for an instant: the MIDI FET stays off,
- * harmless. Review moaudius-6A N8, ESP-IDF v5.5 esp_rom_gpio.c.)
+ * harmless. Review jank-6A N8, ESP-IDF v5.5 esp_rom_gpio.c.)
  * The hardware copies each bit to every pad at once: nothing in the clock path changes. */
 static esp_err_t tx_more_up(void)
 {
@@ -218,7 +218,7 @@ static esp_err_t uart_up(void)
     uart_config_t c = {.baud_rate = MIDI_BAUD, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE, .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE, .source_clk = UART_SCLK_DEFAULT};
     esp_err_t e = uart_param_config(MIDI_UART, &c);
     /* the loop is sunk by an n-FET whose gate is the TX line: idle must be LOW. Inverted before the pin is routed, so
-       the line never pulses high once at start (review moaudius-3A W1); the MORE pins carry the same inverted signal */
+       the line never pulses high once at start (review jank-3A W1); the MORE pins carry the same inverted signal */
     if (e == ESP_OK && BOARD_MIDI_TX_INVERT)
         e = uart_set_line_inverse(MIDI_UART, UART_SIGNAL_TXD_INV);
     if (e == ESP_OK)

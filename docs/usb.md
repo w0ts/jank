@@ -143,7 +143,7 @@ Where the role comes from (`core/jank_usbrole.c`, host-tested):
   HOST**: it has no menu and the control page cannot change the role (it restarts the device), so otherwise no one could host with it.
   A computer on the cable still wins (it configures the device in a device window), and a power cycle always starts as a host first. The
   choice is stored apart (key `usbset`, `usb_set` in `core/jank_core.h`); `get` still says `usb=device` until then and `status` says
-  what runs (`usb_role`). `set usb device` is a choice: never host. Boards with a port chip (the mini 2.2, the moaudius) keep it
+  what runs (`usb_role`). `set usb device` is a choice: never host. Boards with a port chip (the mini 2.2, the Jank) keep it
   explicit, since HOST there also drives their host port (`jur_effective_setting`, `core/jank_usbrole.c`).
 - **Jank mini 2.2, battery order** (TUSB320LI, `main/usbport_tusb320.c`): a device on the cable -> the host stack and
   the 5 V signal (pump, then HOST_EN); a computer or a charger -> HOST_EN low at once and the device stack; nothing -> the
@@ -151,7 +151,7 @@ Where the role comes from (`core/jank_usbrole.c`, host-tested):
   (Try.SNK), so a computer always gets the control line. A different stack is a restart (about a second; the clock stops
   for it); a stack runs at least 3 s before the next one. The setting DEVICE keeps the port a sink: never 5 V, the charger
   always charges. The usb order (no TUSB320) behaves as the XIAO.
-- **Jank moaudius** (lcd2 board, `main/usbport_moaudius.c`, `core/jank_usbhost.c`, host-tested in `tests/test_usbhost.c`): no
+- **Jank** (lcd2 board, `main/usbport_jank.c`, `core/jank_usbhost.c`, host-tested in `tests/test_usbhost.c`): no
   CC chip. **Set to HOST (2026-12-11), the LCD-2's own USB-C follows the XIAO's rules** (`port_rules`, `main/usbrole.c`): the
   host stack first, a device seen keeps it, device windows let a computer in. A USB hub sends 5 V up its upstream cable (a bare
   XIAO lives on it); on that socket the port's rule took it for a computer and made the unit a device: jank and the Digitone

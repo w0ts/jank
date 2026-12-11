@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The Devices page (site/devices.html, published as devices.html): the four devices (in-page tabs), the jank moaudius's build. Its tab in the site's header, the
-// work-in-progress warning at the top, no noindex, the two ways to have the board made (two in-page tabs), every picture
-// shown exists and every picture in site/img/moaudius/ is shown, alt texts, the download links name files that exist on
+// The Devices page (site/devices.html, published as devices.html): the three devices (in-page tabs) and their state, each one's hub variant, the Jank's build. Its tab in the site's
+// header, no noindex, the two ways to have the board made (two in-page tabs), every picture
+// shown exists and every picture in site/img/jank/ is shown, alt texts, the download links name files that exist on
 // main, the hand-solder table equals fab/default/hand.csv, and the photos still to come are listed.
 'use strict';
 const assert = require('assert');
@@ -20,29 +20,27 @@ ok(!/name="robots"/.test(html) && !/noindex/.test(html), 'no noindex: the page i
 // the site's header: the shared w0ts site builder fills <!--w0ts:header--> (site.json's "nav": Devices after Manager; test_site.js)
 ok(html.split('<!--w0ts:header-->').length === 2, 'the w0ts header mark, once');
 
-// the warning: the first thing after the header
-const main = html.slice(html.indexOf('<!--w0ts:header-->', html.indexOf('<body>')) + '<!--w0ts:header-->'.length);
-const first = main.match(/<(\w+)([^>]*)>([\s\S]*?)<\/\1>/);
-ok(/class="[^"]*\bwip\b/.test(first[2]) && /role="alert"/.test(first[2]), 'the work-in-progress box comes first, role alert');
-// the first boards arrived (2026-12-11): the warning says what does not work yet, and points at the state section
-ok(/work in progress/i.test(first[3]) && /arrived/i.test(first[3]) && /not finished/i.test(first[3]) && /cannot host/i.test(first[3]) && /own risk/i.test(first[3]), 'the warning says: work in progress, arrived but not finished, what does not work yet, own risk');
-ok(html.includes('id="state"') && /USB host through a hub:<\/b> MIDI works, audio not confirmed yet/.test(html) && /DEVICE socket:<\/b> does not work/.test(html), 'the jank001 panel has the state of the first boards: host through a hub: MIDI works, audio not confirmed; the DEVICE socket does not');
+// no work-in-progress box any more (the User, 2026-12-11): the three devices' state is a table at the top
+ok(!/class="[^"]*\bwip\b/.test(html), 'no work-in-progress box');
+ok(/<h2>Three devices, one firmware<\/h2>/.test(html) && /<th>State<\/th>/.test(html), 'the three devices with their state, in a table');
+ok(/each one also comes as a USB host, with a hub/i.test(html) && html.includes('href="manual.html#usb-hub"'), 'the hub variant is said once at the top, with the Manual\'s hub list');
+ok(html.includes('id="state"') && /USB host through a hub/.test(html) && /Line in:<\/b> unreliable/.test(html), 'the Jank panel has its state: host through a hub works, the line in is unreliable');
 
 // pictures
-const IMG = path.join(root, 'site', 'img', 'moaudius');
+const IMG = path.join(root, 'site', 'img', 'jank');
 const imgs = [...html.matchAll(/<img\b([^>]*)>/g)].map(m => m[1]);
 const shown = new Set();
 for (const a of imgs) {
   const src = (a.match(/\bsrc="([^"]+)"/) || [])[1];
   const alt = (a.match(/\balt="([^"]*)"/) || [])[1];
   ok(src && alt && alt.length > 15, `img ${src}: an alt text`);
-  if (!src.startsWith('img/moaudius/')) continue;
+  if (!src.startsWith('img/jank/')) continue;
   ok(fs.existsSync(path.join(root, 'site', src)), `${src} exists`);
   ok(/\bwidth="\d+"/.test(a) && /\bheight="\d+"/.test(a) && /loading="lazy"/.test(a), `${src}: width, height, lazy`);
   if (/\/jlc-/.test(src)) ok(/class="shot"/.test(a), `${src}: framed as a screenshot`);
   shown.add(path.basename(src));
 }
-for (const f of fs.readdirSync(IMG)) ok(shown.has(f), `site/img/moaudius/${f} is shown on the page`);
+for (const f of fs.readdirSync(IMG)) ok(shown.has(f), `site/img/jank/${f} is shown on the page`);
 
 // download links: raw / blob / tree on main name paths that exist in the repo
 const GH = 'https://github.com/w0ts/jank/';
@@ -56,28 +54,31 @@ const raw = new Set(links.filter(l => l.includes('/raw/main/')).map(l => l.slice
 for (const f of ['fab/full/gerbers.zip', 'fab/full/bom.csv', 'fab/full/cpl.csv', 'fab/default/gerbers.zip', 'fab/default/bom.csv',
   'fab/default/cpl.csv', 'fab/default/hand.csv', 'fab/default/lcsc-order.txt', 'strip/fab/bare/gerbers.zip',
   'strip/fab/assembled/gerbers.zip', 'strip/fab/assembled/bom.csv', 'strip/fab/assembled/cpl.csv',
-  'case/box2-top-0.2.3mf', 'case/box2-bottom-cap-0.4.3mf']) ok(raw.has('hardware/jank-moaudius/' + f), `a download link to ${f}`);
+  'case/box2-top-0.2.3mf', 'case/box2-bottom-cap-0.4.3mf']) ok(raw.has('hardware/jank/' + f), `a download link to ${f}`);
 // the case is box2 (top and bottom parts, screwed from below): its source is linked, the old box's files are not
-ok(html.includes('hardware/jank-moaudius/case/box2.scad'), 'the case section links box2.scad');
+ok(html.includes('hardware/jank/case/box2.scad'), 'the case section links box2.scad');
 ok(!/box-shell|box-lid|box\.scad/.test(html), 'no file of the old box (box.scad: shell and lid) is named');
 ok(html.includes('href="https://www.waveshare.com/esp32-s3-lcd-2.htm"'), "the LCD-2 links Waveshare's own page");
 
-// the four devices: the first in-page tab list, moaudius first and open, each tab with its panel
+// the three devices: the first in-page tab list, Jank first and open, each tab with its panel
 const devlist = html.match(/<div[^>]*role="tablist"[^>]*aria-label="Which device"[^>]*>([\s\S]*?)<\/div>/);
 ok(devlist && html.indexOf(devlist[0]) < html.indexOf('aria-label="How the board is made"'), 'the device tab list comes first');
 const devs = [...devlist[1].matchAll(/<button[^>]*role="tab"[^>]*aria-controls="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)].map(m => ({ id: m[1], text: m[2], sel: /aria-selected="true"/.test(m[0]) }));
-ok(devs.map(d => d.text).join('|') === 'jank001|usbusb (mini)|usb (nano)|dac (cue)', 'the four device tabs, in order');
-ok(devs.map(d => d.sel).join() === 'true,false,false,false', 'moaudius starts selected');
+ok(devs.map(d => d.text).join('|') === 'Jank|Jank Nano|Jank Dac Mini', 'the three device tabs, in order');
+ok(devs.map(d => d.id).join('|') === 'dev-jank|dev-nano|dev-dac', 'their panels');
+ok(devs.map(d => d.sel).join() === 'true,false,false', 'Jank starts selected');
 const devPanel = id => { const i = html.indexOf(`<div id="${id}" role="tabpanel"`); ok(i > 0, `device panel ${id}`); return html.slice(i, html.indexOf(`<!-- /${id} -->`, i)); };
-const [pMo, pUU, pU, pD] = devs.map(d => devPanel(d.id));
-ok(!/<div id="dev-moaudius"[^>]*hidden/.test(html) && /<div id="dev-usbusb"[^>]*hidden/.test(html) && /<div id="dev-usb"[^>]*hidden/.test(html)
-  && /<div id="dev-dac"[^>]*hidden/.test(html), 'only the moaudius panel shows at first');
-ok(pMo.includes('id="order"') && pMo.includes('id="together"') && pMo.includes('id="firmware"'), 'the moaudius build is in its panel');
-for (const id of ['1005006987905528', '1005006955083287', '1005009174100984']) ok(pUU.includes(`https://www.aliexpress.com/item/${id}.html`), `usbusb: part ${id} linked`);
-ok(/TYPE C PD 60W/.test(pUU) && /C-Type-c/.test(pUU), 'usbusb: the colours to pick');
-ok(pU.includes('https://www.aliexpress.com/item/1005006987905528.html') && !pU.includes('1005006955083287'), 'usb: the XIAO, no hub');
-ok(pUU.includes('install.html?flavour=jank-dn2-launchpadx'), 'usbusb: the Wishes controller flavour of the installer');
-// the jank dac (cue): the Wishes cue page, the DAC's own page, both STLs and the box's source, every picture of site/img/dac/ shown, the wiring drawing
+const [pJ, pN, pD] = devs.map(d => devPanel(d.id));
+ok(!/<div id="dev-jank"[^>]*hidden/.test(html) && /<div id="dev-nano"[^>]*hidden/.test(html) && /<div id="dev-dac"[^>]*hidden/.test(html), 'only the Jank panel shows at first');
+ok(pJ.includes('id="order"') && pJ.includes('id="together"') && pJ.includes('id="firmware"'), 'the Jank build is in its panel');
+// the hub variant, each device its own way
+ok(pJ.includes('id="jank-hub"') && /DEVICE socket[^<]*cannot host/.test(pJ) && !/J4 \(DEVICE\)/.test(pJ), "Jank: the hub on the LCD-2's own USB-C, the DEVICE socket cannot host");
+ok(pN.includes('id="nano-hub"') && pN.includes('install.html?flavour=jank-dn2-launchpadx'), 'Nano: its hub section, the Wishes controller flavour of the installer');
+ok(pN.includes('https://www.aliexpress.com/item/1005006987905528.html') && !/1005006955083287|1005009174100984/.test(html), 'Nano: the XIAO linked; the usbusb hub and U adapter are gone');
+ok(/always runs as the hub variant/.test(pD), 'Dac Mini: always on the hub');
+// the old addresses still land: #moaudius, #usbusb, #usb
+ok(/const OLD = \{ moaudius: "jank", usbusb: "nano", usb: "nano"/.test(html), 'old device links map to the new tabs');
+// the Dac Mini: the Wishes cue page, the DAC's own page, both STLs and the box's source, every picture of site/img/dac/ shown, the wiring drawing
 ok(pD.includes('https://w0ts.github.io/dn2-wishes/cue.html'), 'dac: links the Wishes cue page');
 ok(pD.includes('https://www.adafruit.com/product/6309'), "dac: the DAC links Adafruit's page");
 for (const f of ['stl/dac_case_base.stl', 'stl/dac_case_lid.stl']) ok(raw.has('hardware/dac-case/' + f), `dac: a download link to ${f}`);
@@ -85,9 +86,9 @@ ok(pD.includes('hardware/dac-case/dac_case.scad'), 'dac: the box section links d
 for (const f of fs.readdirSync(path.join(root, 'site', 'img', 'dac'))) ok(pD.includes(`src="img/dac/${f}"`), `dac: site/img/dac/${f} is shown`);
 ok(pD.includes('id="dac-top"') && pD.includes('id="dac-t3"') && pD.includes('id="dac-t1"'), 'dac: the wiring drawing and its two pin tables');
 
-// the moaudius's two ways: an in-page tab list with two tabs, each with its panel and its folder's files
+// the Jank's two ways: an in-page tab list with two tabs, each with its panel and its folder's files
 const tablist = html.match(/<div[^>]*role="tablist"[^>]*aria-label="How the board is made"[^>]*>([\s\S]*?)<\/div>/);
-ok(tablist && pMo.includes(tablist[0]), 'an in-page tab list, inside the moaudius panel');
+ok(tablist && pJ.includes(tablist[0]), 'an in-page tab list, inside the Jank panel');
 const ways = [...tablist[1].matchAll(/<button[^>]*role="tab"[^>]*aria-controls="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)].map(m => ({ id: m[1], text: m[2] }));
 ok(ways.map(w => w.text).join('|') === 'Fully assembled by JLCPCB|USB-C + through-hole by hand', 'the two tabs, in order');
 const panel = id => { const i = html.indexOf(`id="${id}"`); ok(i > 0 && /role="tabpanel"/.test(html.slice(html.lastIndexOf('<', i), i + 200)), `panel ${id}`); return html.slice(i, html.indexOf('<!-- /panel -->', i)); };
@@ -105,7 +106,7 @@ const split = line => {   // one CSV line: fields, quotes removed
   }
   return [...out, cur];
 };
-const csv = fs.readFileSync(path.join(root, 'hardware/jank-moaudius/fab/default/hand.csv'), 'utf8').trim().split(/\r?\n/).slice(1).map(split);
+const csv = fs.readFileSync(path.join(root, 'hardware/jank/fab/default/hand.csv'), 'utf8').trim().split(/\r?\n/).slice(1).map(split);
 const parts = csv.filter(r => r[3]).map(r => [r[0], r[3], r[4]].join(' '));
 const table = hand.match(/<table class="hand">([\s\S]*?)<\/table>/);
 ok(table, 'the hand panel has the hand-solder table');

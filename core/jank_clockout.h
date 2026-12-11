@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The CLK and RST outputs (the moaudius's jacks): short pulses, like Mutable Instruments Grids. The decision only, no ESP-IDF:
+/* The CLK and RST outputs (the Jank's jacks): short pulses, like Mutable Instruments Grids. The decision only, no ESP-IDF:
  * given the bytes of one MIDI tick (jc_fire: FC, FA, F8) it says whether CLK and RST go high now. Both come down again
  * JCO_PULSE_US later (the firmware arms a one-shot timer for it); velocity and accents play no part.
  *   CLK  one pulse per clock step: the CLK RATE setting says how many MIDI ticks a step is (24 a beat)

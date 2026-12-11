@@ -1,4 +1,4 @@
-/* The device drawing of the control page: jank-moaudius seen from the top (the lid), as the printed box looks (hardware/jank-moaudius/case/BOX.md,
+/* The device drawing of the control page: jank seen from the top (the lid), as the printed box looks (hardware/jank/case/BOX.md,
    box.scad). Every number lives in the BOX3 table below, in mm, case coordinates (origin top left, x right, y down); Box3.build(svg) draws the
    shell of ui/box3.svg.html from it and nothing else holds a position. The case origin lies 2.4 mm (fit 0.4 + wall 2.0) outside the board's
    corner, so a board coordinate of box.scad is b(x) here; the tables below say b(...) wherever the number comes from box.scad. Positions may

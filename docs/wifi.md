@@ -89,4 +89,4 @@ on the unit: the first Wi-Fi update has to be preceded by one update over USB or
 Everything else above is host-tested only: ARP and UDP on a real access point, the DHCP address being the one the client sees, and the Link
 session keeping its timing with the extra frames. A request wakes the control task at once (it otherwise sleeps up to a second between
 passes); how fast it answers is not measured. Memory: about 4 KB of heap is taken at start-up in MODE WIFI (the queues) and a 2 KB buffer at
-the first request, not measured against the moaudius's free heap (`heap_min` in `status`).
+the first request, not measured against the Jank's free heap (`heap_min` in `status`).

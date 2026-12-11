@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The moaudius's USB host gate (jank_usbhost.h). */
+/* The Jank's USB host gate (jank_usbhost.h). */
 #include "jank_usbhost.h"
 
 void juh_init(struct juh *h, int vbus_raw, uint32_t now_ms)

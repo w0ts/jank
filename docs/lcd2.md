@@ -25,7 +25,7 @@ stage 2 (2026-11-17) draws it in the approved colour design (on its own 160 x 12
 | Backlight | 1 | SCH row IO1 "LCD_BL"; LCD block: LCD_BL, R12 1 k, base of T1 SS8050 (NPN) whose collector pulls LEDK to GND, LEDA from 3V3 through R11 6.8 R. **Active high**: 1 = on. Demo `EXAMPLE_PIN_NUM_BK_LIGHT 1`, `gpio_set_level(..., 1)` (and LEDC PWM on the same pin in `03_lvgl_brightness`) |
 | BOOT button | 0 | SCH row IO0 "Other: BOOT"; BOOT-button block (Key2 net "BOOT"). jank's NO button |
 | USB D- / D+ | 19 / 20 | SCH rows IO19 "USB_N", IO20 "USB_P"; TYPE C block: USB_P / USB_N through R23 / R26 22 R to the 16-pin USB-C (H1). Native USB, the same pins as the XIAO |
-| UART0 TXD / RXD | 43 / 44 | SCH rows IO43 "U0_TXD", IO44 "U0_RXD"; header P2 pins 3 and 4. the early plan kept jank's MIDI TX on GPIO43, as on the XIAO; the moaudius uses GPIO13 / GPIO9 (table below) |
+| UART0 TXD / RXD | 43 / 44 | SCH rows IO43 "U0_TXD", IO44 "U0_RXD"; header P2 pins 3 and 4. the early plan kept jank's MIDI TX on GPIO43, as on the XIAO; the Jank uses GPIO13 / GPIO9 (table below) |
 | IMU I2C SCL / SDA | 47 / 48 | SCH rows IO47 / IO48 (also "TP_SCL" / "TP_SDA" in the LCD column); header P2 pins 5 and 6. IMU INT1 is IO3 |
 | Battery ADC | 5 | SCH row IO5 "BAT_ADC": R19 200 k / R20 100 k from VBAT (BAT block); demo `04_lvgl_battery` `ADC_CHANNEL_4` (ADC1 channel 4 is GPIO5). Not used by this firmware yet |
 | Octal PSRAM (not usable) | 33 .. 37 | SCH GPIO table lists IO33 .. IO37 with no function (shown in a different colour), U2 pins crossed out; PSRAM clock / CS in the demo's sdkconfig: `SPIRAM_CLK_IO 30`, `SPIRAM_CS_IO 26` |
@@ -43,17 +43,17 @@ board has no user LED (`BOARD_LED_MONO_GPIO` is -1; the screen is the language).
 | Jank signal (XIAO / mini 2.2, firmware/main/board.h) | On the lcd2 |
 |---|---|
 | USB D- / D+ GPIO19 / GPIO20 | same pins, on the board's own USB-C |
-| MIDI TX GPIO43 (XIAO; the mini 2.2 uses 21) | the lcd2 uses GPIO13 (MIDI OUT 2 on GPIO9, moaudius map below); GPIO43 stays free (console is off: `CONFIG_ESP_CONSOLE_NONE`) |
+| MIDI TX GPIO43 (XIAO; the mini 2.2 uses 21) | the lcd2 uses GPIO13 (MIDI OUT 2 on GPIO9, Jank map below); GPIO43 stays free (console is off: `CONFIG_ESP_CONSOLE_NONE`) |
 | BOOT button GPIO0 | same pin |
 | XIAO LED GPIO21 | GPIO21 is header P1.7, no LED there |
 | bench CLK / RST GPIO2 / GPIO1 (XIAO only) | not defined on the lcd2: GPIO1 is the backlight |
-| UI bench D-pad GPIO4 / 7 / 8 / 9 and I2C 5 / 6 | not used: the lcd2 D-pad is UP 11 / DOWN 6 / YES 16 and NO2 21 (moaudius map below); GPIO5 is the battery divider |
+| UI bench D-pad GPIO4 / 7 / 8 / 9 and I2C 5 / 6 | not used: the lcd2 D-pad is UP 11 / DOWN 6 / YES 16 and NO2 21 (Jank map below); GPIO5 is the battery divider |
 | mini 2.2 pins GPIO35, 36, 37 (LEDs, D-pad), 38, 39, 42 (VBUS sense, CC INT, host enable) | **taken on the lcd2**: 35 .. 37 by the PSRAM, 38 / 39 / 42 by the LCD |
 | mini 2.2's GPIO10, 11, 12, 16, 21, 4, 9 | free on the headers (P1: 10, 16, 21, 4; P2: 11, 12, 9) |
 
-### Jank moaudius pin map (from the jank-moaudius session, 2026-11-19, re-mapped with the board's round-4 layout; provisional until the board is ordered)
+### Jank pin map (from the jank session, 2026-11-19, re-mapped with the board's round-4 layout; provisional until the board is ordered)
 
-Source of truth: `hardware/jank-moaudius/parts.py` GPIO (chosen by `tools/gpio_opt.py` for length, crossings and
+Source of truth: `hardware/jank/parts.py` GPIO (chosen by `tools/gpio_opt.py` for length, crossings and
 straightness). `firmware/main/board.h` (lcd2) uses the first block; the second has no firmware use yet.
 
 | In board.h (lcd2) | GPIO |

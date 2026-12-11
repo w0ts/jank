@@ -14,9 +14,9 @@ The design follows the timing study (`worktrees/timing-scratch/TIMING.md`, secti
 | Level | `jl_cond` | the 12-bit codes x 16 to int16, the DC removed (one pole, ~6.5 Hz), the gain `line_gain` (-12..+12 dB, 0 at every start), clips counted |
 | 44.1 kHz | `jp_cr` | cubic (Catmull-Rom), exactly 1323 outputs per 1250 inputs, only while the LINE IN is the source |
 | Into the tracker | `uac_line_feed` | the same ring and sample-time offset as USB audio, with each block's sample-stamped time: `beat`, `beat_latency` and AUTO BAR are unchanged |
-| Cell | mini 2.2 and moaudius | averaged each second, millivolts by the eFuse calibration, x 2 (R10 / R11), corrected by a oneshot reading taken at the start; the HOME line's battery percent (empty 3.3 V: the TPS63802) |
+| Cell | mini 2.2 and Jank | averaged each second, millivolts by the eFuse calibration, x 2 (R10 / R11), corrected by a oneshot reading taken at the start; the HOME line's battery percent (empty 3.3 V: the TPS63802) |
 
-Source: `set source auto|line|usb` (AUTO: the line when a plug is in, `BOARD_LINE_DETECT_GPIO`: GPIO16 on the mini 2.2, GPIO18 on the moaudius, else USB audio when a stream plays). A change of
+Source: `set source auto|line|usb` (AUTO: the line when a plug is in, `BOARD_LINE_DETECT_GPIO`: GPIO16 on the mini 2.2, GPIO18 on the Jank, else USB audio when a stream plays). A change of
 source restarts the tracker. Lost frames become silence, so the times stay right.
 
 ## `line` (control line)
@@ -57,7 +57,7 @@ line out sleeve -------------------------------- XIAO GND
 - Then `set source line`, and read `line`, `beat` (`audio=1`, `packets` +208 a second, `gaps` 0, `overflows` 0, `mode`,
   `bpm`) and `home` (the level).
 
-## The moaudius (board `lcd2`, step 4 of `docs/moaudius-drivers.md`; nothing has run on a board)
+## The Jank (board `lcd2`, step 4 of `docs/jank-drivers.md`; nothing has run on a board)
 
 | What | Value |
 |---|---|
@@ -68,4 +68,4 @@ line out sleeve -------------------------------- XIAO GND
 | Bias and headroom | bias 1.467 V (R33 / R34, C33). The 12 dB range is about 0 .. 3.1 V (nominal, eFuse-calibrated when present), so the swing at the pin is 1.47 V down and about 1.63 V up: the lower side clips first, at +-1.47 V. Computed from the parts, not measured: one channel alone is divided 0.273 (clips at about +13.6 dBu), L and R together in phase (a mono source) 0.545, clipping at 2.7 V peak = about +7.8 dBu. The DC code is about 1940 (the mini 2.2's is ~1800) |
 
 Not done: **A minus B** (the sleeve's ground-sensing copy on node B is not read, so a ground loop's hum on the sleeve is not cancelled; the first version is node A alone).
-`tests/test_line.c` (`test_moaudius_channels`: channels 6 and 4, a channel 7 word counted as "other") and `tests/test_usbrole.c` (`test_line_auto_moaudius`: the polarity and AUTO) cover the pure parts.
+`tests/test_line.c` (`test_jank_channels`: channels 6 and 4, a channel 7 word counted as "other") and `tests/test_usbrole.c` (`test_line_auto_jank`: the polarity and AUTO) cover the pure parts.

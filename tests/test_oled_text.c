@@ -638,7 +638,7 @@ static void test_screens(void)
     w.c.splash = 1;
     p = render(&w, 0, "splash");
     LINE(p, 1, "JANK");
-    LINE(p, 3, "MOAUDIUS");
+    LINE(p, 3, "JANK");
     LINE(p, 5, "FW 0.72.0");
 }
 
