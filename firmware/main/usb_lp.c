@@ -430,12 +430,12 @@ static void dac_show_gaps(void)
     usb_lp_dn2_send(sx, jdl_message(&s_d.jdl, now, text, 20, sx, sizeof sx));
 }
 
-/* OFF (2026-12-11): on the Digitone's link, 77 is MOVE (a sample move on its +Drive), checked before the debug log in
- * Wishes rc7: our lines went to MOVE. Never on again until Wishes gives the debug log a free number and jank's
- * JDL_CMD_DEBUG_LOG says it. */
+/* OFF until rc8 is tried: the debug log was 77 in Wishes rc7, but 77 is MOVE on the Digitone's link (a sample move on its +Drive),
+ * and rc7 took our lines as MOVE (2026-12-11). Now 100 (rc8 on; earlier builds answer status 2 and are sent nothing more). Switched
+ * on only after the Wishes session confirms rc8 answers 100 through the link itself, not only its handler. */
 #define JK_DAC_DEBUG_LOG 0
 #if JK_DAC_DEBUG_LOG
-/* the DAC's counters into the Digitone's debug log (DEBUG LOG 77, core/jank_dacdbg.h): a line a second while the DAC plays and one at
+/* the DAC's counters into the Digitone's debug log (DEBUG LOG 100, core/jank_dacdbg.h): a line a second while the DAC plays and one at
  * once on an underrun or a dry DMA; read on the Mac afterwards (scripts/dacdbg.py). A Digitone without the command refuses it once. */
 static void dac_debug_log(void)
 {

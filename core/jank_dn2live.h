@@ -48,8 +48,9 @@ enum jdl_mix_param { JDL_MIX_VOL = 0, JDL_MIX_PAN = 1, JDL_MIX_DEL = 2, JDL_MIX_
 #define JDL_CMD_TRACK 49u
 #define JDL_CMD_MESSAGE 54u            /* u8 duration (100 ms units, 0 = 1 s), then 1..20 characters 0x20..0x7e: a box over the Digitone's page (stage 5) */
 #define JDL_MSG_MAX 20u
-#define JDL_CMD_DEBUG_LOG 77u          /* WRONG: 77 is MOVE on the Digitone's link (a sample move): the firmware does not send it (usb_lp.c JK_DAC_DEBUG_LOG 0) until Wishes names a free number */          /* 1..40 bytes, a format byte first: a line in the Digitone's debug log (RAM, its ms time added; dn2-wishes 1.1.0 rc6)
-                                          -> u32 entry, u32 lines dropped; status 2: no bytes, more than 40, or a build without it */
+#define JDL_CMD_DEBUG_LOG 100u         /* 1..40 bytes, a format byte first: a line in the Digitone's debug log (RAM, its ms time added; dn2-wishes rc8 on)
+                                          -> u32 entry, u32 lines dropped; status 2: no bytes, more than 40, or a build without it (every build before rc8).
+                                          NEVER 77: on the Digitone's link 77 is MOVE, a sample move (rc7 took jank's lines as MOVE, 2026-12-11) */
 #define JDL_DEBUG_MAX 40u
 #define JDL_DEBUG_SX_MAX (6u + (3u + JDL_DEBUG_MAX) + (3u + JDL_DEBUG_MAX + 6u) / 7u + 1u)   /* 57: the longest DEBUG LOG SysEx */
 #define JDL_CMD_PLAY 53u             /* not 50: the Digitone's stage 4 uses 50 SCALE, 51 PATTERNS, 52 SONG (renumbered 2026-11-24 at its request); MESSAGE will be 54 */
@@ -597,7 +598,7 @@ int jdl_take_step_notes(struct jdl *d, struct jdl_step_notes *out);
  * Digitone's default, 1 s). Only while live and while MESSAGE has not been refused; else 0 (also for text the Digitone would refuse: empty, too long, a character outside
  * 0x20..0x7e). It changes nothing on the Digitone and never covers one of stock's dialogs. A newer message replaces the one showing. */
 int jdl_can_message(const struct jdl *d);
-/* A line for the Digitone's debug log (DEBUG LOG, 77): `n` of 1..JDL_DEBUG_MAX bytes, a format byte first. 0 when not live, refused
+/* A line for the Digitone's debug log (DEBUG LOG, 100; a build without it answers status 2 to the first and none is sent again): `n` of 1..JDL_DEBUG_MAX bytes, a format byte first. 0 when not live, refused
  * before, out of range, or no room in `out` (JDL_DEBUG_SX_MAX). */
 size_t jdl_debug_log(struct jdl *d, uint32_t now_ms, const uint8_t *line, size_t n, uint8_t *out, size_t cap);
 int jdl_can_debug_log(const struct jdl *d);

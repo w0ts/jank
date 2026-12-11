@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode jank's headphone-DAC lines in the Digitone's debug log (core/jank_dacdbg.h, live control 77 DEBUG LOG).
+"""Decode jank's headphone-DAC lines in the Digitone's debug log (core/jank_dacdbg.h, live control 100 DEBUG LOG).
 
     python <dn2-wishes>/scripts/dn2_debuglog.py --out log.txt     # read the log off the DN2 (on the Mac, after the session)
     python scripts/dacdbg.py log.txt                              # or: ... dn2_debuglog.py | python scripts/dacdbg.py

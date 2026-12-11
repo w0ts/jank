@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* jank's line in the Digitone's debug log (live control DEBUG LOG, command 77, dn2-wishes 1.1.0 rc6): the headphone DAC's
+/* jank's line in the Digitone's debug log (live control DEBUG LOG, command 100, dn2-wishes rc8 on;
+ * never 77, which is MOVE): the headphone DAC's
  * counters, sent once a second while the DAC plays and at once on a ring underrun or a dry DMA. The Digitone keeps the lines
  * in RAM with its own ms time and an entry number; scripts/dacdbg.py decodes them on the Mac. Pure, host-tested
  * (tests/test_dacdbg.c).

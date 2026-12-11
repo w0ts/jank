@@ -754,6 +754,7 @@ static void test_a_debug_log_line(void)
     size_t n;
     for (size_t i = 0; i < sizeof line; i++)
         line[i] = (uint8_t)(0xF0u + i);                                                /* binary: top bits set */
+    CHECK(JDL_CMD_DEBUG_LOG != 77u);                                                    /* 77 is MOVE on the Digitone's link (a sample move) */
     jdl_init(&d);
     CHECK(!jdl_can_debug_log(&d) && jdl_debug_log(&d, 0, line, 4, out, sizeof out) == 0);   /* not live */
     d = live(0);
