@@ -48,7 +48,7 @@ enum jdl_mix_param { JDL_MIX_VOL = 0, JDL_MIX_PAN = 1, JDL_MIX_DEL = 2, JDL_MIX_
 #define JDL_CMD_TRACK 49u
 #define JDL_CMD_MESSAGE 54u            /* u8 duration (100 ms units, 0 = 1 s), then 1..20 characters 0x20..0x7e: a box over the Digitone's page (stage 5) */
 #define JDL_MSG_MAX 20u
-#define JDL_CMD_DEBUG_LOG 77u          /* 1..40 bytes, a format byte first: a line in the Digitone's debug log (RAM, its ms time added; dn2-wishes 1.1.0 rc6)
+#define JDL_CMD_DEBUG_LOG 77u          /* WRONG: 77 is MOVE on the Digitone's link (a sample move): the firmware does not send it (usb_lp.c JK_DAC_DEBUG_LOG 0) until Wishes names a free number */          /* 1..40 bytes, a format byte first: a line in the Digitone's debug log (RAM, its ms time added; dn2-wishes 1.1.0 rc6)
                                           -> u32 entry, u32 lines dropped; status 2: no bytes, more than 40, or a build without it */
 #define JDL_DEBUG_MAX 40u
 #define JDL_DEBUG_SX_MAX (6u + (3u + JDL_DEBUG_MAX) + (3u + JDL_DEBUG_MAX + 6u) / 7u + 1u)   /* 57: the longest DEBUG LOG SysEx */
