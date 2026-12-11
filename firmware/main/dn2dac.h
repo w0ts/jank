@@ -31,6 +31,8 @@ int dn2dac_up(void);
 void dn2dac_push(const uint8_t *packet, size_t bytes);
 /* 1 while the DAC is up and not muted: the Digitone's audio plays. No flash write must stall the CPU then (hostdiag.c holds its saves) */
 int dn2dac_playing(void);
+/* the longest time between two USB audio packets while playing, in us, since the last call (which resets it): how late the stream gets */
+uint32_t dn2dac_gap_take_us(void);
 /* Any task: the headphone level, the DN2's 0..127 (0 = mute), through the curve of jank_dacvol.h with DN2DAC_CEIL_DEFAULT; written by
  * the DAC's task, sliding one cc every 10 ms toward it (jdv_step). From the DN2's cue VOL (usb_lp.c dac_follow_vol). */
 void dn2dac_set_level(uint8_t cc);

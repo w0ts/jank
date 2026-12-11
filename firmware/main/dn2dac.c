@@ -34,8 +34,8 @@
 
 #define BLOCK 64u                          /* frames an I2S write (1.33 ms) and a DMA buffer */
 #define DMA_BUFS 4u                        /* 5.3 ms of DMA buffering: 4 x 64 x 8 B = 2 KB internal */
-#define RING_FRAMES 768u                   /* 16 ms (docs/dn2-dac.md section 3): 6 KB, PSRAM first */
-#define RING_TARGET 192u                   /* 4 ms */
+#define RING_FRAMES 1536u                  /* 32 ms: 12 KB, PSRAM first */
+#define RING_TARGET 576u                   /* 12 ms (was 4: the User saw each glitch come with an underrun, 2026-12-11): the cue's added delay */
 #define I2C_HZ 100000u                     /* the writes are few: the slow mode, kind to the DAC board's 10 k pull-ups and wires */
 #define I2C_TIMEOUT_MS 20
 #define RST_LOW_MS 100u                    /* the reset toggle: >= 100 ms low, high, 10 ms (doc step 0) */
@@ -59,6 +59,7 @@ static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint8_t s_present, s_up, s_playing, s_muted;
 static volatile uint8_t s_state = JK_DAC_UNPROBED;   /* `status` dac= (enum jk_dac_state) */
 static volatile uint8_t s_want_cc = DN2DAC_START_CC;
+static volatile uint32_t s_gap_max_us;     /* the longest time between two packets while playing, since dn2dac_gap_take_us */
 static volatile uint32_t s_last_push_us;   /* the low 32 bits of esp_timer_get_time at the last packet (differences wrap cleanly) */
 static uint32_t s_i2c_errors, s_i2s_errors;
 static uint8_t s_page = JTL_PAGE_UNKNOWN;  /* the task's: the codec's current page */
@@ -383,14 +384,25 @@ int dn2dac_present(void) { return s_present; }
 int dn2dac_up(void) { return s_up; }
 int dn2dac_playing(void) { return s_up && !s_muted; }
 
+uint32_t dn2dac_gap_take_us(void)
+{
+    uint32_t g = s_gap_max_us;
+    s_gap_max_us = 0;
+    return g;
+}
+
 void dn2dac_push(const uint8_t *packet, size_t bytes)
 {
+    uint32_t now_us;
     if (!s_up)
         return;
     portENTER_CRITICAL(&s_mux);
     jdr_push(&s_ring, (const int32_t *)(const void *)packet, (uint32_t)(bytes / (2u * sizeof(int32_t))));
     portEXIT_CRITICAL(&s_mux);
-    s_last_push_us = (uint32_t)esp_timer_get_time();
+    now_us = (uint32_t)esp_timer_get_time();
+    if (s_playing && now_us - s_last_push_us > s_gap_max_us)
+        s_gap_max_us = now_us - s_last_push_us;
+    s_last_push_us = now_us;
 }
 
 void dn2dac_set_level(uint8_t cc)

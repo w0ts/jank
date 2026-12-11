@@ -407,8 +407,9 @@ static void dac_follow_vol(void)
     }
 }
 
-/* the glitch hunt (the User, 2026-12-11: 4 or 5 glitches a minute): each DAC underrun (its 4 ms ring ran dry) shows "DAC GAP <n> T <trims>"
- * on the Digitone's screen for 2 s (after a 3 s "DAC WATCH ON" when it first plays), so a glitch heard can be matched with one seen, live (no flash write, no Wi-Fi) */
+/* the glitch hunt (the User, 2026-12-11: 4 or 5 glitches a minute, each with an underrun): each DAC underrun shows "DAC GAP <n> W <ms>"
+ * on the Digitone's screen for 2 s (after a 3 s "DAC WATCH ON" when it first plays; "DAC OK W <ms>" every 30 s without one), so a glitch heard can be
+ * matched with one seen, live (no flash write, no Wi-Fi) */
 static void dac_show_gaps(void)
 {
     static uint32_t s_under, s_at_ms;
@@ -426,11 +427,14 @@ static void dac_show_gaps(void)
         return;
     }
     dn2dac_stats(&st);
-    if (st.underruns == s_under)
+    if (st.underruns == s_under && now - s_at_ms < 30000u)
         return;
-    s_under = st.underruns;
     s_at_ms = now;
-    snprintf(text, sizeof text, "DAC GAP %lu T %lu", (unsigned long)st.underruns, (unsigned long)(st.trims_drop + st.trims_insert));
+    if (st.underruns != s_under)       /* W: the longest wait between two USB audio packets (ms) since the last box */
+        snprintf(text, sizeof text, "DAC GAP %lu W %lu", (unsigned long)st.underruns, (unsigned long)(dn2dac_gap_take_us() / 1000u));
+    else
+        snprintf(text, sizeof text, "DAC OK W %lu", (unsigned long)(dn2dac_gap_take_us() / 1000u));
+    s_under = st.underruns;
     usb_lp_dn2_send(sx, jdl_message(&s_d.jdl, now, text, 20, sx, sizeof sx));
 }
 #endif
