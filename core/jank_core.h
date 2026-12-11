@@ -535,6 +535,17 @@ const char *jk_half_beats(int halves, char *out);
 #define JK_BAR_FLASH_MS 150u           /* the bar's first beat, by quantum, on Link's beat count as MIDI start uses */
 #define JK_FLASH_CAP_DIV 3             /* no flash is longer than a third of a beat: they stay apart at fast tempos */
 int jk_led_lit(int wifi_on, int joined, int64_t beat_ub, int32_t mpb, uint32_t quantum);
+/* The LCD-2 with SCREEN OFF (the User, 2026-12-11): the screen white, the backlight flashing once ON every beat of the session (never
+ * between beats: a double blink was refused), for JK_SCREEN_FLASH_TIMES x the SCREEN OFF time after it went dark; then dark until a
+ * button. idle_ms: since the last button; sleep_ms: SCREEN OFF's time (0 NEVER). 1: the backlight on now */
+#define JK_SCREEN_BLINK_MS 80u
+#define JK_SCREEN_FLASH_TIMES 5u          /* the User, 2026-12-11: 5 x the SCREEN OFF time */
+int jk_screen_flash(uint32_t idle_ms, uint32_t sleep_ms, int joined, int64_t beat_ub, int32_t mpb);
+/* 1: in the flashes' time (dark, before JK_SCREEN_FLASH_TIMES x SCREEN OFF more) */
+int jk_screen_flash_time(uint32_t idle_ms, uint32_t sleep_ms);
+/* the bar's first beat (by quantum, as the LED's) flashes yellow (the User, 2026-12-11): 1 when the panel should hold its frame now,
+ * from the end of the last beat's flash before it to the end of its own, so both colour changes fall while the backlight is off */
+int jk_screen_flash_one(int64_t beat_ub, int32_t mpb, uint32_t quantum);
 /* the session's beat at beat_ub is its bar's first (by quantum): with AUTO BAR locked, that flash shows the music's 1 */
 int jk_led_bar_one(int64_t beat_ub, uint32_t quantum);
 #define JK_LED_ONE_RGB 40, 28, 5       /* the 1's flash: the LCD's amber (palette warn 255/176/32) scaled to the LED's 40 (the other flashes keep the network's colour) */

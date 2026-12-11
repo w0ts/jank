@@ -20,6 +20,10 @@ uint8_t *lcd_frame(void);
 esp_err_t lcd_start(void);
 /* hand a frame over: fb and the plane lcd_ink() holds are copied; the task sends it, then sets the backlight to light (0 off, 1 on) */
 void lcd_show(const uint8_t fb[JO_LCD2_FB_BYTES], int light);
+/* SCREEN OFF's flash frame, the backlight off: sent whole in the flash's pure colours (lit with no ink: blue; JO_INK_BAD: yellow) */
+void lcd_show_flash(const uint8_t fb[JO_LCD2_FB_BYTES]);
+/* the backlight alone, the panel keeping its frame (SCREEN OFF's beat blink): 1 done; 0 not now (a frame is going out) or no screen */
+int lcd_light(int on);
 /* send a frame now, on the caller's task: only the frame pages that differ from the panel's (pixels or ink); the first frame in full */
 esp_err_t lcd_present(const uint8_t fb[JO_LCD2_FB_BYTES], const uint8_t ink[JO_LCD2_INK_BYTES]);
 #endif

@@ -543,6 +543,27 @@ static void test_led(void)
     /* no session: the mode's rest */
     CHECK(jk_led_lit(0, 0, 0, mpb, 4) == 0 && jk_led_lit(1, 0, 0, mpb, 4) == 1);
     CHECK(jk_led_lit(0, 1, 0, 0, 4) == 0);
+    /* SCREEN OFF's beat flash (LCD-2): 30 s off, 120 BPM: one 80 ms flash on each beat (0-80 ms = 0-0.16 beat), nothing between */
+    CHECK(jk_screen_flash(31000, 30000, 1, 0, mpb) && jk_screen_flash(31000, 30000, 1, 7 * (int64_t)BEAT + 150000, mpb));
+    CHECK(!jk_screen_flash(31000, 30000, 1, 170000, mpb) && !jk_screen_flash(31000, 30000, 1, 410000, mpb));
+    CHECK(!jk_screen_flash(31000, 30000, 1, 999999, mpb));
+    CHECK(jk_screen_flash(31000, 30000, 1, -BEAT + 10, mpb));                       /* before the session's beat 0 */
+    CHECK(!jk_screen_flash(29000, 30000, 1, 0, mpb));                               /* the screen still on: nothing */
+    CHECK(jk_screen_flash(180000, 30000, 1, 0, mpb) && !jk_screen_flash(180001, 30000, 1, 0, mpb));   /* 5 x the time, then dark */
+    CHECK(!jk_screen_flash(31000, 0, 1, 0, mpb));                                   /* NEVER */
+    CHECK(!jk_screen_flash(31000, 30000, 0, 0, mpb) && !jk_screen_flash(31000, 30000, 1, 0, 0));   /* no session: dark */
+    CHECK(!jk_screen_flash(4000000000u, 300000, 1, 0, mpb));                        /* long idle: no overflow */
+    /* the bar's beat 1 (quantum 4) yellow: from the end of beat 3's flash (0.16 beat at 120 BPM) to the end of beat 4's (the bar's 1) */
+    CHECK(jk_screen_flash_one(0, mpb, 4));                                          /* beat 0 is the bar's 1: its flash yellow */
+    CHECK(jk_screen_flash_time(31000, 30000) && !jk_screen_flash_time(30000, 30000) && !jk_screen_flash_time(180001, 30000));
+    CHECK(jk_screen_flash_one(150000, mpb, 4) && !jk_screen_flash_one(170000, mpb, 4));
+    CHECK(!jk_screen_flash_one(BEAT + 10, mpb, 4) && !jk_screen_flash_one(3 * (int64_t)BEAT + 150000, mpb, 4));
+    CHECK(jk_screen_flash_one(3 * (int64_t)BEAT + 170000, mpb, 4) && jk_screen_flash_one(4 * (int64_t)BEAT + 150000, mpb, 4));
+    CHECK(!jk_screen_flash_one(4 * (int64_t)BEAT + 170000, mpb, 4));
+    CHECK(jk_screen_flash_one(-4 * (int64_t)BEAT + 10, mpb, 4) && !jk_screen_flash_one(-3 * (int64_t)BEAT + 10, mpb, 4));   /* before beat 0 */
+    CHECK(jk_screen_flash_one(BEAT + 10, mpb, 1) && !jk_screen_flash_one(0, 0, 4));   /* quantum 1: every beat; no tempo: never */
+    /* 180 BPM (333 ms a beat): 80 ms is 0.24 beat */
+    CHECK(jk_screen_flash(31000, 30000, 1, 230000, 333333) && !jk_screen_flash(31000, 30000, 1, 250000, 333333));
     /* the bar's first beat flashes longer: beat 0, 4, 8 of a 4-beat bar, and -4 before the session's 0 */
     int64_t bar = (int64_t)JK_BAR_FLASH_MS * 1000 * BEAT / mpb;
     CHECK(JK_BAR_FLASH_MS > JK_BEAT_FLASH_MS);

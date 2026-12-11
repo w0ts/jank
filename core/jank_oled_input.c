@@ -20,9 +20,11 @@ void jo_input_init(struct jo_input *in, uint32_t now)
 
 int jo_on_home(const struct jo_ui *ui, const struct jo_ctx *c) { return ui->screen == JO_HOME && c->net.mode != JO_NET_SETUP; }
 
+uint32_t jo_sleep_ms(const struct jo_ctx *c) { return c->sleep < 4 ? SLEEP_MS[c->sleep] : 0u; }
+
 int jo_asleep(const struct jo_input *in, const struct jo_ctx *c, uint32_t now)
 {
-    uint32_t ms = c->sleep < 4 ? SLEEP_MS[c->sleep] : 0u;
+    uint32_t ms = jo_sleep_ms(c);
     return ms > 0 && c->net.mode != JO_NET_SETUP && now - in->last_input > ms;
 }
 

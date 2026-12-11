@@ -738,6 +738,52 @@ static void show_frame(const uint8_t *fb, int light)
     UIS_ADD(s_show_us);
 }
 
+/* SCREEN OFF on the LCD-2: one blue frame (lcd_show_flash: pure blue, pure yellow) that the panel keeps, the backlight off; it flashes on the
+ * session's beat for a while (jk_screen_flash), yellow on the bar's 1 (jk_screen_flash_one: a yellow frame sent in the dark gap before it, the
+ * blue again after it). Run every loop, before the frame rate's limit: the flashes are 80 ms */
+enum { FLASH_NONE, FLASH_BLUE, FLASH_ONE };
+static uint8_t s_flash_frame;           /* the frame the panel holds since the screen went dark */
+
+static void flash_frame(uint8_t *fb, int one)
+{
+    memset(fb, 0xFF, FRAME_BYTES);
+    memset(lcd_ink(), one ? JO_INK_BAD : JO_INK_NONE, JO_LCD2_INK_BYTES);
+}
+
+static int beat_blink_step(uint32_t now)
+{
+    const struct jo_ctx *c = &s_ctx;    /* the last frame's (build_ctx): SCREEN OFF and SETUP change only by a button or the control line */
+    int64_t beat = 0;
+    int32_t mpb = 0;
+    int joined, on;
+    uint8_t want;
+    struct jk_cfg cfg;
+    if (!BOARD_LCD || !s_screen || !jo_asleep(&s_in, c, now)) {
+        if (s_flash_frame != FLASH_NONE)
+            dark_frame(s_fb);              /* woken: the next frame is drawn on a clear one, not on the flash's */
+        s_flash_frame = FLASH_NONE;
+        return 0;
+    }
+    joined = bridge_beat(&beat, &mpb);
+    on = jk_screen_flash(now - s_in.last_input, jo_sleep_ms(c), joined, beat, mpb);
+    want = FLASH_BLUE;
+    if (joined && !on && jk_screen_flash_time(now - s_in.last_input, jo_sleep_ms(c))) {
+        app_cfg_get(&cfg);
+        want = jk_screen_flash_one(beat, mpb, cfg.quantum) ? FLASH_ONE : FLASH_BLUE;
+    } else if (on)
+        want = s_flash_frame == FLASH_NONE ? FLASH_BLUE : s_flash_frame;   /* never a frame during a flash */
+    if (want != s_flash_frame) {
+        if (!lcd_light(0))                 /* the backlight off FIRST (the User saw tearing): a frame still going out, try again next loop */
+            return 1;
+        flash_frame(s_fb, want == FLASH_ONE);
+        lcd_show_flash(s_fb);              /* the colour changes in the dark: never seen */
+        s_flash_frame = want;
+        return 1;
+    }
+    lcd_light(on);
+    return 1;
+}
+
 void uis_boot_screen(void)
 {
     s_boot = 1;
@@ -759,6 +805,7 @@ static void step(uint32_t now, struct uis_led *led)
         app_reboot();
         return;
     }
+    beat_blink_step(now);
     if (uis_dn2_page_wanted())
         s_want_frame = 1;               /* an OPEN asks for a page: at once */
     if (!(s_want_frame && now - s_last_frame >= FRAME_MIN_MS) && now - s_last_frame < FRAME_MS)
@@ -782,6 +829,8 @@ static void step(uint32_t now, struct uis_led *led)
     if (!s_screen)
         return;
     if (jo_asleep(&s_in, c, now)) {
+        if (BOARD_LCD)
+            return;                       /* the blue / yellow frame and the beat flash: beat_blink_step */
         dark_frame(fb);                   /* SCREEN OFF: a dark frame; the panel stays on (the 2.42"'s power rule), the LCD-2's backlight goes off */
         show_frame(fb, 0);
         return;

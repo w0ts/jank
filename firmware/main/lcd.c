@@ -60,6 +60,9 @@ static uint8_t *s_pend, *s_work;        /* swapped, not copied, when the task ta
 static uint8_t s_valid;                 /* s_shown_* is what the panel holds */
 static uint8_t s_pend_new;              /* a frame is waiting in s_pend */
 static uint8_t s_pend_light = 1, s_light = 1;   /* the backlight the pending frame asks for, and the one the pin has (lcd_open lights it) */
+static uint8_t s_sending;               /* the task is sending a frame (under s_lock): lcd_light waits for the frame */
+static uint8_t s_pend_flash;            /* the pending frame is SCREEN OFF's flash: its own colours (s_flash_pal), sent whole */
+static struct jlc_pal s_flash_pal;      /* the flash's pure colours (the User, 2026-12-11): JO_INK_NONE blue, JO_INK_BAD (the bar's 1) yellow */
 
 static bool chunk_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *ev, void *ctx)
 {
@@ -71,13 +74,20 @@ static bool chunk_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data
     return woken == pdTRUE;
 }
 
+static esp_err_t send_rows_pal(const uint8_t *fb, const uint8_t *ink, const struct jlc_pal *pal, unsigned y, unsigned n);
+
 static esp_err_t send_rows(const uint8_t *fb, const uint8_t *ink, unsigned y, unsigned n)
+{
+    return send_rows_pal(fb, ink, &s_pal, y, n);
+}
+
+static esp_err_t send_rows_pal(const uint8_t *fb, const uint8_t *ink, const struct jlc_pal *pal, unsigned y, unsigned n)
 {
     for (unsigned r = 0; r < n; r += CHUNK_ROWS) {
         uint16_t *buf = s_buf[s_next_buf];
         xSemaphoreTake(s_free, portMAX_DELAY);
         for (unsigned i = 0; i < CHUNK_ROWS; i++)
-            jlc_row(fb, ink, &s_pal, y + r + i, buf + i * JLC_W);
+            jlc_row(fb, ink, pal, y + r + i, buf + i * JLC_W);
         esp_err_t e = esp_lcd_panel_draw_bitmap(s_panel, 0, (int)(y + r), JLC_W, (int)(y + r + CHUNK_ROWS), buf);
         if (e != ESP_OK) {
             xSemaphoreGive(s_free);
@@ -119,6 +129,21 @@ esp_err_t lcd_present(const uint8_t fb[JO_LCD2_FB_BYTES], const uint8_t ink[JO_L
         s_valid = 0;                     /* the whole frame again with the next one */
     }
     return e;
+}
+
+/* SCREEN OFF's flash frame in its own colours, whole; the panel then holds no frame of the UI's: the next one goes out whole */
+static void present_flash(const uint8_t *fb, const uint8_t *ink)
+{
+    esp_err_t e = send_rows_pal(fb, ink, &s_flash_pal, 0, JLC_H);
+    if (e != ESP_OK)
+        ESP_LOGW(TAG, "flash frame: %s", esp_err_to_name(e));
+    s_valid = 0;
+}
+
+static uint16_t panel_rgb(uint8_t r, uint8_t g, uint8_t b)
+{
+    uint16_t v = jlc_rgb565(r, g, b);
+    return (uint16_t)(v << 8 | v >> 8);  /* the panel takes the high byte first (jlc_palette's swap) */
 }
 
 static esp_err_t panel_up(void)
@@ -188,6 +213,9 @@ int lcd_open(void)
     if (!s_free || !planes_up())
         return 0;
     jlc_palette(&s_pal, 1);               /* the panel takes the high byte first */
+    s_flash_pal = s_pal;
+    s_flash_pal.ink[JO_INK_NONE] = panel_rgb(0, 0, 255);
+    s_flash_pal.ink[JO_INK_BAD] = panel_rgb(255, 255, 0);
     e = panel_up();
     if (e == ESP_OK)
         e = lcd_present(s_ui_fb, s_ui_ink);            /* the block is zeroed: a blank frame */
@@ -213,11 +241,12 @@ uint8_t *lcd_ink(void) { return s_ui_ink; }
 
 uint8_t *lcd_frame(void) { return s_ui_fb; }
 
-void lcd_show(const uint8_t fb[JO_LCD2_FB_BYTES], int light)
+static void show(const uint8_t fb[JO_LCD2_FB_BYTES], int light, uint8_t flash)
 {
     if (!s_task)
         return;
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_pend_flash = flash;
     memcpy(s_pend, fb, JO_LCD2_FB_BYTES);
     memcpy(s_pend_ink, s_ui_ink, JO_LCD2_INK_BYTES);
     s_pend_light = (uint8_t)(light != 0);
@@ -226,6 +255,9 @@ void lcd_show(const uint8_t fb[JO_LCD2_FB_BYTES], int light)
     xTaskNotifyGive(s_task);
 }
 
+void lcd_show(const uint8_t fb[JO_LCD2_FB_BYTES], int light) { show(fb, light, 0); }
+void lcd_show_flash(const uint8_t fb[JO_LCD2_FB_BYTES]) { show(fb, 0, 1); }
+
 /* the pending frame becomes the one being sent: the pointers change places, nothing is copied under the lock. 1: there was one */
 static int take_pending(void)
 {
@@ -233,6 +265,7 @@ static int take_pending(void)
     int fresh;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     fresh = s_pend_new;
+    s_sending = (uint8_t)fresh;
     if (fresh) {
         s_work = s_pend;
         s_work_ink = s_pend_ink;
@@ -248,17 +281,42 @@ static int take_pending(void)
  * frame of the woken screen, so the old picture never shows. The panel itself stays on */
 static void lcd_task(void *arg)
 {
-    uint8_t light;
+    uint8_t light, flash;
     (void)arg;
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         if (!take_pending())
             continue;
-        lcd_present(s_work, s_work_ink);
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        flash = s_pend_flash;
+        xSemaphoreGive(s_lock);
+        if (flash)
+            present_flash(s_work, s_work_ink);
+        else
+            lcd_present(s_work, s_work_ink);
+        xSemaphoreTake(s_lock, portMAX_DELAY);
         light = s_pend_light;
         if (light != s_light && gpio_set_level(BOARD_LCD_BL_GPIO, light) == ESP_OK)
             s_light = light;
+        s_sending = 0;
+        xSemaphoreGive(s_lock);
     }
+}
+
+int lcd_light(int on)
+{
+    int done = 0;
+    uint8_t light = (uint8_t)(on != 0);
+    if (!s_task)
+        return 0;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!s_pend_new && !s_sending) {    /* never over a frame still going out: the panel shows only what it holds */
+        done = light == s_light || gpio_set_level(BOARD_LCD_BL_GPIO, light) == ESP_OK;
+        if (done)
+            s_light = s_pend_light = light;
+    }
+    xSemaphoreGive(s_lock);
+    return done;
 }
 
 esp_err_t lcd_start(void)

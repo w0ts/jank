@@ -463,6 +463,42 @@ int jk_led_bar_one(int64_t beat_ub, uint32_t quantum)
     return index == 0;                 /* (C's remainder keeps the sign: -1 stays -1, only multiples of quantum give 0) */
 }
 
+int jk_screen_flash_time(uint32_t idle_ms, uint32_t sleep_ms)
+{
+    return sleep_ms && idle_ms > sleep_ms && (uint64_t)idle_ms <= (uint64_t)sleep_ms * (1u + JK_SCREEN_FLASH_TIMES);
+}
+
+int jk_screen_flash(uint32_t idle_ms, uint32_t sleep_ms, int joined, int64_t beat_ub, int32_t mpb)
+{
+    const int64_t beat = 1000000;
+    int64_t at, ms;
+    if (!jk_screen_flash_time(idle_ms, sleep_ms) || !joined || mpb <= 0)
+        return 0;
+    at = beat_ub % beat;
+    if (at < 0)
+        at += beat;
+    ms = at * mpb / beat / 1000;                /* into the beat */
+    return ms < JK_SCREEN_BLINK_MS;
+}
+
+int jk_screen_flash_one(int64_t beat_ub, int32_t mpb, uint32_t quantum)
+{
+    const int64_t beat = 1000000;
+    int64_t t, at, index;
+    if (mpb <= 0)
+        return 0;
+    t = beat_ub - (int64_t)JK_SCREEN_BLINK_MS * 1000 * beat / mpb;   /* a flash later: its beat is the one before the flash's */
+    at = t % beat;
+    if (at < 0)
+        at += beat;
+    index = (t - at) / beat;
+    quantum = quantum ? quantum : 1u;
+    index %= (int64_t)quantum;
+    if (index < 0)
+        index += (int64_t)quantum;
+    return index == (int64_t)quantum - 1;
+}
+
 int jk_led_lit(int wifi_on, int joined, int64_t beat_ub, int32_t mpb, uint32_t quantum)
 {
     const int64_t beat = 1000000;
