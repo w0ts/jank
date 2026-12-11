@@ -48,7 +48,7 @@ low_h = 2.5;             // ESTIMATE: everything else on the DAC's face: chips, 
 gap = 2.5;               // the User, 2026-12-11: the header's plastic spacer stays between the boards (nominal 2.5)
 
 // ---- cables
-mold = [12.5, 7.0];      // ESTIMATE: a USB-C cable's overmold, width x height (usb_lib.scad)
+mold = [15.0, 9.0];      // the User, 2026-12-11: room for big overmolds (12.5 x 7.0 was too tight: the plug did not seat, jank_dac1 dropped off USB)
 mold_clr = 0.3;
 handle_r = 5.0;          // the User, 2026-12-11: a headphone plug's body up to 10 mm across goes fully in (check_plugs)
 recess_r = handle_r + 0.2;   // the recess in the jack face that the plug's body goes into: round below, open through

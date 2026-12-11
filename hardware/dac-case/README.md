@@ -48,7 +48,7 @@ jack-end wall comes out over the base's end wall, which sits 1.8 past the DAC be
   wall, 0.2 mm away. The DAC's edges carry the load, not the jack or the USB-C solder joints.
 - **The jack's mouth** lies 1.7 mm inside the jack face, in a 10.4 mm recess that is round at the foot and open
   through the lid's top edge (a U), so a plug body up to 10 mm across goes fully in without making the case taller.
-- **The USB-C opening** takes a 12.5 x 7.0 overmold with 0.3 mm play all round (`check_plugs`).
+- **The USB-C opening** takes a 15 x 9 overmold with 0.3 mm play all round (`check_plugs`); 12.5 x 7 was too tight on the first print: the plug did not seat and the board dropped off USB (the User, 2026-12-11).
 
 ## Checks (`sh hardware/dac-case/make_stl.sh`, about 5 s)
 
@@ -78,7 +78,7 @@ Frame: X across, Y along from the N16R8's USB-C edge, Z up from the floor's insi
 | 7 | How far the jack's mouth stands past the DAC's edge (Adafruit's footprint says 1.78) | `jack_x` (3rd) | 33.53 |
 | 8 | The PH2.0 socket's height over the DAC's face | `ph_h` | 5.0 |
 | 9 | Where the N16R8's LEDs are (the floor window covers x 5..19 from the VIN edge, y 4..18 from the USB-C edge) | `led_zone` | 5, 19, 4, 18 |
-| 10 | Your USB-C cable's overmold, width x height | `mold` | 12.5, 7.0 |
+| 10 | Your USB-C cable's overmold, width x height | `mold` | 15.0, 9.0 |
 | 11 | The SCL wire's thickness with its insulation (the User: 1.2 .. 1.6 mm) | `wire_d` | 1.6 + 0.2 |
 
 Item 1 matters most: a different gap moves the N16R8 and its USB-C against the opening.
