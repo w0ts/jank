@@ -48,6 +48,8 @@ enum jur_port_mode { JUR_PORT_SINK = 0, JUR_PORT_DUAL = 1 };
 #define JUR_COMPUTER_WAIT_MS 3000u     /* no port chip, HOST: a device window ends with the host when no computer has configured the device by then */
 #define JUR_HOST_TRY_MS 10000u         /* no port chip, HOST: a host run with no device on the port by then ends in a device window */
 #define JUR_TRIES_MAX 3u               /* no port chip: host-then-device rounds before the host stays for good */
+#define JUR_GONE_MS 10000u             /* no port chip, host stack: the device seen has been gone this long: the rounds start again (a unit on its
+                                        * cell moved from the hub to a computer does not restart, as a bus-powered one does) */
 #define JUR_SETTLE_MS 1500u            /* nothing on the cable this long before the device stack restarts as host */
 #define JUR_MIN_RUN_MS 3000u           /* a stack runs at least this long before a restart into the other: no restart loop */
 #define JUR_VBUS_HOLDOFF_MS 500u       /* VBUS sense ignored this long after jank's own VBUS went off (mini 2.2: C27 / C91 hold
@@ -98,7 +100,8 @@ struct jur {
     uint32_t prep_ms;                   /* the port HAL's: how long its 5 V source takes to come up */
     uint32_t t_start, t_cc, t_prep, t_off;
     uint8_t tries;                      /* no port chip: host-then-device rounds begun so far (the firmware keeps it across restarts; set after jur_init) */
-    uint8_t dev_seen;                   /* no port chip, host stack: a device was on the port at some time in this run */
+    uint8_t dev_seen;                   /* no port chip, host stack: a device was on the port at some time in this run (until JUR_GONE_MS without it) */
+    uint32_t t_gone;                    /* when the device seen went away (0: not gone) */
 };
 
 void jur_init(struct jur *r, uint8_t stack, uint32_t prep_ms, uint32_t now_ms);

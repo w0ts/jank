@@ -200,7 +200,7 @@ static void restart_into(uint8_t stack)
         s_port->vbus_prep(0);
     s_hint = 1u + stack;
     s_hint_magic = HINT_MAGIC;
-    s_tries = s_tries_run + (uint32_t)(!s_rules && stack == JUR_STACK_DEVICE && s_stack == JUR_STACK_HOST);   /* a host run that found nothing: one round used */
+    s_tries = s_role.tries + (uint32_t)(!s_rules && stack == JUR_STACK_DEVICE && s_stack == JUR_STACK_HOST);   /* a host run that found nothing: one round used */
     s_host_inflight = 0;               /* a restart of ours (a computer came, or went): not a crash */
     if (s_stack == JUR_STACK_HOST)
         hostdiag_flush();              /* the session's record: the saver holds its writes while audio or the clock plays, and this is the

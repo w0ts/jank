@@ -211,18 +211,30 @@ static void test_no_cc(void)
     o = run(&r, &in, 20000, &restarted, &sourced);
     CHECK(!restarted && !sourced && o.want == JUR_STACK_DEVICE);
     in.computer = 0;
-    /* a device on the host port: stays host for good, even if it is gone again (a hub being replugged) */
+    /* a device on the host port: stays host while it is there, and through a short absence (a hub being replugged) */
     jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 0);
+    r.tries = 2;
     in.now_ms = 0;
     in.host_dev = 1;
-    jur_step(&r, &in, &o);
-    in.host_dev = 0;
+    restarted = sourced = 0;
     o = run(&r, &in, 4u * JUR_HOST_TRY_MS, &restarted, &sourced);
     CHECK(!restarted && !sourced && o.want == JUR_STACK_HOST);
+    in.host_dev = 0;
+    o = run(&r, &in, JUR_GONE_MS - 1000u, &restarted, &sourced);
+    CHECK(!restarted && o.want == JUR_STACK_HOST && r.dev_seen);
+    in.host_dev = 1;
+    jur_step(&r, &in, &o);
+    CHECK(r.dev_seen && !r.t_gone);
+    /* ... gone for JUR_GONE_MS (a unit on its cell moved from the hub to a computer): the rounds start again, a device window at once */
+    in.host_dev = 0;
+    restarted = 0;
+    o = run(&r, &in, JUR_GONE_MS + 1000u, &restarted, &sourced);
+    CHECK(restarted && o.want == JUR_STACK_DEVICE && !r.dev_seen && r.tries == 0);
     /* the rounds are used up: a host run with nothing stays host (a unit with nothing on USB must not restart for ever) */
     jur_init(&r, JUR_STACK_HOST, JUR_TEST_PREP_MS, 0);
     r.tries = JUR_TRIES_MAX;
     in.now_ms = 0;
+    restarted = 0;
     o = run(&r, &in, 4u * JUR_HOST_TRY_MS, &restarted, &sourced);
     CHECK(!restarted && o.want == JUR_STACK_HOST);
     /* ... and the last device window with no computer still goes back to the host */

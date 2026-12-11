@@ -80,8 +80,18 @@ void jur_step(struct jur *r, const struct jur_in *in, struct jur_out *out)
 {
     uint8_t source;
     memset(out, 0, sizeof *out);
-    if (in->host_dev)
-        r->dev_seen = 1;                /* (sticky: a hub replugged keeps the host) */
+    if (in->host_dev) {
+        r->dev_seen = 1;                /* (a hub replugged keeps the host) */
+        r->t_gone = 0;
+    } else if (r->dev_seen && !in->has_port && r->stack == JUR_STACK_HOST) {
+        if (!r->t_gone)
+            r->t_gone = in->now_ms ? in->now_ms : 1u;
+        else if (in->now_ms - r->t_gone >= JUR_GONE_MS) {   /* gone for good: the rounds start again (the jank001 on its cell, 2026-12-11) */
+            r->dev_seen = 0;
+            r->tries = 0;
+            r->t_gone = 0;
+        }
+    }
     if (in->cc != r->cc_last) {
         r->cc_last = in->cc;
         r->t_cc = in->now_ms;
