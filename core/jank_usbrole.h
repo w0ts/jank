@@ -20,7 +20,7 @@
  * which the firmware does with the wanted stack kept in RTC memory across it.
  *
  * The audio source (AUDIO > SOURCE): AUTO = the line in when a plug is in, else USB audio when a stream is open; LINE, USB:
- * that one only; LINK = USB audio ignored, the line in still when a plug is in (the plug is mechanical: it wins). USB audio
+ * that one only; LINK = no audio: USB audio and the line in both ignored, a plug too (the User, 2026-12-11: the jank001 saw a plug that was not there and stayed in AUDIO in LINK ONLY). USB audio
  * is the computer's stream (device stack) or the hosted device's (host stack). AUDIO mode itself is "the source has
  * sound" (jank_live.h). A unit with no screen toggles AUTO <-> LINK with a single NO (jur_src_toggle). */
 #ifndef JANK_USBROLE_H
@@ -117,8 +117,8 @@ uint8_t jur_source(uint8_t setting, int line_plugged, int usb_open);
 /* whose beat_latency is in use (core/jank_lat.h): the line in, the computer (USB audio, jank a device) or the hosted device
  * streaming (host: has_dev, its VID:PID). 1 and *k set; 0 nothing heard or the device not known yet (the value stays) */
 int jur_lat_key(uint8_t audio, uint8_t stack, int has_dev, uint16_t vid, uint16_t pid, struct jla_key *k);
-/* a screenless unit's single NO: USB AUDIO (AUTO) <-> LINK; from LINE or USB (set on the page): LINK. A plug in the line in:
- * the setting unchanged (the line wins anyway), *changed 0. Returns the new setting */
+/* a screenless unit's single NO: USB AUDIO (AUTO) <-> LINK; from LINE or USB (set on the page): LINK. Always changes it
+ * (*changed 1), a plug in the line in or not. Returns the new setting */
 uint8_t jur_src_toggle(uint8_t setting, int line_plugged, int *changed);
 
 const char *jur_usb_name(uint8_t setting);      /* "device" "host" */
