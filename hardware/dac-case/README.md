@@ -19,8 +19,8 @@ grey plastic. OpenSCAD, parametric; every STL is one closed, manifold solid.
 | ![USB-C end](renders/closed_usb.png) | ![jack end](renders/closed_jack.png) |
 | ![exploded](renders/exploded.png) | ![on the bed](renders/print.png) |
 
-**Outer size: 29.3 x 38.9 x 19.9 mm** (the top is 37.1 long; the lower part is 1.8 longer at the jack end, because
-the N16R8 reaches past the DAC there).
+**Outer size: 29.3 x 38.9 x 19.9 mm.** Lid and base are the same length (the User, after the first print): the lid's
+jack-end wall comes out over the base's end wall, which sits 1.8 past the DAC because the N16R8 reaches further.
 
 ## Print
 
@@ -38,15 +38,16 @@ the N16R8 reaches past the DAC there).
    wall: it meets the cable's opening). Where it crosses beside the receptacle, a wide plug body (over ~9 mm) can
    reach over the wire: lay it close to the board's edge.
 3. Press the lid on. Its jack-end wall drops over the jack's barrel, and its four tabs snap into the wall grooves and
-   hold the DAC down by its edges. Two more tabs hang from the jack-end wall's corners into the pockets beside the
-   N16R8's end and snap into the base low down: they lock the lid's jack end (it moved on the first print). To open it, put a nail in the notch under the lid's edge at the USB-C end.
+   hold the DAC down by its edges. Two more tabs (2.2 wide) hang from the jack-end wall's corners into the pockets
+   beside the N16R8's end and into notches of the base's end wall, and snap into the base low down: they lock the
+   lid's jack end (it moved on the first print). To open it, put a nail in the notch under the lid's edge at the USB-C end.
 
 ## How it holds
 
 - **USB-C push and pull** go into the DAC's short edges: they stop against the USB-C end wall and the lid's jack-end
   wall, 0.2 mm away. The DAC's edges carry the load, not the jack or the USB-C solder joints.
-- **The jack's mouth** stands 0.1 mm proud of the lid's end wall, so a plug body of any width reaches it. Below it,
-  the base's lower step leaves room for a plug body up to 13 mm across.
+- **The jack's mouth** lies 1.7 mm inside the jack face, in a 10.4 mm recess that is round at the foot and open
+  through the lid's top edge (a U), so a plug body up to 10 mm across goes fully in without making the case taller.
 - **The USB-C opening** takes a 12.5 x 7.0 overmold with 0.3 mm play all round (`check_plugs`).
 
 ## Checks (`sh hardware/dac-case/make_stl.sh`, about 5 s)
