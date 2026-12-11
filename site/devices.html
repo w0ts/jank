@@ -29,7 +29,7 @@
 <main>
   <!--w0ts:header-->
 
-  <div class="wip" role="alert"><b>Work in progress</b>The first jank001 boards have arrived and run the firmware, but they are not finished: USB host is not confirmed yet (the DEVICE socket cannot host; a hub on the LCD-2's own USB-C is being tested), the line in can see a plug that is not there, and the clock and reset outs look weak (see "State of the first boards" below). The case is a first design. The boxes of the jank usbusb, the jank usb and the jank dac are being designed and have not been printed; their sizes are estimates until the parts are measured. Use everything on this page at your own risk.</div>
+  <div class="wip" role="alert"><b>Work in progress</b>The first jank001 boards have arrived and run the firmware, but they are not finished: USB host works for MIDI through a hub on the LCD-2's own USB-C (audio not confirmed; the DEVICE socket cannot host), the line in can see a plug that is not there, and the clock and reset outs look weak (see "State of the first boards" below). The case is a first design. The boxes of the jank usbusb, the jank usb and the jank dac are being designed and have not been printed; their sizes are estimates until the parts are measured. Use everything on this page at your own risk.</div>
 
   <section>
     <h2>Four devices, one firmware</h2>
@@ -62,7 +62,7 @@
       <li><b>Works:</b> the board and the LCD-2 together, the screen, the D-pad, the firmware (the same image as every Jank device), all four MIDI outs (both TRS and both DIN).</li>
       <li><b>Clock and reset outs:</b> they pulse, but the level looks weak. Not measured yet.</li>
       <li><b>Line in:</b> the firmware sees a plug in LINE IN when there is none, so the line in stays on, and it picks up noise from USB (about -64 dB with nothing plugged in, -50 dB with USB connected, -35 dB with music). Not fixed yet.</li>
-      <li><b>USB host through a hub:</b> not confirmed yet. Set USB to HOST and plug the LCD-2's own USB-C into a powered hub with the gear, as with the other janks. A firmware fix lets the Digitone II see it there, but it restarts after plugging in, and MIDI and audio through it are not tested yet.</li>
+      <li><b>USB host through a hub:</b> MIDI works, audio not confirmed yet. Set USB to HOST and plug the LCD-2's own USB-C into a powered hub with the gear, as with the other janks: the Digitone II sees it and MIDI goes through. It restarts once or twice after plugging in before it settles.</li>
       <li><b>USB host on the DEVICE socket:</b> does not work: that socket gives the gear only a weak 5 V signal, not real power. Use a hub on the LCD-2's own USB-C instead.</li>
     </ul>
 
