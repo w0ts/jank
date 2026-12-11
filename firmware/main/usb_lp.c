@@ -406,6 +406,24 @@ static void dac_follow_vol(void)
         dn2dac_set_level(cc);
     }
 }
+
+/* the glitch hunt (the User, 2026-12-11: 4 or 5 glitches a minute): each DAC underrun (its 4 ms ring ran dry) shows "DAC GAP <n> T <trims>"
+ * on the Digitone's screen for a second, so a glitch heard can be matched with one seen, live (no flash write, no Wi-Fi) */
+static void dac_show_gaps(void)
+{
+    static uint32_t s_under, s_at_ms;
+    struct dn2dac_stats st;
+    char text[21];
+    uint8_t sx[JLPD2_REQUEST_MAX];
+    uint32_t now = now_ms();
+    dn2dac_stats(&st);
+    if (st.underruns == s_under || now - s_at_ms < 1000u || !jdl_is_live(&s_d.jdl))
+        return;
+    s_under = st.underruns;
+    s_at_ms = now;
+    snprintf(text, sizeof text, "DAC GAP %lu T %lu", (unsigned long)st.underruns, (unsigned long)(st.trims_drop + st.trims_insert));
+    usb_lp_dn2_send(sx, jdl_message(&s_d.jdl, now, text, 10, sx, sizeof sx));
+}
 #endif
 
 void usb_lp_pump(void)
@@ -416,6 +434,7 @@ void usb_lp_pump(void)
     jlpd2_pump(&s_d, now_ms());       /* live control, the reads, the Digitone's queue out */
 #if JK_DN2_DAC
     dac_follow_vol();
+    dac_show_gaps();
 #endif
     prefs_pump(now_ms());
     if (!s_lpx_up)
