@@ -45,7 +45,7 @@ ph_x = [23.63, 31.13];   // REAL: the PH2.0 socket (X1), along
 ph_y = [5.02, 13.02];    // REAL: across
 ph_h = 5.0;              // ESTIMATE: its height (the socket is fitted; its plug stays out)
 low_h = 2.5;             // ESTIMATE: everything else on the DAC's face: chips, the pin stubs once trimmed
-gap = 2.5;               // ESTIMATE: between the boards = the header's plastic spacer (kapton only: ~0.1)
+gap = 2.5;               // the User, 2026-12-11: the header's plastic spacer stays between the boards (nominal 2.5)
 
 // ---- cables
 mold = [12.5, 7.0];      // ESTIMATE: a USB-C cable's overmold, width x height (usb_lib.scad)

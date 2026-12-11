@@ -62,7 +62,7 @@ Frame: X across, Y along from the N16R8's USB-C edge, Z up from the floor's insi
 
 | # | Measure | Parameter | Today |
 |---|---|---|---|
-| 1 | **The gap between the two boards** (2.5 with the header's plastic spacer, ~0.1 with kapton only) | `gap` | 2.5 |
+| 1 | The gap between the two boards: the header's plastic spacer is kept (the User, 2026-12-11); check it is 2.5 | `gap` | 2.5 |
 | 2 | The N16R8's thickness | `n_t` | 1.6 |
 | 3 | The USB-C receptacle's height over the N16R8's component face | `usbc` (2nd) | 3.26 |
 | 4 | Is the 32.55 length with the USB-C's lip, or the board alone? (the case allows both) | `n_len`, `usb_lip` | 32.55, 0.59 |
@@ -73,7 +73,7 @@ Frame: X across, Y along from the N16R8's USB-C edge, Z up from the floor's insi
 | 9 | Where the N16R8's LEDs are (the floor window covers x 5..19 from the VIN edge, y 4..18 from the USB-C edge) | `led_zone` | 5, 19, 4, 18 |
 | 10 | Your USB-C cable's overmold, width x height | `mold` | 12.5, 7.0 |
 
-Item 1 matters most. With kapton only, the N16R8 sits 2.4 mm higher, and the USB-C overmold no longer fits the opening.
+Item 1 matters most: a different gap moves the N16R8 and its USB-C against the opening.
 
 ## Files
 
