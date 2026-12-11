@@ -95,6 +95,10 @@ static void test_failure_text(void)
     CHECK(jhd_format_failure(JHD_STEP_BEAT, 257, out, sizeof out) > 0 && !strcmp(out, "hostdiag_start=failed:beat,err:257\n"));
     CHECK(jhd_format_failure(JHD_STEP_CRASH, 4, out, sizeof out) > 0 && !strcmp(out, "hostdiag_start=failed:crash,err:4\n"));
     CHECK(jhd_format_failure(JHD_STEP_CRASH, 9, out, sizeof out) > 0 && strstr(out, "failed:crash,err:9"));
+    /* the UI and the late audio start (host mode: after ui_start); after CRASH, so the values kept in flash by older images keep their names */
+    CHECK(JHD_STEP_CRASH == 9 && JHD_STEP_UI == 10 && JHD_STEP_AUDIO == 11);
+    CHECK(jhd_format_failure(JHD_STEP_UI, 257, out, sizeof out) > 0 && !strcmp(out, "hostdiag_start=failed:ui,err:257\n"));
+    CHECK(jhd_format_failure(JHD_STEP_AUDIO, 257, out, sizeof out) > 0 && !strcmp(out, "hostdiag_start=failed:audio,err:257\n"));
     CHECK(jhd_format_failure(JHD_STEP_NONE + 99, 5, out, sizeof out) > 0 && strstr(out, "failed:?,err:5"));   /* a step this build does not know */
     CHECK(jhd_format_failure(200, 5, out, sizeof out) > 0 && strstr(out, "failed:?,err:5"));      /* a step this build does not know */
     CHECK(jhd_format_failure(JHD_STEP_RADIO, 1, out, 12) < 12 && out[strlen(out)] == 0);          /* cut to fit, still a string */

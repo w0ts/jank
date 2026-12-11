@@ -27,7 +27,9 @@ enum jhd_step {
     JHD_STEP_RADIO,                    /* the Wi-Fi radio, which starts after the USB stack */
     JHD_STEP_BRIDGE,                   /* the bridge task (a 6 KB stack from the internal heap) */
     JHD_STEP_BEAT,                     /* the beat tracker's start */
-    JHD_STEP_CRASH                     /* not a step: the host run ended in a reset (panic, watchdog, brownout), found at the next start */
+    JHD_STEP_CRASH,                    /* not a step: the host run ended in a reset (panic, watchdog, brownout), found at the next start */
+    JHD_STEP_UI,                       /* the screen's and buttons' tasks (ui_start); after CRASH: the values kept in flash keep their meaning */
+    JHD_STEP_AUDIO                     /* host mode: the beat tracker and LINE IN, started last (bridge_start_audio, after ui_start) */
 };
 
 /* The internal heap at each stage of a host start (free bytes, and the largest block a task stack could come from), kept in RTC memory by
