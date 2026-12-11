@@ -24,3 +24,12 @@ uint8_t jdv_reg(unsigned cc, unsigned ceil)
         return JDV_CODE_MUTE;                          /* D7 = 0: the volume is not routed */
     return (uint8_t)(JDV_ROUTE_BIT | jdv_code(cc, ceil));
 }
+
+uint8_t jdv_step(unsigned applied, unsigned want)
+{
+    if (applied > JDV_CC_MAX)
+        applied = JDV_CC_MAX;
+    if (want > JDV_CC_MAX)
+        want = JDV_CC_MAX;
+    return (uint8_t)(want > applied ? applied + 1u : want < applied ? applied - 1u : want);
+}

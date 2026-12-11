@@ -186,7 +186,7 @@ int jw_allowed_broadcast(const char *line) { return line && !strcmp(line, "get")
 
 int jw_allowed(const char *line)
 {
-    static const char *const OK[] = {"get", "status", "about", "home", "beat", "diag", "line", "drive"};
+    static const char *const OK[] = {"get", "status", "about", "home", "beat", "diag", "line", "drive", "dac"};
     if (!line)
         return 0;
     for (size_t i = 0; i < sizeof OK / sizeof OK[0]; i++)

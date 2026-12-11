@@ -6,7 +6,7 @@
     python scripts/jankwifi.py --ip 192.168.1.10 diag   # to one
     python scripts/jankwifi.py --ip 192.168.1.10 ota build/jank.bin   # update the firmware over Wi-Fi (signed: needs the key, see below)
 
-Lines the unit runs over Wi-Fi: get, status, about, home, beat, diag, line, drive (all read-only; it refuses the rest). The unit must be
+Lines the unit runs over Wi-Fi: get, status, about, home, beat, diag, line, drive, dac (all read-only; it refuses the rest). The unit must be
 in MODE WIFI (`set net wifi` with the network's name and password set, over USB: scripts/ctl.py), so that it has an address on the
 network. While it is a USB host, `diag` shows what it sees live (the `hostdiag_` lines). The network's password is never needed here.
 Exit status 0: at least one complete answer.

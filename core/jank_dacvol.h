@@ -20,4 +20,7 @@ uint8_t jdv_clamp_ceil(unsigned ceil);
 uint8_t jdv_code(unsigned cc, unsigned ceil);
 /* the byte for page 1 regs 36 and 37: JDV_ROUTE_BIT | code, or 0x7F for mute */
 uint8_t jdv_reg(unsigned cc, unsigned ceil);
+/* the volume ramp (the User, 2026-12-11: VOL moved in big steps): the next level from `applied` toward `want`, one cc at a time
+ * (about 0.4 dB), so a jump of VOL (read 4 times a second) is played as a slide; `want` when it is already there */
+uint8_t jdv_step(unsigned applied, unsigned want);
 #endif

@@ -40,7 +40,7 @@
 #define RST_WAIT_MS 10u
 #define I2S_WRITE_TIMEOUT_MS 100u
 #define GAP_MUTE_MS 100u                   /* no packet for so long while refilling: the runtime mute */
-#define VOL_EVERY_MS 50u                   /* the volume is written at most this often */
+#define VOL_STEP_MS 10u                    /* the volume slides one cc this often (jdv_step): 127 cc in 1.3 s */
 #define TASK_STACK 3072
 #define TASK_PRIO 20                       /* under the USB audio client (22) that fills the ring */
 #define TASK_CORE 0
@@ -239,9 +239,9 @@ static void housekeeping(uint32_t *vol_at_ms)
         set_mute(1);
         return;
     }
-    if (!s_muted && s_want_cc != s_applied_cc && now_ms - *vol_at_ms >= VOL_EVERY_MS) {
+    if (!s_muted && s_want_cc != s_applied_cc && now_ms - *vol_at_ms >= VOL_STEP_MS) {
         *vol_at_ms = now_ms;
-        apply_level(s_want_cc);
+        apply_level(jdv_step(s_applied_cc, s_want_cc));
     }
 }
 

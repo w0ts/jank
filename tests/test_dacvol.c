@@ -57,8 +57,23 @@ static void test_known_points(void)
     CHECK(jdv_code(64, 0) == 58);                              /* 63 steps of 116/126 = 58.0 exactly */
 }
 
+static void test_step(void)
+{
+    unsigned cc = 127, n = 0;
+    CHECK(jdv_step(64, 64) == 64 && jdv_step(10, 12) == 11 && jdv_step(12, 10) == 11);
+    CHECK(jdv_step(1, 0) == 0 && jdv_step(0, 1) == 1 && jdv_step(200, 127) == 127 && jdv_step(126, 200) == 127);
+    while (cc != 0 && n < 300) {        /* a slide from the loudest to mute: 127 steps, each one cc */
+        unsigned next = jdv_step(cc, 0);
+        CHECK(next + 1u == cc);
+        cc = next;
+        n++;
+    }
+    CHECK(cc == 0 && n == 127);
+}
+
 int main(void)
 {
+    test_step();
     test_ends();
     test_monotone_and_range();
     test_ceil_clamps();

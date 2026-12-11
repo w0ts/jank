@@ -324,7 +324,7 @@ static void test_chunks(void)
 
 static void test_allowed(void)
 {
-    static const char *const ok[] = {"get", "status", "about", "home", "beat", "diag", "line", "drive"};
+    static const char *const ok[] = {"get", "status", "about", "home", "beat", "diag", "line", "drive", "dac"};
     static const char *const no[] = {"set usb host", "set pass x", "reboot", "bootloader", "ota begin 1 2", "scan", "play", "stop", "tempo 120",
                                      "nudge beat 1", "fold 1", "diag intr", "get ", " get", "GET", "", "get\n", "statusx", "set", "wipe settings"};
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++)

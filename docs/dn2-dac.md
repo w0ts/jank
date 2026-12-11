@@ -216,7 +216,7 @@ unless the User wants more headroom for quiet headphones [O]. The class-D speake
 
 **Volume curve (pure function, host-tested)**: `cc` 0..127 from the DN2; 0 = mute (D7 = 0, 0x7F); 1..127 -> `code = ceil + round((127 - cc) * (116 - ceil) / 126)`,
 with `ceil` the loudest allowed code (0 = 0 dB; default proposal 12 = -6 dB, **[O] the User's headphones decide**). It is monotone and linear in code,
-which is about linear in dB where the codec's steps are 0.5 dB. Written only when it changes, at most every 50 ms.
+which is about linear in dB where the codec's steps are 0.5 dB. Written only when it changes, sliding one cc every 10 ms toward the wanted level (`jdv_step`: VOL is read 4 times a second and would otherwise jump; the User, 2026-12-11).
 
 **Mute / unmute and pop-free sequencing**
 - Runtime mute: write 1.36 / 1.37 = 0x7F (soft-stepped), wait the soft-step time, then 0.64 = 0x0C (DAC mute). Unmute is the reverse: 0.64 = 0x00, then the volume.
