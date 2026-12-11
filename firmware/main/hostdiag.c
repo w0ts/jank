@@ -150,6 +150,17 @@ void hostdiag_start(void)
 
 /* The saver task is made once the start-up is through (usb.c usb_host_boot_done): its 3 KB stack is not worth a failed start in a heap this
  * small, and without it the live record still reads over Wi-Fi. A failure to make it is only logged. */
+void hostdiag_flush(void)
+{
+    if (g_hostdiag.stack != JHD_STACK_HOST)
+        return;
+    sample_mem(&g_hostdiag);
+    if (save(&g_hostdiag) == ESP_OK)
+        s_saves++;
+    else
+        ESP_LOGW(TAG, "record not saved at the restart");
+}
+
 void hostdiag_start_saver(void)
 {
     if (xTaskCreate(save_task, "hostdiag", TASK_STACK, NULL, TASK_PRIO, NULL) != pdPASS)

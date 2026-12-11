@@ -189,6 +189,9 @@ static void restart_into(uint8_t stack)
     s_hint_magic = HINT_MAGIC;
     s_tries = s_tries_run + (uint32_t)(!s_port && stack == JUR_STACK_DEVICE && s_stack == JUR_STACK_HOST);   /* a host run that found nothing: one round used */
     s_host_inflight = 0;               /* a restart of ours (a computer came, or went): not a crash */
+    if (s_stack == JUR_STACK_HOST)
+        hostdiag_flush();              /* the session's record: the saver holds its writes while audio or the clock plays, and this is the
+                                          session's end (the User 2026-12-11: no DN2 session had reached flash) */
     ESP_LOGW(TAG, "restarting as %s", jur_usb_name(stack));
     vTaskDelay(pdMS_TO_TICKS(50));     /* the log out */
     restart_why_set("role-switch");
