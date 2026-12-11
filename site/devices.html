@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jank · Devices</title>
-<meta name="description" content="The four Jank devices and how to build each: the jank moaudius (modular, audio, MIDI, USB), the jank usbusb (mini), the jank usb (nano) and the jank dac (cue), a headphone box for the Digitone II.">
+<meta name="description" content="The four Jank devices and how to build each: the jank001 (modular, audio, MIDI, USB), the jank usbusb (mini), the jank usb (nano) and the jank dac (cue), a headphone box for the Digitone II.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23000'/%3E%3Cg transform='translate(2.7 6.2) scale(1.4)' fill='none' stroke='%23A06CF0' stroke-width='2'%3E%3Crect x='1' y='1' width='10' height='6' rx='1.5'/%3E%3Crect x='8' y='7' width='10' height='6' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://w0ts.github.io/site-style/common.css">
 <style>
@@ -29,19 +29,19 @@
 <main>
   <!--w0ts:header-->
 
-  <div class="wip" role="alert"><b>Work in progress</b>The jank moaudius board has not been ordered and has not been tested yet: nobody has built one from these files, and its case is a first design. The boxes of the jank usbusb, the jank usb and the jank dac are being designed and have not been printed; their sizes are estimates until the parts are measured. Use everything on this page at your own risk.</div>
+  <div class="wip" role="alert"><b>Work in progress</b>The first jank001 boards have arrived and run the firmware, but they are not finished: the USB host port does not work yet, the line in stays on with nothing plugged in, and the clock and reset outs look weak (see "State of the first boards" below). The case is a first design. The boxes of the jank usbusb, the jank usb and the jank dac are being designed and have not been printed; their sizes are estimates until the parts are measured. Use everything on this page at your own risk.</div>
 
   <section>
     <h2>Four devices, one firmware</h2>
     <p>Every Jank device is an ESP32-S3 running the same firmware: it finds out at the start which board it runs on. Pick one:</p>
     <ul>
-      <li><b>jank moaudius</b> (modular, audio, MIDI, USB): the full device, with a colour screen, MIDI outs (TRS + DIN), clock and reset outs for modular gear, a line in, a USB port for gear, a D-pad and a battery.</li>
+      <li><b>jank001</b> (modular, audio, MIDI, USB): the full device, with a colour screen, MIDI outs (TRS + DIN), clock and reset outs for modular gear, a line in, a USB port for gear, a D-pad and a battery.</li>
       <li><b>jank usbusb</b> (mini): a Seeed XIAO ESP32-S3 riding on a small USB-C hub. A USB host for gear with a USB port: the Launchpad X and the Digitone II of the <a href="https://w0ts.github.io/dn2-wishes/controller.html">Wishes controller</a>, for example.</li>
       <li><b>jank usb</b> (nano): the XIAO alone in a tiny box, for a computer or any USB host that speaks MIDI clock or Link.</li>
       <li><b>jank dac</b> (cue): an ESP32-S3-N16R8 board and a headphone DAC, back to back in a small box. The Digitone II's USB host, with a headphone jack: the cue box of the <a href="https://w0ts.github.io/dn2-wishes/cue.html">Wishes cue mode</a>.</li>
     </ul>
     <div class="tabs devices" role="tablist" aria-label="Which device">
-      <button type="button" role="tab" id="tab-moaudius" aria-selected="true" aria-controls="dev-moaudius">moaudius</button>
+      <button type="button" role="tab" id="tab-moaudius" aria-selected="true" aria-controls="dev-moaudius">jank001</button>
       <button type="button" role="tab" id="tab-usbusb" aria-selected="false" aria-controls="dev-usbusb" tabindex="-1">usbusb (mini)</button>
       <button type="button" role="tab" id="tab-usb" aria-selected="false" aria-controls="dev-usb" tabindex="-1">usb (nano)</button>
       <button type="button" role="tab" id="tab-dac" aria-selected="false" aria-controls="dev-dac" tabindex="-1">dac (cue)</button>
@@ -50,13 +50,21 @@
 
   <div id="dev-moaudius" role="tabpanel" aria-labelledby="tab-moaudius">
   <section>
-    <h2>Build a jank moaudius</h2>
-    <p>The jank moaudius is a <a href="https://www.waveshare.com/esp32-s3-lcd-2.htm">Waveshare ESP32-S3-LCD-2</a> (the ESP32-S3 with its 2 inch colour screen) on our board, in a printed box. Our board brings the MIDI outs (TRS + DIN each), the clock and reset outs, the line in, the USB port for gear and the D-pad. The LCD-2 sits in our board's notch; two small bridge strips join its pins to ours from below. Nothing is soldered between them: the LCD-2 stays removable. A 2000 mAh LiPo cell lies on the case floor.</p>
+    <h2>Build a jank001</h2>
+    <p>The jank001 is a <a href="https://www.waveshare.com/esp32-s3-lcd-2.htm">Waveshare ESP32-S3-LCD-2</a> (the ESP32-S3 with its 2 inch colour screen) on our board, in a printed box. Our board brings the MIDI outs (TRS + DIN each), the clock and reset outs, the line in, the USB port for gear and the D-pad. The LCD-2 sits in our board's notch; two small bridge strips join its pins to ours from below. Nothing is soldered between them: the LCD-2 stays removable. A 2000 mAh LiPo cell lies on the case floor.</p>
     <div class="pics">
       <img src="img/moaudius/board-top.webp" alt="Our board from above, rendered: the notch for the LCD-2 on the left, the D-pad switches, the USB-C pair at the top edge" width="1568" height="1064" loading="lazy">
       <img src="img/moaudius/board-3d.webp" alt="Our board rendered in 3D, from above at an angle: the notch, the D-pad switches, the sockets along the edges" width="1568" height="1176" loading="lazy">
       <img src="img/moaudius/board-bottom.webp" alt="Our board from below, rendered: the two DIN sockets, the jacks and the two header rows J15 and J16 along the notch" width="1568" height="1064" loading="lazy">
     </div>
+    <h3 id="state">State of the first boards (December 2026)</h3>
+    <ul>
+      <li><b>Works:</b> the board and the LCD-2 together, the screen, the D-pad, the firmware (the same image as every Jank device), all four MIDI outs (both TRS and both DIN).</li>
+      <li><b>Clock and reset outs:</b> they pulse, but the level looks weak. Not measured yet.</li>
+      <li><b>Line in:</b> the firmware sees a plug in LINE IN when there is none, so the line in stays on, and it picks up noise from USB (about -64 dB with nothing plugged in, -50 dB with USB connected, -35 dB with music). Not fixed yet.</li>
+      <li><b>USB host (the DEVICE socket):</b> does not work yet. A host start used to run out of memory on the LCD-2; that is fixed in the firmware. Now the host starts, but no gear is ever seen on the DEVICE socket. Being investigated.</li>
+    </ul>
+
     <p>The steps: buy the LCD-2 and the other parts, order our board and the strips from JLCPCB, print the case, put it together, install the firmware. The design files: <a href="https://github.com/w0ts/jank/tree/main/hardware/jank-moaudius">hardware/jank-moaudius/</a> (its <a href="https://github.com/w0ts/jank/blob/main/hardware/jank-moaudius/README.md">README</a>, the <a href="https://github.com/w0ts/jank/raw/main/hardware/jank-moaudius/lcd2-schematic.pdf">schematic</a>, the case's <a href="https://github.com/w0ts/jank/blob/main/hardware/jank-moaudius/case/BOX.md">BOX.md</a>).</p>
   </section>
 
@@ -255,7 +263,7 @@
         <div class="msg PHOTO-TODO">Photo to come: the cell in its corner and the lead routed to the switch and the LCD-2</div></li>
       <li><b>Close it.</b> Put the bottom part on: its inner lip rises inside the top part's outer skirt, which aligns them. Then four M2 x 6 screws from under the box, up the four screw tubes (a PH1 screwdriver fits): each head sits on its tube's shoulder, and the screw goes through our board into the face boss's insert.</li>
       <li><b>The power switch</b> snaps into the round hole in the bottom wall, last.
-        <div class="msg PHOTO-TODO">Photo to come: the finished jank moaudius</div></li>
+        <div class="msg PHOTO-TODO">Photo to come: the finished jank001</div></li>
     </ol>
   </section>
 
