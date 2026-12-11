@@ -25,8 +25,8 @@ const main = html.slice(html.indexOf('<!--w0ts:header-->', html.indexOf('<body>'
 const first = main.match(/<(\w+)([^>]*)>([\s\S]*?)<\/\1>/);
 ok(/class="[^"]*\bwip\b/.test(first[2]) && /role="alert"/.test(first[2]), 'the work-in-progress box comes first, role alert');
 // the first boards arrived (2026-12-11): the warning says what does not work yet, and points at the state section
-ok(/work in progress/i.test(first[3]) && /arrived/i.test(first[3]) && /not finished/i.test(first[3]) && /does not work yet/i.test(first[3]) && /own risk/i.test(first[3]), 'the warning says: work in progress, arrived but not finished, what does not work yet, own risk');
-ok(html.includes('id="state"') && /USB host[\s\S]{0,80}does not work yet/.test(html), 'the jank001 panel has the state of the first boards, USB host marked as not working yet');
+ok(/work in progress/i.test(first[3]) && /arrived/i.test(first[3]) && /not finished/i.test(first[3]) && /cannot host/i.test(first[3]) && /own risk/i.test(first[3]), 'the warning says: work in progress, arrived but not finished, what does not work yet, own risk');
+ok(html.includes('id="state"') && /USB host through a hub:<\/b> works/.test(html) && /DEVICE socket:<\/b> does not work/.test(html), 'the jank001 panel has the state of the first boards: host through a hub works, the DEVICE socket does not');
 
 // pictures
 const IMG = path.join(root, 'site', 'img', 'moaudius');
