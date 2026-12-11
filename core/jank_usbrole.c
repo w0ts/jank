@@ -146,9 +146,11 @@ uint8_t jur_source(uint8_t setting, int line_plugged, int usb_open)
         return JUR_AUDIO_LINE;
     if (setting == JUR_SRC_USB)
         return JUR_AUDIO_USB;
+    if (setting == JUR_SRC_LINK)       /* LINK ONLY: no audio at all, a plug in the line in neither (the User, 2026-12-11) */
+        return JUR_AUDIO_NONE;
     if (line_plugged)
         return JUR_AUDIO_LINE;
-    return usb_open && setting != JUR_SRC_LINK ? JUR_AUDIO_USB : JUR_AUDIO_NONE;
+    return usb_open ? JUR_AUDIO_USB : JUR_AUDIO_NONE;
 }
 
 int jur_lat_key(uint8_t audio, uint8_t stack, int has_dev, uint16_t vid, uint16_t pid, struct jla_key *k)
@@ -172,8 +174,9 @@ int jur_lat_key(uint8_t audio, uint8_t stack, int has_dev, uint16_t vid, uint16_
 uint8_t jur_src_toggle(uint8_t setting, int line_plugged, int *changed)
 {
     uint8_t next = setting == JUR_SRC_LINK ? JUR_SRC_AUTO : JUR_SRC_LINK;
-    *changed = !line_plugged;
-    return line_plugged ? setting : next;
+    (void)line_plugged;                /* a plug no longer holds the setting: LINK ignores it (jur_source) */
+    *changed = 1;
+    return next;
 }
 
 static const char *const USB_NAMES[] = {"device", "host"};

@@ -293,8 +293,8 @@ static void test_source(void)
     CHECK(jur_source(JUR_SRC_LINE, 0, 1) == JUR_AUDIO_LINE);
     CHECK(jur_source(JUR_SRC_USB, 1, 0) == JUR_AUDIO_USB);
     CHECK(jur_source(JUR_SRC_LINK, 0, 1) == JUR_AUDIO_NONE);    /* LINK: USB audio ignored ... */
-    CHECK(jur_source(JUR_SRC_LINK, 1, 1) == JUR_AUDIO_LINE);    /* ... the line in's plug still wins */
-    CHECK(jur_source(JUR_SRC_LINK, 1, 0) == JUR_AUDIO_LINE);
+    CHECK(jur_source(JUR_SRC_LINK, 1, 1) == JUR_AUDIO_NONE);    /* ... and the line in's plug too: LINK ONLY is link only (2026-12-11) */
+    CHECK(jur_source(JUR_SRC_LINK, 1, 0) == JUR_AUDIO_NONE);
 }
 
 /* whose beat_latency is in use (core/jank_lat.h) */
@@ -317,8 +317,8 @@ static void test_source_toggle(void)
     CHECK(s == JUR_SRC_LINK && changed == 1);
     s = jur_src_toggle(s, 0, &changed);
     CHECK(s == JUR_SRC_AUTO && changed == 1);
-    CHECK(jur_src_toggle(JUR_SRC_AUTO, 1, &changed) == JUR_SRC_AUTO && changed == 0);
-    CHECK(jur_src_toggle(JUR_SRC_LINK, 1, &changed) == JUR_SRC_LINK && changed == 0);
+    CHECK(jur_src_toggle(JUR_SRC_AUTO, 1, &changed) == JUR_SRC_LINK && changed == 1);   /* a plug (real or not) no longer holds the setting */
+    CHECK(jur_src_toggle(JUR_SRC_LINK, 1, &changed) == JUR_SRC_AUTO && changed == 1);
     CHECK(jur_src_toggle(JUR_SRC_USB, 0, &changed) == JUR_SRC_LINK && changed == 1);   /* from the page's USB or LINE */
     CHECK(jur_src_toggle(JUR_SRC_LINE, 0, &changed) == JUR_SRC_LINK);
     /* unplugged again: the line was only ever an override, the selection is what NO left */

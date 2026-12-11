@@ -9,6 +9,7 @@
  * The table lives in internal RAM: the MIDI clock's interrupt reads it while the flash is being written. */
 #ifndef BOARD_H
 #define BOARD_H
+#include <stddef.h>
 #include <stdint.h>
 #include "sdkconfig.h"
 #include "usb_host_mode.h"                /* JK_DN2_DAC: the table's DAC fields exist only with it (every user of the table sees the same struct) */
@@ -63,6 +64,7 @@ extern int8_t g_vbus_sense_gpio;
 void board_init(void);
 /* how the board was chosen: "built for it", "flash 16 MB", "flash 8 MB", "default" (the log) */
 const char *board_how(void);
+void board_sense_text(char *out, size_t cap);   /* `diag`: the VBUS sense pin's pulled-up level at this start and the one before, and the PCB decision */
 
 #define BOARD_NAME (g_board->name)
 #define BOARD_MODEL (g_board->model)

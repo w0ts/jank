@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The boards' pin tables and, in the auto build, which board this is (board.h). The values are the ones board.h held
  * per build until 2026-11-22; their sources stay in the comments. */
+#include <stdio.h>
 #include "board.h"
 #include "driver/gpio.h"
+#include "esp_adc/adc_oneshot.h"
 #include "esp_attr.h"
 #include "esp_flash.h"
 #include "esp_log.h"
@@ -160,33 +162,88 @@ DRAM_ATTR int8_t g_vbus_sense_gpio = -1;
  * never showed itself to a computer (usb.c's VBUS monitor kept the D+ pull-up off: the User, 2026-12-04, "jank does not
  * appear for the manager"). A pin that follows the internal pull-up and then the pull-down has nothing on it: no VBUS sense,
  * and the unit acts as a board with no port chip (usbport_moaudius.c does not open; usbrole's host-then-device rounds, as on
- * the XIAO). With the PCB the 15 k to GND holds the pin against the ~45 k pulls. Not measured: a PCB unit started on its
- * cell with the LCD-2's VBUS net left floating (the pin then sits near 0.8 V with the pull-up, at the input's threshold). */
+ * the XIAO). With the PCB the 15 k to GND holds the pin against the ~45 k pulls.
+ * The pull-up's level is read by the ADC, not as a digital input: a PCB unit on its cell with the LCD-2's USB-C on the ESP socket
+ * (its VBUS open: the host set-up) puts the pin near 0.8 V with the pull-up, at the digital input's threshold. Read as high, the
+ * unit took itself for a bare LCD-2: no HOST_EN, the gear never attached, host and device stacks in rounds (the jank001,
+ * 2026-12-11). By the ADC: open is above SENSE_OPEN_MV (the bare pin sits at 3.3 V), the PCB on its cell well under 1 V; a
+ * computer on the PCB reads high on both pulls (5 V through the divider), so it never passes for open. */
+#define SENSE_OPEN_MV 2500
+#define SENSE_MAGIC 0x4A534E53u
+static RTC_NOINIT_ATTR uint32_t s_sense_magic;
+static RTC_NOINIT_ATTR int16_t s_sense_mv[2];      /* this start's and the one before's pull-up level, mV (-1: not read) */
+static RTC_NOINIT_ATTR int8_t s_sense_pcb[2];      /* and what they decided: 1 the PCB, 0 open, -1 no sense pin */
+
+/* the pin's level with the internal pull-up, by ADC1 (12 dB: up to ~3.1 V, a full scale reads as 3300); -1 if the ADC did not open */
+static int sense_mv_pulled_up(int pin)
+{
+    adc_oneshot_unit_handle_t u = NULL;
+    adc_oneshot_unit_init_cfg_t ucfg = {.unit_id = ADC_UNIT_1};
+    adc_oneshot_chan_cfg_t ccfg = {.atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12};
+    adc_unit_t unit;
+    adc_channel_t ch;
+    int raw = -1;
+    if (adc_oneshot_io_to_channel(pin, &unit, &ch) != ESP_OK || unit != ADC_UNIT_1 || adc_oneshot_new_unit(&ucfg, &u) != ESP_OK)
+        return -1;
+    if (adc_oneshot_config_channel(u, ch, &ccfg) == ESP_OK && gpio_pullup_en((gpio_num_t)pin) == ESP_OK) {
+        esp_rom_delay_us(200);
+        if (adc_oneshot_read(u, ch, &raw) != ESP_OK)
+            raw = -1;
+    }
+    (void)gpio_pullup_dis((gpio_num_t)pin);
+    (void)adc_oneshot_del_unit(u);
+    return raw < 0 ? -1 : raw * 3300 / 4095;
+}
+
+static void sense_note(int mv, int pcb)
+{
+    if (s_sense_magic != SENSE_MAGIC) {
+        s_sense_magic = SENSE_MAGIC;
+        s_sense_mv[0] = -1;
+        s_sense_pcb[0] = -1;
+    }
+    s_sense_mv[1] = s_sense_mv[0];
+    s_sense_pcb[1] = s_sense_pcb[0];
+    s_sense_mv[0] = (int16_t)mv;
+    s_sense_pcb[0] = (int8_t)pcb;
+}
+
+void board_sense_text(char *out, size_t cap)
+{
+    if (s_sense_magic != SENSE_MAGIC)
+        snprintf(out, cap, "pcb_sense=none\n");
+    else
+        snprintf(out, cap, "pcb_sense=now:%dmV,%s,before:%dmV,%s\n", s_sense_mv[0], s_sense_pcb[0] > 0 ? "pcb" : s_sense_pcb[0] == 0 ? "open" : "-",
+                 s_sense_mv[1], s_sense_pcb[1] > 0 ? "pcb" : s_sense_pcb[1] == 0 ? "open" : "-");
+}
+
 static void vbus_sense_check(void)
 {
     int pin = g_board->vbus_sense_gpio;
-    gpio_config_t c = {.pin_bit_mask = 1ull << (pin < 0 ? 0 : pin), .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
-    int up, down;
+    gpio_config_t c = {.pin_bit_mask = 1ull << (pin < 0 ? 0 : pin), .mode = GPIO_MODE_INPUT, .pull_down_en = GPIO_PULLDOWN_ENABLE};
+    int up_mv, down;
     g_vbus_sense_gpio = (int8_t)pin;
-    if (pin < 0)
+    if (pin < 0) {
+        sense_note(-1, -1);
         return;
-    if (gpio_config(&c) != ESP_OK)
+    }
+    up_mv = sense_mv_pulled_up(pin);
+    if (gpio_config(&c) != ESP_OK) {
+        sense_note(up_mv, 1);
         return;
-    esp_rom_delay_us(200);
-    up = gpio_get_level((gpio_num_t)pin);
-    c.pull_up_en = GPIO_PULLUP_DISABLE;
-    c.pull_down_en = GPIO_PULLDOWN_ENABLE;
-    if (gpio_config(&c) != ESP_OK)
-        return;
+    }
     esp_rom_delay_us(200);
     down = gpio_get_level((gpio_num_t)pin);
     c.pull_down_en = GPIO_PULLDOWN_DISABLE;
     if (gpio_config(&c) != ESP_OK)
         ESP_LOGE(TAG, "VBUS sense pin %d: pulls not released", pin);
-    if (up && !down) {
+    if (up_mv >= SENSE_OPEN_MV && !down) {
         g_vbus_sense_gpio = -1;
-        ESP_LOGI(TAG, "VBUS sense pin %d open (no PCB): not used", pin);
+        ESP_LOGI(TAG, "VBUS sense pin %d open (%d mV pulled up; no PCB): not used", pin, up_mv);
+    } else {
+        ESP_LOGI(TAG, "VBUS sense pin %d: the PCB (%d mV pulled up, %d pulled down)", pin, up_mv, down);
     }
+    sense_note(up_mv, g_vbus_sense_gpio >= 0);
 }
 
 const char *board_how(void)

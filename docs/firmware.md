@@ -256,7 +256,7 @@ while alone); in AUDIO mode the tracker leads it and the MIDI clock starts on it
   `cfg.beat_latency_ms`). Both are AUDIO mode only (`beat_state`'s audio), as the control line refuses them in LINK mode.
   The menu's USB MIDI CLOCK OUT edits `cfg.usbmidi` (ON / OFF).
 - **AUDIO > SOURCE** `set source auto|line|usb|link`: AUTO = the line in when a plug is in, else USB audio; LINK = USB
-  audio ignored (LINK mode), a plug in the line in still wins. A unit with no screen toggles AUTO <-> LINK with a single
+  audio and the line in both ignored (LINK mode, a plug too: 2026-12-11). A unit with no screen toggles AUTO <-> LINK with a single
   NO (`jur_src_toggle`, branch fw/ui wires the button).
 - **Settled first.** After joining a session (start-up, a replug, another group) the stick waits until it has been in the
   same session for 1 s with no other session left to measure (`jp_settled`): until then it sends no MIDI clock and no

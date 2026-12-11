@@ -235,6 +235,11 @@ void app_diag(char *out, size_t cap)
     const uint8_t *id = esp_app_get_description()->app_elf_sha256;     /* which image runs: its first 4 bytes (scripts/jankwifi.py compares them with the file it sent) */
     snprintf(out, cap, "image=%02x%02x%02x%02x\nboots=%lu\nreset=%s\nlast_restart=%s\nsave_pending=%u\nnvs=%s\n", id[0], id[1], id[2], id[3], (unsigned long)s_boots_now,
              r < sizeof why / sizeof why[0] ? why[r] : "?", restart_why_last(), (unsigned)s_save_pending, s_nvs_note);
+    {
+        size_t n = strnlen(out, cap);
+        if (n < cap)
+            board_sense_text(out + n, cap - n);
+    }
 }
 
 /* The screen's and buttons' tasks. In host mode a failure is a host start that used the memory: kept, and a restart as a device, as the
