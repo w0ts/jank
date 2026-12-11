@@ -24,7 +24,9 @@ ok(html.split('<!--w0ts:header-->').length === 2, 'the w0ts header mark, once');
 const main = html.slice(html.indexOf('<!--w0ts:header-->', html.indexOf('<body>')) + '<!--w0ts:header-->'.length);
 const first = main.match(/<(\w+)([^>]*)>([\s\S]*?)<\/\1>/);
 ok(/class="[^"]*\bwip\b/.test(first[2]) && /role="alert"/.test(first[2]), 'the work-in-progress box comes first, role alert');
-ok(/work in progress/i.test(first[3]) && /not (been )?ordered/i.test(first[3]) && /not (been )?tested/i.test(first[3]) && /own risk/i.test(first[3]), 'the warning says: work in progress, not ordered, not tested, own risk');
+// the first boards arrived (2026-12-11): the warning says what does not work yet, and points at the state section
+ok(/work in progress/i.test(first[3]) && /arrived/i.test(first[3]) && /not finished/i.test(first[3]) && /does not work yet/i.test(first[3]) && /own risk/i.test(first[3]), 'the warning says: work in progress, arrived but not finished, what does not work yet, own risk');
+ok(html.includes('id="state"') && /USB host[\s\S]{0,80}does not work yet/.test(html), 'the jank001 panel has the state of the first boards, USB host marked as not working yet');
 
 // pictures
 const IMG = path.join(root, 'site', 'img', 'moaudius');
@@ -64,7 +66,7 @@ ok(html.includes('href="https://www.waveshare.com/esp32-s3-lcd-2.htm"'), "the LC
 const devlist = html.match(/<div[^>]*role="tablist"[^>]*aria-label="Which device"[^>]*>([\s\S]*?)<\/div>/);
 ok(devlist && html.indexOf(devlist[0]) < html.indexOf('aria-label="How the board is made"'), 'the device tab list comes first');
 const devs = [...devlist[1].matchAll(/<button[^>]*role="tab"[^>]*aria-controls="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)].map(m => ({ id: m[1], text: m[2], sel: /aria-selected="true"/.test(m[0]) }));
-ok(devs.map(d => d.text).join('|') === 'moaudius|usbusb (mini)|usb (nano)|dac (cue)', 'the four device tabs, in order');
+ok(devs.map(d => d.text).join('|') === 'jank001|usbusb (mini)|usb (nano)|dac (cue)', 'the four device tabs, in order');
 ok(devs.map(d => d.sel).join() === 'true,false,false,false', 'moaudius starts selected');
 const devPanel = id => { const i = html.indexOf(`<div id="${id}" role="tabpanel"`); ok(i > 0, `device panel ${id}`); return html.slice(i, html.indexOf(`<!-- /${id} -->`, i)); };
 const [pMo, pUU, pU, pD] = devs.map(d => devPanel(d.id));
