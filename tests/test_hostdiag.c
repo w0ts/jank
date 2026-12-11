@@ -384,6 +384,7 @@ static void test_the_dac_line(void)
     char out[4096];
     jhd_init(&d);
     CHECK(jhd_format(&d, out, sizeof out) > 0 && strstr(out, "hostdiag_dac=under:0,at:,drop:0,insert:0,overrun:0,i2c_err:0,i2s_err:0\n"));
+    CHECK(strstr(out, "hostdiag_dac=") - out < 200);                  /* near the top: a control reply cuts the long record at its end */
     jhd_dac_under(&d, 1500);
     jhd_dac_under(&d, 12000);
     d.dac_drop = 3;

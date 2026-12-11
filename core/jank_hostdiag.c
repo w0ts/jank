@@ -88,6 +88,12 @@ size_t jhd_format(const struct jhd *d, char *out, size_t cap)
         return 0;
     out[0] = 0;
     put(out, cap, &n, "hostdiag_stack=%s\n", STACK[d->stack <= JHD_STACK_HOST ? d->stack : 0]);
+    /* the DAC's line near the top: the whole record is longer than a control reply (2040 bytes), whose end is cut */
+    put(out, cap, &n, "hostdiag_dac=under:%lu,at:", (unsigned long)d->dac_under);
+    for (unsigned i = 0; i < d->dac_under_n && i < JHD_DAC_UNDERS; i++)
+        put(out, cap, &n, i ? "/%lu" : "%lu", (unsigned long)d->dac_under_ms[i]);
+    put(out, cap, &n, ",drop:%lu,insert:%lu,overrun:%lu,i2c_err:%lu,i2s_err:%lu\n", (unsigned long)d->dac_drop, (unsigned long)d->dac_insert,
+        (unsigned long)d->dac_overrun, (unsigned long)d->dac_i2c_err, (unsigned long)d->dac_i2s_err);
     put(out, cap, &n, "hostdiag_lib=%s\n", d->lib_up ? "up" : "down");
     put(out, cap, &n, "hostdiag_libdevs=%u\n", d->lib_devs);
     /* HPRT (the DWC2 host port register): bit 0 device connected, bit 2 port enabled, bits 10-11 line state (0 SE0, 1 J, 2 K), bit 12 powered,
@@ -159,11 +165,6 @@ size_t jhd_format(const struct jhd *d, char *out, size_t cap)
         d->uac_raw[10], d->uac_raw[11], d->uac_raw[12], d->uac_raw[13], d->uac_raw[14], d->uac_raw[15]);
     put(out, cap, &n, "hostdiag_uacring=open:%u,src:%u,stream:%u,packets:%lu,overflows:%lu,resets:%lu\n", d->uac_t_open, d->uac_t_src, d->uac_t_stream, (unsigned long)d->uac_t_packets,
         (unsigned long)d->uac_t_overflows, (unsigned long)d->uac_t_resets);
-    put(out, cap, &n, "hostdiag_dac=under:%lu,at:", (unsigned long)d->dac_under);
-    for (unsigned i = 0; i < d->dac_under_n && i < JHD_DAC_UNDERS; i++)
-        put(out, cap, &n, i ? "/%lu" : "%lu", (unsigned long)d->dac_under_ms[i]);
-    put(out, cap, &n, ",drop:%lu,insert:%lu,overrun:%lu,i2c_err:%lu,i2s_err:%lu\n", (unsigned long)d->dac_drop, (unsigned long)d->dac_insert,
-        (unsigned long)d->dac_overrun, (unsigned long)d->dac_i2c_err, (unsigned long)d->dac_i2s_err);
     for (unsigned i = 0; i < JHD_DEVS; i++) {
         const struct jhd_dev *v = &d->dev[i];
         char name[JHD_NAME_MAX + 2];

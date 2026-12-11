@@ -237,11 +237,17 @@ static size_t failure_text(char *out, size_t cap)
 size_t hostdiag_text(char *out, size_t cap)
 {
     static struct jhd d;
-    size_t n = sizeof d, len;
+    size_t n = sizeof d, len, head;
     nvs_handle_t h;
     esp_err_t e;
     if (!cap)
         return 0;
+    {   /* first: the reply is cut at its end (the record is longer than a control reply) */
+        int w = snprintf(out, cap, "hostdiag_saves=done:%lu,held:%lu\n", (unsigned long)s_saves, (unsigned long)s_saves_held);
+        head = w > 0 && (size_t)w < cap ? (size_t)w : 0;
+        out += head;
+        cap -= head;
+    }
     if (usb_is_host()) {
         sample_mem(&g_hostdiag);
         len = jhd_format(&g_hostdiag, out, cap);
@@ -258,11 +264,6 @@ size_t hostdiag_text(char *out, size_t cap)
             len = jhd_format(&d, out, cap);
         }
     }
-    if (len < cap) {
-        int w = snprintf(out + len, cap - len, "hostdiag_saves=done:%lu,held:%lu\n", (unsigned long)s_saves, (unsigned long)s_saves_held);
-        if (w > 0 && (size_t)w < cap - len)
-            len += (size_t)w;
-    }
     len += trace_text(out + len, cap - len);
-    return len + failure_text(out + len, cap - len);
+    return head + len + failure_text(out + len, cap - len);
 }
