@@ -54,8 +54,16 @@ din_depth = 20.9;          // ASSUMED: DIN-504B-M10 below the board: HOOYA drawi
 din_w = 20.9;              // MODEL: its front plate 20.9 wide (x +/-10.45), y -8.61..+6.69 about its origin
 jack_axis = -T - 2.5;      // MODEL: both jacks' noses (PJ-307C d 6, PJ-320A d 5) are centred 2.5 under their seat
 usb_h = 3.46;              // README / GCT drawing: USB4085 stands 3.46 above the board
-usb_om_w = 12.0;           // ASSUMED: a USB-C plug's overmold width (cables vary 10.5-12.5)
-usb_om_z = [-1.4, 5.1];    // README (9B N4): the plugs' overmolds span -1.4..+5.1 about our board's top
+usb_om_w = 12.5;           // mots, 2026-12-11: big cables, overmold 12.5 x 7.5 (was 12.0 x 6.5, ASSUMED)
+usb_om_t = 7.5;            //  the overmold's thickness
+usb_om_c = (-1.4 + 5.1) / 2;   // README (9B N4): the plugs' overmolds span -1.4..+5.1 about our board's top: centre 1.85
+usb_om_z = [usb_om_c - usb_om_t / 2, usb_om_c + usb_om_t / 2];   // -1.9..5.6 (the window -2.3..6.0: 0.8 of face over it)
+usb_r = 2.5;               // the USB-C holes' rounded corners (the top wall's: top corners only)
+usb_tip_r = 0.5;           // mots, 2026-12-11 ("in between"): ESP and DEVICE share one window made of two rounded holes;
+                           //  their inner top corners leave a small V-shaped tooth between the plugs (they are only 0.5
+                           //  apart), its tip rounded r 0.5 (the V cut where it is under 1.0 wide: no knife edge)
+usb_face_keep = 1.0;       // the face kept over the top wall's USB-C window (the 7.5 plug + 0.4 reached 6.0: 0.8 of face;
+                           //  capped at face_top - 1.0 = 5.8: 0.2 over the 7.5 mm overmold)
 lcd2_usb_out = 0.7;        // README: the LCD-2's own USB-C reaches 0.7 past our left edge
 lcd2_usb = [7.35, 8.94, 3.26];   // ASSUMED: a 16-pin SMD USB-C receptacle (length, width, height), on the LCD-2's back
 lcd2_usb_y = LY + 35.01 / 2;     // DRAWING: centred across the LCD-2 (y 41.0)
@@ -82,15 +90,21 @@ strip_rail_off = [3.2, 4.8];   // rails under the strip's long edges, clear of t
 // the cell (mots, 2026-11-19, after the floor map): EEMB LP103454 on the lid in the BOTTOM-RIGHT corner, held by the
 // bottom wall, its own wall on its right (H4's screw tube stands between that wall and the box's right wall: mots,
 // 2026-11-21) and an L on its top-left corner, a rubber / foam gap on every held side; its lead end -y
-cell = [34.5, 56.0, 10.6];     // DATASHEET: EEMB LP103454 (x, y, thickness)
+cell_one = [33.8, 56.0, 9.6];  // mots, 2026-12-08: two cells stacked, 33.8 wide, 9.6 thick (length: the old 56, ASSUMED;
+                               //  "if fits large": the pocket runs 63.0). Was one EEMB LP103454 [34.5, 56.0, 10.6]
+cell_n = 2;                    // stacked
+cell = [cell_one[0], cell_one[1], cell_n * cell_one[2]];   // the stack: 19.2 under the board's underside at -1.6 (lid -23.0)
 rubber_gap = 2.0;              // mots: cell -> walls and the L, filled with rubber / foam (the cell: x 51.2-85.7,
                                //  y 24.4-80.4 at the defaults; the DINs end at y 15.19, MODEL)
 // the L: from the lid up; its top arm to board_gap under our board (it backs the board too), its left arm (under the
 // LCD-2 since the cell moved left) to 0.3 under the LCD-2's back parts
 L_top_t = 3.0;                 // the top arm's thickness (along the cell's top side)
-L_left_w = 4.4;                // the left arm's width: from the rubber gap leftward (x 44.8-49.2; the strips end at 43.13)
+L_left_w = 4.4;                // the left arm's outer width, from its left face (x 44.8; the strips end at 43.13)
+L_X0_FIX = 44.8;               // the L's outer corner x, fixed (2026-12-08: was derived from the cell; the cell now sits in the pocket it leaves)
+L_left_trim = 2.0;             // mots, 2026-12-06 (the real cell did not fit): the pocket-side face moves 2 mm left, the arm is 2.4 wide, the pocket 2 mm wider
+L_top_on = false;              // mots, 2026-12-06: no top arm (its 3 mm step stuck into the pocket); the DIN rail alone closes the top
 L_top_len = 20.0;              // the top arm, from the L's outer corner (x 53.0 .. 73.0)
-L_left_len = 36.0;             // the left arm, from the L's outer corner (y 19.4 .. 55.4: past SW4's y 49 + 6.4)
+L_left_len = 41.0;             // the left arm, from the L's outer corner (y 19.4 .. 60.4; mots, 2026-12-06: 5 mm longer, was 36)
 
 // the power switch (mots, 2026-11-19): YIZHI KCD1-106S-B (LCSC C52125269), a round snap-in rocker in the BOTTOM wall's
 // left part (mots, 2026-11-21: moved from the left wall, so H2's screw tube is whole), in the cell's red lead
@@ -105,6 +119,8 @@ psw_cap = [16.5, 2.0];     // ASSUMED: the round cap's diameter, proud of the wa
 psw_body = [15.0, 14.0];   // ASSUMED: the body's diameter, its depth behind the panel
 psw_tabs = [8.0, 4.0, 8.0];   // ASSUMED: the 2 solder tabs' envelope behind the body (x wide, deep, z tall)
 psw_panel = 1.6;           // the clips grip 1.0-2.0 (ASSUMED): the 2.0 wall thinned to 1.6 from the inside
+psw_over = 0.3;            // 2026-12-11: the patch runs this far over the parting line (into the top part's lip clearance,
+                           //  empty there): ending exactly on it left a zero-thickness sheet in the bottom part at z -4.1
 psw_thin_d = 19.0;         // ASSUMED: the thinned patch round the hole, where the clips sit
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -131,7 +147,9 @@ din_lock_h = 1.5;          // ASSUMED: the bottom part's wall covers the DIN pla
                            //  opening): it takes a plug's pull. MEASURE
 
 // openings
-plug_d = 8.0;              // ASSUMED: TRS plug body <= 7.2 + 0.4 a side
+plug_d = 10.8;             // mots, 2026-12-11: the jack holes clear a 10 mm plug body (+ 0.4 a side); was 8.0 (a 7.2
+                           //  body). Every jack: MIDI TRS, CLK / RST, LINE IN. Tightest: J3's hole -> the USB-C window
+                           //  (x 24.5 -> 25.55, 1.05 at the jack axis, 1.56 at the window's lower edge)
 om_clr = 0.4;              // around the USB overmolds
 din_clr = 0.4;             // around the DIN plates
 din_top_lip = 0.6;         // the wall keeps 0.6 under the board over the DIN plates
@@ -147,7 +165,7 @@ m2_head = [4.0, 1.6];      // ISO 7045 M2 pan head under the board (screws M2 x 
 // part. [wall, u0, u1, z]: the wall's stretch u0..u1 (board x on the top / bottom walls, board y on the left / right
 // walls; past the board's ends it covers the corners) parts at height z. The steps sit at free wall, never in a hole.
 PZ_JACK = jack_axis;                         // -4.1: the TRS / CLK / RST / LINE IN jacks' axis
-PZ_USB = usb_om_z[0] - om_clr + 0.5;         // -1.3: 0.5 INSIDE the USB-C window over its lower edge (-1.8): the bottom
+PZ_USB = usb_om_z[0] - om_clr + 0.5;         // -1.8: 0.5 INSIDE the USB-C window over its lower edge (-1.8): the bottom
                                              //  part has the wall under it (not the window's middle +1.85: see the report);
                                              //  a parting exactly on the edge left a zero-thickness skin in the top part
 PZ_DIN = -T - din_depth / 2;                 // -12.05: the middle of the DIN plates
@@ -159,9 +177,13 @@ PZ_L2 = -lcd2_pcb_t - lcd2_usb[2] / 2;       // -3.23: the LCD-2's own USB-C axi
 // zero-thickness sheet in the top part); on the right wall the DIN stretch runs to y 24.5 (J13's hole from 27.0); on
 // the left wall the LCD-2's USB-C stretch is y 33-49 (its opening y 34.6-47.4)
 DIN_STEP = 52.15;
-L2_STEP = [33.6, 48.4];      // the left wall's steps by the LCD-2's USB-C: where its lip stops (the opening -/+ 1.0), so
+L2_STEP = [lcd2_usb_y - usb_om_w / 2 - om_clr - 1.0, lcd2_usb_y + usb_om_w / 2 + om_clr + 1.0];   // 33.35, 48.65      // the left wall's steps by the LCD-2's USB-C: where its lip stops (the opening -/+ 1.0), so
                              //  no short piece of lip is left between a step and the opening
-PARTING = [["top", -9, 25.55, PZ_JACK], ["top", 25.55, DIN_STEP, PZ_USB], ["top", DIN_STEP, W + 9, PZ_DIN],
+// (mots, 2026-12-11: with the 12.5 x 7.5 USB-C plugs and the 10.8 jack holes the USB-C window starts at x 25.3, inside the
+// old step at 25.55, and only 1.1 from J3's hole: the step moved between J2 and J3 (J23_STEP), J3 parts at the USB-C's
+// height with the window, its top part a 3.1 mm cap of the hole)
+J23_STEP = (J2X + J3X) / 2;  // 12.7: J2's hole ends at 11.7, J3's starts at 13.7
+PARTING = [["top", -9, J23_STEP, PZ_JACK], ["top", J23_STEP, DIN_STEP, PZ_USB], ["top", DIN_STEP, W + 9, PZ_DIN],
            ["right", -9, 24.5, PZ_DIN], ["right", 24.5, H + 9, PZ_JACK],
            ["bottom", -9, W + 9, PZ_JACK],
            ["left", -9, L2_STEP[0], PZ_JACK], ["left", L2_STEP[0], L2_STEP[1], PZ_L2], ["left", L2_STEP[1], H + 9, PZ_JACK]];
@@ -192,17 +214,19 @@ TUBES = [[3.0, 17.6, [[-fit, 14.4, 5.77, 22.9],     // H1: J2's body ends at y 1
          [W - 4.0, H / 2, [[W - 4.0 - tube_bore / 2 - cw_t, H / 2 - 4.4, W + fit, H / 2 + 4.4]]]];   // H4: from the cell's wall (its left side,
                                //  x 87.7) to the right wall; J13 / J14's bodies end at y 34.06 / start at 47.94 (MODEL)
 // the cell's own wall (mots, 2026-11-21: "a double wall on the right of the battery"): from the lid up, along the
-// cell's right side from the DIN rail (y 19.4) to the bottom wall; its right face is H4's bore (so it is that bore's
-// left wall too), its top 1.0 under the CLOCK / RESET jacks' bodies (z -6.6, MODEL), which lie over it
-CW1 = TUBES[3][0] - tube_bore / 2;     // 89.3
-CW0 = CW1 - cw_t;                      // 87.7
+// cell's right side from the DIN rail (y 19.4) to the bottom wall, its top 1.0 under the CLOCK / RESET jacks' bodies
+// (z -6.6, MODEL), which lie over it. mots, 2026-12-08: its left face at the jacks' back (J13 / J14 bodies x 81.505,
+// MODEL), so the stacked cells stay out from under the jacks; it was at x 87.7, H4's bore (H4's tube keeps its own
+// 1.6 wall, TUBES)
+CW0 = 81.505;                          // MODEL: J13 / J14 bodies' back
+CW1 = CW0 + cw_t;                      // 83.105
 cw_z1 = -6.6 - 1.0;                    // MODEL: J13 / J14 bodies' bottom, 1.0 clear (mots: the wall must not
                                        //  block the jacks; 0.3 was too tight for print / seating tolerance)
 CELL_WALL = [CW0, din_rail_y1, lid_z1 - 0.01, CW1, H + fit, cw_z1];
 
 // the D-pad cap (mots: 24 mm cross, 8 mm arms)
 cap_L = 24.0;  cap_A = 8.0;
-cap_clr = 0.6;             // face opening a side (generous PETG; a full diagonal press shifts the cross <= 0.48 at the
+cap_clr = 0.4;             // mots, 2026-12-11: 0.4 (was 0.6: "moving too much about"); face opening a side (PETG; a full diagonal press shifts the cross <= 0.48 at the
                            //  face's top, 0.34 along each axis)
 // the retaining lips beyond the cross (mots: 2.5-3 mm, as wide as the parts round the D-pad allow, checked against
 // the top parts with the cap tilted by a full press): [side, end] per arm, OpenSCAD directions +x (YES, SW5), -x (NO,
@@ -228,23 +252,27 @@ sym_tick = [[-2.0, 0.1], [-0.6, -1.3], [1.7, 1.5]];   // the tick's points (its 
 sym_tick_c = [0.12, 0.26];  // its outline (4.96 x 4.6) centred
 
 // the cell pushed against its own wall and the bottom wall (their faces less the rubber), the L's two arms as boxes
-cell_x1 = CW0 - rubber_gap;  cell_y1 = H + fit - rubber_gap;
-cell_x0 = cell_x1 - cell[0];     cell_y0 = cell_y1 - cell[1];
+// (2026-12-08: the pocket from the L's left arm, x 47.2, to the cell's wall, x 81.505; the cells in its middle)
+POCKET_X0 = L_X0_FIX + L_left_w - L_left_trim;
+cell_x0 = (POCKET_X0 + CW0 - cell[0]) / 2;  cell_x1 = cell_x0 + cell[0];  cell_y1 = H + fit - rubber_gap;
+cell_y0 = cell_y1 - cell[1];
 cell_top = lid_z1 + cell[2];
-L_X0 = cell_x0 - rubber_gap - L_left_w;  L_Y0 = cell_y0 - rubber_gap - L_top_t;   // its outer corner
+L_X0 = L_X0_FIX;  L_Y0 = cell_y0 - rubber_gap - L_top_t;   // its outer corner
 L_TOP = [L_X0, L_Y0, lid_z1 - 0.01, L_X0 + L_top_len, cell_y0 - rubber_gap, -T - board_gap];
-L_LEFT = [L_X0, L_Y0, lid_z1 - 0.01, cell_x0 - rubber_gap, L_Y0 + L_left_len, -lcd2_pcb_t - lcd2_back_h - 0.3];
+L_LEFT = [L_X0, L_Y0, lid_z1 - 0.01, POCKET_X0, L_Y0 + L_left_len, -lcd2_pcb_t - lcd2_back_h - 0.3];
 
 // the screen window
 win_bezel = 0.5;           // a side beyond the active area
 win_chamfer = 1.6;         // 45 deg, from the top
+win_shift = [1.5, -0.25];  // mots, 2026-12-11 (on the print): the window 1.5 right, 0.25 up (board y up = -y); the
+                           //  LCD-2 model is not moved, only the window cut
 // the face labels, inlaid in a second colour (multi-material; the shell prints face down: the labels are its first 3
 // layers). Font: Avenir Next Condensed Heavy, a macOS system font (/System/Library/Fonts/Avenir Next Condensed.ttc;
 // OpenSCAD finds it through fontconfig; elsewhere it falls back to another font: check the picture). Measured with a
 // morphological test: at 5.4 mm with -0.05 mm thinning every stroke is >= 0.9 mm and every gap >= 0.55 mm. mots
 // (2026-11-19): "too big ! make the text half size", then "a bit smaller": 2.2 mm, thinning -0.02, so strokes about
 // >= 0.37 and gaps >= 0.22 (scaled from the 5.4 mm test, not re-measured)
-lab_h = 2.2;  lab_depth = 0.6;  lab_font = "Avenir Next Condensed:style=Heavy";
+lab_h = 2.6;  lab_depth = 0.6;  lab_font = "Avenir Next Condensed:style=Heavy";
 lab_spacing = 1.1;         // letter spacing: the gaps between letters >= 0.55
 lab_thin = -0.02;          // thins the strokes a little (the 5.4 mm setting scaled with the size)
 
@@ -269,6 +297,7 @@ LCD_PCB = [LX, LY, -lcd2_pcb_t, LX + 48.21, LY + 35.01, 0];
 LCD_BL = [LX + (48.21 - lcd_bl[0]) / 2, LY + (35.01 - lcd_bl[1]) / 2, 0, LX + (48.21 + lcd_bl[0]) / 2,
           LY + (35.01 + lcd_bl[1]) / 2, lcd_front];          // (z 0..2.0 under the glass: frame / FPC, as a block)
 AA = [LCD_BL[3] - lcd_aa_far - lcd_aa[0], LY + (35.01 - lcd_aa[1]) / 2, LCD_BL[3] - lcd_aa_far, LY + (35.01 + lcd_aa[1]) / 2];
+WIN = [AA[0] + win_shift[0], AA[1] + win_shift[1], AA[2] + win_shift[0], AA[3] + win_shift[1]];   // the screen window's area
 OUT = [-fit - wall, -fit - wall, W + fit + wall, H + fit + wall];   // outside, board coordinates
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -375,8 +404,7 @@ module wall_holes2d(w) {
         for (x = [J2X, J3X]) translate([x, jack_axis]) circle(d = plug_d);
         // the USB-C window, square-cornered (a rounded lower corner left slivers at the parting line), to the DIN window,
         // and the 0.4 mm strip between the two windows (x 51.65-52.65, z -2.2..-1.8) cut away
-        translate([USB_U[0], usb_om_z[0] - om_clr]) square([DIN_U[0][0] + 1 - USB_U[0], usb_om_z[1] - usb_om_z[0] + 2 * om_clr]);
-        translate([DIN_U[0][0], -T - din_top_lip - 0.01]) square([1, din_top_lip + usb_om_z[0] - om_clr + T + 0.02]);
+        usb_window2d();
         for (d = DIN_MERGE ? [[DIN_U[0][0], DIN_U[1][1]]] : DIN_U)
             translate([d[0], DIN_Z0]) square([d[1] - d[0], -T - din_top_lip - DIN_Z0]);
     }
@@ -392,9 +420,9 @@ module openings() {
     in_wall("bottom", fit - 0.01, wall - psw_panel + 0.01) intersection() {
         hull() {
             translate([psw_x, psw_z]) circle(d = psw_thin_d);
-            translate([psw_x - psw_thin_d / 2 + 0.2, pz_at("bottom", psw_x) - 1]) square([psw_thin_d - 0.4, 1]);
+            translate([psw_x - psw_thin_d / 2 + 0.2, pz_at("bottom", psw_x) - 1]) square([psw_thin_d - 0.4, 1 + psw_over]);
         }
-        translate([psw_x - 20, lid_z0 - 1]) square([40, pz_at("bottom", psw_x) - lid_z0 + 1]);
+        translate([psw_x - 20, lid_z0 - 1]) square([40, pz_at("bottom", psw_x) - lid_z0 + 1 + psw_over]);
     }
 }
 // the lip (the bottom part's), stopped lip_gap short of every hole
@@ -409,6 +437,14 @@ module lip() difference() {
         }
     // past the DIN window's right end, to the corner: only a 0.35 mm strip of lip was left there
     in_wall("top", fit - 0.5, wall + 1.5) translate([DIN_U[1][1], DIN_Z0]) square([20, -T - DIN_Z0]);
+    // the top wall, from the top-left corner to J2's hole: with plug_d 10.8 (2026-12-11) the left wall's lip ran 0.7 round
+    // the corner into the top wall; it now ends at the top wall's inside
+    // (from 1.1 inside the wall: the lip's rounded inner corner (r 1.0) reaches 0.6 into the box there)
+    in_wall("top", fit - 1.5, wall + 2.5) translate([-9, PZ_JACK - 1]) square([J2X + 9, lip_h + 2]);
+    // the right wall, from its step (y 24.5) to J13's hole: with plug_d 10.8 (2026-12-11) only a 0.1 mm strip of lip
+    // was left between the step and the hole's lip gap
+    in_wall("right", fit - 0.5, wall + 1.5) translate([PARTING[3][2] - 0.01, PZ_JACK - 1])
+        square([J13Y - plug_d / 2 - PARTING[3][2] + 0.02, lip_h + 2]);
 }
 // the screw tubes: the solid (the tube and its web to the wall), and what is taken out (the bore from under the box up
 // to the shoulder, the screw's hole through the shoulder)
@@ -426,9 +462,31 @@ function head_z1(i) = -T - tube_shoulder;
 
 // wall openings: 2D shapes in (u along the wall, z)
 L2Z = -lcd2_pcb_t - lcd2_usb[2] / 2;     // the LCD-2's USB-C axis
-module lcd2_usb_open() translate([lcd2_usb_y - usb_om_w / 2 - om_clr, L2Z - 3.25 - om_clr])
-    offset(1) offset(-1) square([usb_om_w + 2 * om_clr, 6.5 + 2 * om_clr]);
-USB_U = [J1X - usb_om_w / 2 - om_clr, J4X + usb_om_w / 2 + om_clr];
+module lcd2_usb_open() translate([lcd2_usb_y - usb_om_w / 2 - om_clr, L2Z - usb_om_t / 2 - om_clr])
+    offset(usb_r) offset(-usb_r) square([usb_om_w + 2 * om_clr, usb_om_t + 2 * om_clr]);   // parted at its axis: all 4 corners round
+// the top wall's USB-C window (mots, 2026-12-11): a hole per plug, top corners round (usb_r), bottom corners r 0.5 =
+// the parting's height over the window's lower edge (the arc meets the parting line upright: no wedge), the two holes
+// overlapping 0.3 in the middle with the round tooth between their tops; DEVICE's hole joined to the DIN window (12.5 mm
+// plugs end 0.05 short of it): the corner between them (x to the DIN window + 1, z from its top lip up to the parting)
+// cut away, so no 0.05 mm wall is left
+USB_W = usb_om_w + 2 * om_clr;  USB_Z0 = usb_om_z[0] - om_clr;
+USB_HT = min(usb_om_z[1] + om_clr, face_top - usb_face_keep) - USB_Z0;   // 8.1: z -2.3 .. 5.8
+module usb_hole2d(x) translate([x - USB_W / 2, USB_Z0]) {
+    intersection() {   // z 0.5 .. the top, its top corners round
+        translate([0, 0.5]) square([USB_W, USB_HT - 0.5]);
+        offset(r = usb_r) offset(delta = -usb_r) translate([0, -usb_r]) square([USB_W, USB_HT + usb_r]);
+    }
+}
+module usb_window2d() {
+    offset(r = -usb_tip_r) offset(delta = usb_tip_r) { usb_hole2d(J1X);  usb_hole2d(J4X); }   // the tooth's tip rounded
+    // the bottom: ONE straight edge under both plugs, z 0 .. 2.0 over USB_Z0, its two outer corners round (r 0.5)
+    // (2026-12-11: a block per hole, 1.0 tall, was emptied by its -0.5 offset: the window's bottom fell on the parting line
+    //  (-1.8) and left a zero-thickness sheet in the top part under ESP / DEVICE, mots saw it in the STL; one block per
+    //  hole would leave a small cusp of wall between the plugs at the bottom)
+    translate([USB_U[0], USB_Z0]) offset(r = 0.5) offset(delta = -0.5) square([USB_U[1] - USB_U[0], 2.0]);
+    translate([J4X, -T - din_top_lip - 0.01]) square([DIN_U[0][0] + 1 - J4X, PZ_USB + T + din_top_lip + 0.01]);
+}
+USB_U = [J1X - USB_W / 2, J4X + USB_W / 2];   // 25.3 .. 51.6
 DIN_U = [[J5X - din_w / 2 - din_clr, J5X + din_w / 2 + din_clr], [J6X - din_w / 2 - din_clr, J6X + din_w / 2 + din_clr]];
 DIN_MERGE = DIN_U[1][0] - DIN_U[0][1] < min_web;
 DIN_BACK = 15.185;            // BOARD: the DIN bodies' back (y)
@@ -440,13 +498,13 @@ module face_cuts() {
     // (straight up to the chamfer, the chamfer a hull of two thin slabs: one hull from the face's underside swept the
     //  chamfer down to it and left a 0.13 mm skin of face round the window)
     translate([0, 0, face_z0 - 1]) linear_extrude(face_t - win_chamfer + 1.01)
-        rrect(AA[0] - win_bezel, AA[1] - win_bezel, AA[2] + win_bezel, AA[3] + win_bezel, 0.5);
+        rrect(WIN[0] - win_bezel, WIN[1] - win_bezel, WIN[2] + win_bezel, WIN[3] + win_bezel, 0.5);
     hull() {
         translate([0, 0, face_top - win_chamfer]) linear_extrude(0.01)
-            rrect(AA[0] - win_bezel, AA[1] - win_bezel, AA[2] + win_bezel, AA[3] + win_bezel, 0.5);
+            rrect(WIN[0] - win_bezel, WIN[1] - win_bezel, WIN[2] + win_bezel, WIN[3] + win_bezel, 0.5);
         translate([0, 0, face_top + 0.01]) linear_extrude(0.01)
-            rrect(AA[0] - win_bezel - win_chamfer, AA[1] - win_bezel - win_chamfer, AA[2] + win_bezel + win_chamfer,
-                  AA[3] + win_bezel + win_chamfer, 0.5 + win_chamfer);
+            rrect(WIN[0] - win_bezel - win_chamfer, WIN[1] - win_bezel - win_chamfer, WIN[2] + win_bezel + win_chamfer,
+                  WIN[3] + win_bezel + win_chamfer, 0.5 + win_chamfer);
     }
     // the D-pad cap's opening
     at([DPX, DPY], face_z0 - 1) linear_extrude(face_t + 2) offset(delta = cap_clr) cross2d(cap_L, cap_A);
@@ -461,14 +519,15 @@ module face_cuts() {
 // triangle to point at the socket"). Top edge, from the wall in: the triangles, then the sockets' names with MIDI
 // between its 1 and 2 (mots: "move midi between 1 and 2, remove 'to'"). Right side: CLK / RST with the triangle
 // between it and the wall; bottom: LINE IN with the triangle below it
-LAB_ROWS = [2.4, 5.2];          // the top edge's rows (centres, board y): triangles, names
-lab_tri = [2.6, 2.1];           // the socket triangles (the cap's 5.0 x 4.0 shape, about half)
+LAB_ROWS = [2.4, 5.6];          // the top edge's rows (centres, board y): triangles, names (mots, 2026-12-11: names 5.2 -> 5.6
+                                //  with the bigger text, 0.65 under the triangles)
+lab_tri = [3.1, 2.5];           // the socket triangles (the cap's 5.0 x 4.0 shape; mots, 2026-12-11: "a bit bigger", was 2.6 x 2.1)
 lab_tri_r = 0.2;                // their corners rounded
 lab_left_x = 0.4;               // the left edge's band (face edge x -2.4, the window's chamfer from x 3.3)
 LABELS = [[J2X, LAB_ROWS[1], "1"], [(J2X + J3X) / 2, LAB_ROWS[1], "MIDI"], [J3X, LAB_ROWS[1], "2"],
           [J1X, LAB_ROWS[1], "ESP"], [J4X, LAB_ROWS[1], "DEVICE"],
           [J5X, LAB_ROWS[1], "1"], [(J5X + J6X) / 2, LAB_ROWS[1], "MIDI"], [J6X, LAB_ROWS[1], "2"],
-          [J7X, H - 5.0, "LINE IN"], [W - 7.0, J13Y, "CLK"], [W - 7.0, J14Y, "RST"],
+          [J7X, H - 5.0, "LINE IN"], [W - 7.6, J13Y, "CLK"], [W - 7.6, J14Y, "RST"],
           // the LCD-2's own USB-C in the left wall (mots: "we miss the esp socket on the left"): only ~5.7 mm between
           // the face's edge and the screen window's chamfer, so the word runs up the edge, below the triangle
           [lab_left_x, lcd2_usb_y + 5.6, "ESP", 90]];
@@ -515,7 +574,7 @@ module bottom_part(extras = true) {   // (extras = false: without the screw tube
         bx([ROW_X - strip_L / 2 + 1.0, yc + (s < 0 ? -strip_rail_off[1] : strip_rail_off[0]), lid_z1 - 0.01,
             ROW_X + strip_L / 2 - 1.0, yc + (s < 0 ? -strip_rail_off[0] : strip_rail_off[1]), strip_z0 - strip_post_gap]);
     // the L on the cell's top-left corner: keeps the cell (with the rubber) in the corner, backs our board
-    for (b = [L_TOP, L_LEFT]) bx(b);
+    for (b = L_top_on ? [L_TOP, L_LEFT] : [L_LEFT]) bx(b);
     // the cell's own wall on its right (H4's tube between it and the right wall)
     bx(CELL_WALL);
     // the DIN lock's rail behind both DIN bodies (up to under our board, like the L)
@@ -683,6 +742,27 @@ if (part == "board_mock") {
     grp_pcb(); grp_lcd2(); grp_strips();
     for (p = BOARD_PARTS) if (is_conn(p[0])) bx([for (i = [3:8]) p[i]]);
 }
+// mots, 2026-12-06 (the real LCD-2 arrived): the PCB and ALL the connectors as board_mock (J15 / J16, the 2 x 14 male
+// rows the LCD-2 plugs into, included: 2026-12-07 fix) and the 2 bridge strips (the connector PCBs, sockets and tails),
+// without the LCD-2
+pin_hole_d = 1.8;   // mots, 2026-12-07: the LCD-2's pins (0.64 square, 0.9 diagonal) go in with play
+pin_hole_depth = 6.0;   // ASSUMED: how far into the 8.5 mm sockets the LCD-2's pins reach. MEASURE
+module board_nolcd() {
+    translate([0, 0, -T]) linear_extrude(T) difference() {
+        translate([0, -H]) square([W, H]);
+        translate([CUT[0] - 1, -CUT[3]]) square([CUT[2] + 1, CUT[3] - CUT[1]]);
+        for (p = MOUNT) at(p) circle(d = HOLE_D);
+    }
+    for (p = BOARD_PARTS) if (is_conn(p[0])) bx([for (i = [3:8]) p[i]]);
+    // the bridge strips, with the LCD-2's 2 x 14 pin holes in the socket rows on the LCD-2's side (y P2Y / P1Y), from the
+    // sockets' top (-T - hdr_plastic) down pin_hole_depth
+    difference() {
+        grp_strips();
+        for (y = [P2Y, P1Y], i = [0 : 13]) translate([ROW_X + (i - 6.5) * 2.54, -y, -T - hdr_plastic - pin_hole_depth])
+            cylinder(d = pin_hole_d, h = pin_hole_depth + 0.2, $fn = 24);
+    }
+}
+if (part == "board_nolcd") board_nolcd();
 if (part == "cell_mock") grp_cell();
 if (part == "outside") outside();
 if (part == "inside") { color("slategray") bottom_part(); color("silver") grp_bottom(); color("teal") grp_strips();
@@ -699,4 +779,4 @@ if (part == "check") intersection() { ck_case(); ck_board(); }
 echo(outside_x = W + 2 * (fit + wall), outside_y = H + 2 * (fit + wall), height = face_top - lid_z0,
      parting = [for (s = PARTING) [s[0], s[1], s[2], s[3]]],
      tubes = TUBES, din_rail = DIN_RAIL, din_z0 = DIN_Z0, cell_wall = CELL_WALL,
-     cell_box = [cell_x0, cell_y0, cell_x1, cell_y1], L_top = L_TOP, L_left = L_LEFT);
+     cell_box = [cell_x0, cell_y0, cell_x1, cell_y1], L_top = L_TOP, L_left = L_LEFT, window = WIN, plug_d = plug_d);
