@@ -135,9 +135,12 @@ static esp_err_t pins_up(void)
  * the Digitone II on the hub were both devices and nothing was seen, while an N16R8 on the same hub hosted (the User, 2026-12-11). With HOST the LCD-2's own socket now follows the
  * XIAO's rules: the host stack first, a device seen keeps it, device windows let a computer in (its first SETUP keeps the device). The
  * DEVICE socket's 5 V signal (HOST_EN) is then never raised; with DEVICE the port's rules stand (never host). */
+static uint8_t s_rules;                 /* port_rules' last answer: the no-port rounds (a device seen, rounds used, the update wait) go by it */
+
 static uint8_t port_rules(const struct jk_cfg *cfg)
 {
-    return (uint8_t)(s_port != NULL && !(BOARD_USBPORT_MOAUDIUS && cfg->usb == JUR_USB_HOST));
+    s_rules = (uint8_t)(s_port != NULL && !(BOARD_USBPORT_MOAUDIUS && cfg->usb == JUR_USB_HOST));
+    return s_rules;
 }
 
 uint8_t usbrole_boot(void)
@@ -197,7 +200,7 @@ static void restart_into(uint8_t stack)
         s_port->vbus_prep(0);
     s_hint = 1u + stack;
     s_hint_magic = HINT_MAGIC;
-    s_tries = s_tries_run + (uint32_t)(!s_port && stack == JUR_STACK_DEVICE && s_stack == JUR_STACK_HOST);   /* a host run that found nothing: one round used */
+    s_tries = s_tries_run + (uint32_t)(!s_rules && stack == JUR_STACK_DEVICE && s_stack == JUR_STACK_HOST);   /* a host run that found nothing: one round used */
     s_host_inflight = 0;               /* a restart of ours (a computer came, or went): not a crash */
     if (s_stack == JUR_STACK_HOST)
         hostdiag_flush();              /* the session's record: the saver holds its writes while audio or the clock plays, and this is the
@@ -294,11 +297,11 @@ static void role_task(void *arg)
         in.cc = st.cc;
         in.vbus = (uint8_t)pin_level(BOARD_VBUS_SENSE_GPIO);
         in.computer = s_computer;
-        in.host_dev = (uint8_t)(s_stack == JUR_STACK_HOST && !s_port && usb_hostlib_up() && (USB_DWC.hprt_reg.val & 1u));   /* a device (or a hub) on the host port */
+        in.host_dev = (uint8_t)(s_stack == JUR_STACK_HOST && !s_rules && usb_hostlib_up() && (USB_DWC.hprt_reg.val & 1u));   /* a device (or a hub) on the host port */
         in.now_ms = t;
         in.prep_failed = s_prep_failed;
         jur_step(&s_role, &in, &o);
-        if (o.restart && !s_port && ota_pending())
+        if (o.restart && !s_rules && ota_pending())
             o.restart = 0;             /* no port chip: the host / device rounds wait until the new image is confirmed (a restart rolls it back) */
         apply(&o);
         jur_line_step(&s_line, pin_level(BOARD_LINE_DETECT_GPIO), t);
