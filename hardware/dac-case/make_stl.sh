@@ -33,7 +33,7 @@ chk() {   # part
 
 exp base_print dac_case_base
 exp lid_print dac_case_lid
-for c in check_base check_lid check_lidbase check_drop check_plugs check_wire near_ledges near_tabs; do chk "$c"; done
+for c in check_base check_lid check_lidbase check_drop check_plugs check_wire near_ledges near_tabs near_jtabs; do chk "$c"; done
 O -D 'part="base"' -o "$OUT/.check.stl" "$SCAD" 2>&1 | grep -o "jank dac case[^\"]*" || true
 
 # renders: P = preview (the see-through lid), R = full render (the cuts keep each part's colour)
@@ -47,5 +47,6 @@ P --imgsize=1400,900 --camera=11,16,-2,200,0,35,110 -D 'part="closed"' -o "$REN/
 R --imgsize=1400,900 --camera=11,-16,8,50,0,30,175 -D 'part="print"' -o "$REN/print.png" "$SCAD"
 P --imgsize=1400,900 --camera=11,6,8,90,0,0,60 --projection=ortho -D 'part="cut_x"' -o "$REN/cut_x.png" "$SCAD"
 P --imgsize=1400,900 --camera=7,16,8,90,0,90,70 --projection=ortho -D 'part="cut_y"' -o "$REN/cut_y.png" "$SCAD"
+P --imgsize=1400,900 --camera=11,31,8,90,0,0,60 --projection=ortho -D 'part="cut_j"' -o "$REN/cut_j.png" "$SCAD"
 python3 "$HERE/../check_stl.py" "$OUT"/*.stl || fail=1
 exit $fail

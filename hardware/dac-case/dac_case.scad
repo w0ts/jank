@@ -11,7 +11,7 @@
 // Parts: base (floor, the USB-C end, both long walls, the ledges the DAC sits on), lid (top, the jack-end wall with the
 // jack's slot, four snap tabs that also press the DAC down). The stack drops into the base from above.
 
-part = "assembly";   // [assembly, closed, exploded, cut_x, cut_y, base, lid, base_print, lid_print, print, check_base, check_lid, check_lidbase, check_drop, check_plugs, near_ledges, near_tabs]
+part = "assembly";   // [assembly, closed, exploded, cut_x, cut_y, cut_j, base, lid, base_print, lid_print, print, check_base, check_lid, check_lidbase, check_drop, check_plugs, check_wire, near_ledges, near_tabs, near_jtabs]
 
 $fn = 64;
 e = 0.01;
@@ -65,12 +65,17 @@ groove = 0.6;
 press = 0.05;            // the tabs' feet over the DAC's face (they hold it down)
 // The SCL wire (the User, 2026-12-11): it leaves the N16R8's component face beside the USB-C, on its X+ side, and goes
 // round the board's USB-C edge up to the DAC. 1.2 .. 1.6 mm thick. Its channel is cut into the USB-C end wall's inside,
-// from beside the cable's opening to the X+ wall; that wall is thicker by the channel's depth.
+// from the receptacle's X+ side (the User, 2026-12-11: "should extend till the usb socket") to the X+ wall; that wall is
+// thicker by the channel's depth. The channel meets the cable's opening there: a plug's overmold reaches over the wire.
 wire_d = 1.6 + 0.2;      // the User: 1.2 .. 1.6 mm (ESTIMATE until measured) + clearance
 wall_u = wall + wire_d;  // the USB-C end wall
-rib = 0.6;               // between the cable's opening and the channel
 tabs_xm = [[1.5, 8.5], [21.5, 28.5]];     // tab spans (Y) on the X- wall
 tabs_xp = [[14.5, 21.5], [23.0, 29.5]];   // on the X+ wall
+// The jack-end tabs (the User, 2026-12-11: the lid's jack end moved, not locked): one at each corner of the lid's jack-end
+// wall, down into the pocket beside the N16R8's end (between the ledges' end and the base's end wall), a bump into a
+// groove of the base's long wall. Long and with a small bump: they bend little (0.2 of interference over 6.5 mm)
+jtab_z0 = 1.0;           // their foot, over the floor
+jbump = 0.4;             // 0.2 of it is interference
 
 // ---- derived: the DAC in the case frame (rotated 90 degrees: its x runs along +Y, its y along -X)
 jp3_X = n_w - col_vin;
@@ -96,16 +101,19 @@ z_fw = z_nt + 0.1;                       // the base's jack-end wall stops here;
 cx0 = X0 - clr;  cx1 = X1 + clr;
 ox0 = cx0 - wall; ox1 = cx1 + wall;
 cy0 = min(Y0, -usb_lip) - clr;  oy0 = cy0 - wall_u;
-wire_x0 = n_w / 2 + mold[0] / 2 + mold_clr + rib;   // the wire channel: X wire_x0 .. cx1, Y cy0 - wire_d .. cy0
+wire_x0 = n_w / 2 + usbc[0] / 2;                    // the wire channel: X wire_x0 .. cx1, Y cy0 - wire_d .. cy0
 fy_in = n_len + clr;  fy_out = fy_in + wall;   // the base's lower jack end (the N16R8 reaches further than the DAC)
 jy0 = Y1 + clr;  jy1 = jy0 + wall_j;           // the lid's jack-end wall
 by1 = jy0 - clr;                               // where the base's long walls end, above z_fw
 ledge_in = 0.35;                               // the ledges keep this off the N16R8's edges
 bump_z = z_dt + press + 0.3;
+jbump_z = jtab_z0 + 0.6;
 
 assert(mouth_Y >= jy1, "the jack's mouth must reach the outer face");
 assert(z_fw + clr > z_nt, "the lid's wall must clear the N16R8");
 assert(z_jax - handle_r > z_fw, "a plug body of 2 x handle_r must pass over the base's step");
+assert(jy0 - clr >= by1 && jy1 + clr <= fy_in, "the jack-end tabs fit between the ledges' end and the end wall");
+assert(cx0 + clr + tab_t + 0.5 <= 0 && cx1 - clr - tab_t - 0.5 >= n_w, "the jack-end tabs keep 0.5 off the N16R8");
 
 echo(str("jank dac case: outer ", ox1 - ox0, " x ", fy_out - oy0, " (top ", jy1 - oy0, ") x ", z_top - z_bot,
          " mm; DAC X ", X0, "..", X1, " Y ", Y0, "..", Y1, "; jack axis X ", jack_X, " Z ", z_jax,
@@ -170,6 +178,8 @@ module base() {
         for (t = tabs_xp) box(cx1 - e, cx1 + groove, t[0] - 0.5, t[1] + 0.5, bump_z - 0.1,
                               bump_z + 2 * bump + 0.3);
         box(n_w / 2 - 3, n_w / 2 + 3, oy0 - 1, oy0 + 0.8, z_lid - 0.8, z_lid + 1);       // pry notch under the lid
+        box(cx0 - groove, cx0 + e, jy0 - 0.3, jy1 + 0.2, jbump_z - 0.1, jbump_z + 2 * jbump + 0.3);   // jack-end tab grooves
+        box(cx1 - e, cx1 + groove, jy0 - 0.3, jy1 + 0.2, jbump_z - 0.1, jbump_z + 2 * jbump + 0.3);
     }
     // ledges the DAC rests on (its 1.6 mm overhang past the N16R8 on both long sides)
     box(cx0 - e, -ledge_in, cy0 - e, by1, 0, z_db - 0.05);
@@ -177,14 +187,15 @@ module base() {
 }
 
 // ---- lid
-module tab(xo, sgn, y0, y1) {   // xo = the tab's outer face; sgn = -1 on the X- wall, +1 on X+
+module tab(xo, sgn, y0, y1, z0 = z_dt + press, z1 = z_lid + e, bz = bump_z, b = bump) {
+    // xo = the tab's outer face; sgn = -1 on the X- wall, +1 on X+
     xi = xo - sgn * tab_t;
-    box(min(xo, xi), max(xo, xi), y0, y1, z_dt + press, z_lid + e);
+    box(min(xo, xi), max(xo, xi), y0, y1, z0, z1);
     // the bump: 45 degrees both ways, prints upside down without support
     translate([0, y1, 0]) rotate([90, 0, 0]) linear_extrude(y1 - y0)
-        polygon([[xo - sgn * 0.1, bump_z - 0.1], [xo, bump_z], [xo + sgn * bump, bump_z + bump],
-                 [xo + sgn * bump, bump_z + bump + 0.2], [xo, bump_z + 2 * bump + 0.2],
-                 [xo - sgn * 0.1, bump_z + 2 * bump + 0.3]]);   // starts 0.1 inside the tab: one body
+        polygon([[xo - sgn * 0.1, bz - 0.1], [xo, bz], [xo + sgn * b, bz + b],
+                 [xo + sgn * b, bz + b + 0.2], [xo, bz + 2 * b + 0.2],
+                 [xo - sgn * 0.1, bz + 2 * b + 0.3]]);   // starts 0.1 inside the tab: one body
 }
 module lid() {
     rbox(ox0, ox1, oy0, jy1, z_lid, z_top, r_out);
@@ -200,6 +211,8 @@ module lid() {
     }
     for (t = tabs_xm) tab(cx0 + clr, -1, t[0], t[1]);
     for (t = tabs_xp) tab(cx1 - clr, 1, t[0], t[1]);
+    tab(cx0 + clr, -1, jy0, jy1, jtab_z0, z_fw + clr + e, jbump_z, jbump);   // the jack-end tabs
+    tab(cx1 - clr, 1, jy0, jy1, jtab_z0, z_fw + clr + e, jbump_z, jbump);
 }
 
 // ---- views
@@ -212,6 +225,10 @@ if (part == "exploded") { color("silver") base(); color("darkgreen") contents();
 if (part == "cut_x") intersection() {   // across, at a lid tab
     union() { color("silver") base(); color("lightgrey") lid(); color("darkgreen") contents(); }
     box(ox0 - 5, ox1 + 5, 6, 60, z_bot - 5, z_top + 5);
+}
+if (part == "cut_j") intersection() {   // across, through the jack-end tabs
+    union() { color("silver") base(); color("lightgrey") lid(); color("darkgreen") contents(); }
+    box(ox0 - 5, ox1 + 5, (jy0 + jy1) / 2, 60, z_bot - 5, z_top + 5);
 }
 if (part == "cut_y") intersection() {   // along, through the jack's axis
     union() { color("silver") base(); color("lightgrey") lid(); color("darkgreen") contents(); }
@@ -233,3 +250,5 @@ if (part == "check_wire") intersection() { union() { base(); lid(); }      // th
     box(wire_x0 + 0.1, n_w, cy0 - wire_d + 0.1, 0, 0.1, z_lid - 0.1); }
 if (part == "near_ledges") intersection() { base(); translate([0, 0, -0.1]) piece(5); }   // the DAC sits on the ledges
 if (part == "near_tabs") intersection() { translate([0, 0, -0.1]) lid(); piece(5); }      // the tabs press the DAC
+if (part == "near_jtabs") intersection() { lid();                                          // the jack-end bumps reach past
+    union() { box(cx0 - 1, cx0, jy0, jy1, 0, z_fw); box(cx1, cx1 + 1, jy0, jy1, 0, z_fw); } }   // the walls' faces (into the grooves)

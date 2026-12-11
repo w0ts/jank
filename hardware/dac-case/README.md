@@ -34,11 +34,12 @@ the N16R8 reaches past the DAC there).
 1. Trim the header pins: at most 3 mm under the N16R8 and 2.5 mm over the DAC.
 2. Drop the stack into the base, USB-C first into its end. The DAC's two long edges sit on the ledges. The SCL
    wire leaves the N16R8's component face beside the USB-C and goes round the board's USB-C edge up to the DAC, in
-   the channel cut into the USB-C end wall's inside (1.8 deep, from 7.2 mm right of the USB-C's centre to the side
-   wall). Lay it so it crosses that edge at least 2.7 mm right of the USB-C receptacle's side: closer in, the
-   cable's plug body would press on it.
+   the channel cut into the USB-C end wall's inside (1.8 deep, from the USB-C receptacle's right side to the side
+   wall: it meets the cable's opening). Where it crosses beside the receptacle, a wide plug body (over ~9 mm) can
+   reach over the wire: lay it close to the board's edge.
 3. Press the lid on. Its jack-end wall drops over the jack's barrel, and its four tabs snap into the wall grooves and
-   hold the DAC down by its edges. To open it, put a nail in the notch under the lid's edge at the USB-C end.
+   hold the DAC down by its edges. Two more tabs hang from the jack-end wall's corners into the pockets beside the
+   N16R8's end and snap into the base low down: they lock the lid's jack end (it moved on the first print). To open it, put a nail in the notch under the lid's edge at the USB-C end.
 
 ## How it holds
 
@@ -58,6 +59,7 @@ the N16R8 reaches past the DAC there).
 | `check_plugs` | empty | a USB-C overmold and a 10 mm headphone plug body fit |
 | `check_wire` | empty | the SCL wire's run round the USB-C edge (1.8 x the channel's width, floor to lid) is free |
 | `near_ledges`, `near_tabs` | contact | the DAC rests on the ledges, and the tabs reach its face (0.05 mm over it) |
+| `near_jtabs` | contact | the jack-end tabs' bumps reach past the long walls' inner faces (into their grooves) |
 
 ## Measure before printing
 
