@@ -12,7 +12,7 @@
 #if JK_DN2_DAC
 #define DN2DAC_RATE 48000u                 /* the only rate it plays: the Digitone's */
 #define DN2DAC_CEIL_DEFAULT 12u            /* the loudest allowed code (jank_dacvol.h): 12 = -6 dB. [O] the owner's headphones decide (doc question 3) */
-#define DN2DAC_START_CC 64u                /* the level at the start, until S5's volume path sets one: code 64 with ceil 12, about -32 dB [I: TI Table 6-24] */
+#define DN2DAC_START_CC 127u               /* the level: the loudest allowed (code ceil, -6 dB). The DN2 applies its cue VOL to the stream itself (Wishes cue page, knob B), so VOL is the volume (the User, 2026-12-11: at 64, about -32 dB, it was very weak) */
 
 /* USB host mode's start (usb.c), on core 0, before the audio client: on a board with a DAC, the reset toggle (>= 100 ms low, high,
  * 10 ms), the I2C probe of its address; no answer: the bus is given back, RST held low, ESP_ERR_NOT_FOUND, and nothing else runs. An

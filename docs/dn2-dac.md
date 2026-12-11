@@ -155,8 +155,8 @@ The printed case for this stack: [hardware/dac-case](../hardware/dac-case/README
 
 What runs [D: the code; nothing of it measured on a unit]: only in USB host mode, `usb.c` calls `dn2dac_start` before the audio client. No ACK at 0x18:
 the bus is deleted, RST is held low, no I2S, no task, and the audio client does not start for the DAC (the board's `host_audio` stays 0). An ACK: I2S
-starts clocking zeros, a task (`dac`, core 0, priority 20, 3 KB stack) runs the sequence of section 2 and the start-up level (`DN2DAC_START_CC` 64 with
-`ceil` 12: code 64, about -32 dB [I]; never full volume), then plays 64-frame blocks from the ring (768 frames, PSRAM; target 192). It waits for the
+starts clocking zeros, a task (`dac`, core 0, priority 20, 3 KB stack) runs the sequence of section 2 and the start-up level (`DN2DAC_START_CC` 127 with
+`ceil` 12: code 12, -6 dB [I]; it was 64, about -32 dB, until 2026-12-11: very weak on the first unit. The DN2 applies its cue VOL to the stream itself, so VOL is the volume), then plays 64-frame blocks from the ring (768 frames, PSRAM; target 192). It waits for the
 ring to reach the target before playing (at the start and after every underrun; meanwhile the underrun's fade ends and zeros follow: `jdr_fade`, added
 to `core/jank_dacring` with a host test), and after 100 ms with no packet it applies the runtime mute, undone before the next real block.
 The audio client taps a stream only when it is 48 kHz, 2 channels, 4-byte subframes (the Digitone's): the packet bytes go into the ring as they are.
