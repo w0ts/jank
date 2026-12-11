@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jank · Devices</title>
-<meta name="description" content="The three Jank devices and how to build each: the jank moaudius (modular, audio, MIDI, USB), the jank usbusb (mini) and the jank usb (nano).">
+<meta name="description" content="The four Jank devices and how to build each: the jank moaudius (modular, audio, MIDI, USB), the jank usbusb (mini), the jank usb (nano) and the jank dac (cue), a headphone box for the Digitone II.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23000'/%3E%3Cg transform='translate(2.7 6.2) scale(1.4)' fill='none' stroke='%23A06CF0' stroke-width='2'%3E%3Crect x='1' y='1' width='10' height='6' rx='1.5'/%3E%3Crect x='8' y='7' width='10' height='6' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://w0ts.github.io/site-style/common.css">
 <style>
@@ -15,6 +15,13 @@
 .tabs[role="tablist"] { margin: 8px 0 12px; }
 .tabs[role="tablist"] button { font-weight: 600; }
 .tabs.devices[role="tablist"] button { font-size: 1.05em; }
+/* the jank dac's wiring drawing: green = the pin goes in, red = pull it out, blue = the wire, orange = a hole left empty */
+.dacmap { --in: #16a34a; --cut: #d7263d; --wire: #1e6fd9; --pwr: #d97706; --hole: Canvas; }
+.dacmap svg { width: 100%; max-width: 860px; height: auto; display: block; }
+.dacmap .key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.9em; margin: 8px 0 0; padding: 0; list-style: none; }
+.dacmap .key li { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.dacmap .dot { width: 13px; height: 13px; border-radius: 50%; display: inline-block; }
+.dacmap .in { color: var(--in); font-weight: 600; } .dacmap .cut { color: var(--cut); font-weight: 600; } .dacmap .w { color: var(--wire); font-weight: 600; }
 </style>
 <!--w0ts:switcher-->
 </head>
@@ -22,20 +29,22 @@
 <main>
   <!--w0ts:header-->
 
-  <div class="wip" role="alert"><b>Work in progress</b>The jank moaudius board has not been ordered and has not been tested yet: nobody has built one from these files, and its case is a first design. The boxes of the jank usbusb and the jank usb are being designed and have not been printed; their sizes are estimates until the parts are measured. Use everything on this page at your own risk.</div>
+  <div class="wip" role="alert"><b>Work in progress</b>The jank moaudius board has not been ordered and has not been tested yet: nobody has built one from these files, and its case is a first design. The boxes of the jank usbusb, the jank usb and the jank dac are being designed and have not been printed; their sizes are estimates until the parts are measured. Use everything on this page at your own risk.</div>
 
   <section>
-    <h2>Three devices, one firmware</h2>
+    <h2>Four devices, one firmware</h2>
     <p>Every Jank device is an ESP32-S3 running the same firmware: it finds out at the start which board it runs on. Pick one:</p>
     <ul>
       <li><b>jank moaudius</b> (modular, audio, MIDI, USB): the full device, with a colour screen, MIDI outs (TRS + DIN), clock and reset outs for modular gear, a line in, a USB port for gear, a D-pad and a battery.</li>
       <li><b>jank usbusb</b> (mini): a Seeed XIAO ESP32-S3 riding on a small USB-C hub. A USB host for gear with a USB port: the Launchpad X and the Digitone II of the <a href="https://w0ts.github.io/dn2-wishes/controller.html">Wishes controller</a>, for example.</li>
       <li><b>jank usb</b> (nano): the XIAO alone in a tiny box, for a computer or any USB host that speaks MIDI clock or Link.</li>
+      <li><b>jank dac</b> (cue): an ESP32-S3-N16R8 board and a headphone DAC, back to back in a small box. The Digitone II's USB host, with a headphone jack: the cue box of the <a href="https://w0ts.github.io/dn2-wishes/cue.html">Wishes cue mode</a>.</li>
     </ul>
     <div class="tabs devices" role="tablist" aria-label="Which device">
       <button type="button" role="tab" id="tab-moaudius" aria-selected="true" aria-controls="dev-moaudius">moaudius</button>
       <button type="button" role="tab" id="tab-usbusb" aria-selected="false" aria-controls="dev-usbusb" tabindex="-1">usbusb (mini)</button>
       <button type="button" role="tab" id="tab-usb" aria-selected="false" aria-controls="dev-usb" tabindex="-1">usb (nano)</button>
+      <button type="button" role="tab" id="tab-dac" aria-selected="false" aria-controls="dev-dac" tabindex="-1">dac (cue)</button>
     </div>
   </section>
 
@@ -337,10 +346,99 @@
   </section>
   </div><!-- /dev-usb -->
 
+  <div id="dev-dac" role="tabpanel" aria-labelledby="tab-dac" hidden>
+  <section>
+    <h2>Build a jank dac</h2>
+    <p>The jank dac is a cue box for the Digitone II: Jank is the DN2's USB host and plays the audio it sends on a pair of headphones. With the <a href="https://w0ts.github.io/dn2-wishes/cue.html">Wishes cue mode</a> that is the cue: a track you take out of the main mix to hear it first. The DN2's cue knobs (MIX, VOL) set what you hear; the box has no controls. Inside: an ESP32-S3-N16R8 MINI board face down and Adafruit's TLV320DAC3100 headphone DAC face up, back to back on their header pins, one wire between them.</p>
+    <div class="msg warn"><b>First unit</b> It plays the Digitone II (2026-12-11), with some glitches still being looked into. The box has not been printed yet, and its heights are estimates. The DAC is in the firmware on <code>main</code>, not in a release yet.</div>
+  </section>
+
+  <section id="dac-need">
+    <h2>What you need</h2>
+    <table>
+      <tr><th>What</th><th>Where</th><th>Notes</th></tr>
+      <tr><td><b>ESP32-S3-N16R8 MINI</b></td><td></td><td>The small ESP32-S3 board with 16 MB flash, 8 MB PSRAM and one USB-C, 22.4 x 32.6 mm, two outer pin columns 0.8" apart.</td></tr>
+      <tr><td><b>Adafruit TLV320DAC3100 I2S DAC</b> (product 6309)</td><td><a href="https://www.adafruit.com/product/6309">Adafruit</a></td><td>The headphone jack is on it. Its two header strips (10 and 8 pins) join the two boards.</td></tr>
+      <tr><td><b>A short thin wire</b></td><td></td><td>For SCL: 1.6 mm thick at most, insulation included (the box has a channel for it).</td></tr>
+      <tr><td><b>A powered USB hub</b></td><td></td><td>The jank dac is the host: it powers nothing itself. Its USB-C goes to the hub, the Digitone II into the hub, and the hub powers the jank dac back through that cable.</td></tr>
+      <tr><td><b>The printed box</b></td><td><a href="#dac-case">below</a></td><td>Two parts, snapped together.</td></tr>
+      <tr><td><b>A USB-C data cable</b></td><td></td><td>For the install from a computer.</td></tr>
+    </table>
+  </section>
+
+  <section id="dac-wire" class="dacmap">
+    <h2>Wire it: 12 pins and one wire</h2>
+    <p>The DAC's two headers are 0.8" apart, and so are the N16R8's outer pin columns. The N16R8 goes face down and the DAC face up, backs together. The 10-pin header drops into the N16R8's VIN column, the 8-pin edge into the column on the far side. Twelve pins go in, six are pulled out of the strips, and one wire carries SCL to IO18.</p>
+    <svg id="dac-top" viewBox="0 0 860 620" role="img" aria-label="Top view of the stack: the DAC face up over the N16R8 face down. The 10-pin header sits on the column VIN, GND, 3v3, IO21, IO17, IO15, IO13, IO11, IO9, IO7; the 8-pin edge on the column IO37, IO38, IO40, IO41, IO42, IO45, IO5, IO2. Green pins go in, red are pulled out, and a blue wire runs from the DAC's SCL to IO18."></svg>
+    <p class="note">To scale, seen from above with the N16R8's USB-C at the bottom. The N16R8 is face down, so its columns are mirrored compared with its own pinout drawing.</p>
+    <ul class="key">
+      <li><i class="dot" style="background:var(--in)"></i>pin goes in</li>
+      <li><i class="dot" style="background:var(--cut)"></i>pull the pin out of the strip</li>
+      <li><i class="dot" style="background:var(--wire)"></i>the SCL wire</li>
+      <li><i class="dot" style="border:3px dashed var(--pwr)"></i>N16R8 hole left empty</li>
+      <li><i class="dot" style="background:#6b7280"></i>N16R8 pad under the DAC, unused</li>
+    </ul>
+    <h3>Line them up</h3>
+    <ol>
+      <li><b>VIN on VIN.</b> The DAC's VIN pin goes in the N16R8's VIN hole, the last of its column at the USB-C end; GND follows on GND. The 10-pin header ends at SPK+ on IO7: IO0 stays empty.</li>
+      <li><b>The 8-pin edge sits high.</b> On the far column the DAC's MIC pin is straight across from SPK+ (on IO2), so IO3 at the top stays empty; the edge ends at BIAS (on IO37), which leaves IO34 and IO47 empty at the USB-C end.</li>
+      <li><b>Both edges end level</b> at the top, one hole below the N16R8's top row. If they sit one hole apart, or VIN is not on VIN, the DAC is turned the wrong way: turn it end to end.</li>
+    </ol>
+    <table>
+      <tr><th>DAC (10-pin)</th><th>N16R8</th><th></th></tr>
+      <tbody id="dac-t3"></tbody>
+    </table>
+    <table>
+      <tr><th>DAC (8-pin)</th><th>N16R8</th><th></th></tr>
+      <tbody id="dac-t1"></tbody>
+    </table>
+    <h3>Build it</h3>
+    <ol>
+      <li><b>Pull six pins</b>: <span class="cut">SCL, SPK−, SPK+</span> out of the 10-pin strip and <span class="cut">BIAS, HPR, HPL</span> out of the 8-pin strip. Pull them rather than clip them: a stub could touch the pad under it.</li>
+      <li><b>Dry fit</b>: the boards back to back, all 12 pins in their holes.</li>
+      <li><b>Keep the header's plastic between the boards</b>: it makes a 2.5 mm gap that insulates the two backs (the box is drawn for it). Solder the pins on both boards, and trim them: at most 3 mm under the N16R8 and 2.5 mm over the DAC.</li>
+      <li><b>The SCL wire</b> from the DAC's <span class="w">SCL</span> hole to the N16R8's <span class="w">IO18</span> pad. Take it round the N16R8's USB-C end: looking at the N16R8's parts with the USB-C at the top, it passes on the right of the USB-C, at least 2.7 mm from the socket's side, where the box has its channel. Closer in, the cable's plug would press on it.</li>
+      <li><b>The PH2.0 speaker socket stays empty</b>: headphones go in the jack.</li>
+    </ol>
+    <p class="note">Why those six pins come out: SCL would land on 3v3, SPK± carry the speaker amplifier's 5 V, BIAS would land on IO37 (a PSRAM line), HPR on IO45 (a boot strapping pin), and HPL would put audio on IO5. The jack is wired on the DAC board itself, so pulling HPL and HPR loses nothing. RST lands on IO42, which the firmware drives.</p>
+  </section>
+
+  <section id="dac-case">
+    <h2>Print the box</h2>
+    <p>Two parts: the <b>base</b> (the floor, the USB-C end, the long walls and the ledges the DAC rests on) and the <b>lid</b> (the top and the jack-end wall, with four tabs that snap into the walls and hold the DAC down). The stack drops into the base, USB-C first; the lid's end wall comes down over the jack. Openings: the USB-C and the jack. In grey plastic the floor under the board's LEDs is thin enough to let their light through.</p>
+    <div class="pics">
+      <img src="img/dac/case-exploded.webp" alt="The box taken apart, rendered: the lid above, the stack in the base, the USB-C opening in the base's end wall" width="1400" height="900" loading="lazy">
+      <img src="img/dac/case-closed-jack.webp" alt="The closed box, rendered, from the jack end: the slot in the lid's end wall where the headphone jack comes out" width="1400" height="900" loading="lazy">
+    </div>
+    <div class="pics">
+      <img src="img/dac/case-closed-usb.webp" alt="The closed box, rendered, from the USB-C end: the opening for the cable's plug" width="1400" height="900" loading="lazy">
+      <img src="img/dac/case-assembly.webp" alt="The base with the lid drawn see-through, rendered: the ledges along both long walls and the snap grooves" width="1400" height="900" loading="lazy">
+    </div>
+    <h3>STLs</h3>
+    <ul>
+      <li><a href="https://github.com/w0ts/jank/raw/main/hardware/dac-case/stl/dac_case_base.stl"><code>dac_case_base.stl</code></a>: floor down.</li>
+      <li><a href="https://github.com/w0ts/jank/raw/main/hardware/dac-case/stl/dac_case_lid.stl"><code>dac_case_lid.stl</code></a>: top down.</li>
+    </ul>
+    <p>No supports. Grey PLA or PETG, 0.2 mm layers, and 3 bottom layers or fewer (the LED window is the floor's first 0.6 mm). Outside: 29.3 x 38.9 x 19.9 mm. The source is <a href="https://github.com/w0ts/jank/blob/main/hardware/dac-case/dac_case.scad"><code>dac_case.scad</code></a> (OpenSCAD); <a href="https://github.com/w0ts/jank/blob/main/hardware/dac-case/README.md">its README</a> lists the sizes to measure on your boards before printing, and how to make the STLs again.</p>
+  </section>
+
+  <section id="dac-firmware">
+    <h2>The firmware</h2>
+    <ol>
+      <li><b>Install Jank</b> on the <a href="install.html">Install</a> page, the N16R8 on a computer (a new board: hold its BOOT button while plugging it in).</li>
+      <li><b>Update it to a build of <code>main</code></b>: <code>make flash</code> in <a href="https://github.com/w0ts/jank">the source</a>. The release does not have the DAC yet. The firmware finds out by itself that it runs on the N16R8.</li>
+      <li><b>Check the DAC</b>, still on the computer: <code>python scripts/ctl.py status</code> says <code>dac=found</code>. <code>absent</code>: the DAC did not answer; look at SDA, the SCL wire and VIN.</li>
+      <li><b>Set it to USB host</b>: <b>Set USB host over USB MIDI</b> in the Install page's next steps, or <code>python scripts/ctl.py set usb host</code>.</li>
+      <li><b>Plug it in</b>: the jank dac into the powered hub, the Digitone II into the hub, headphones into the jack. On the DN2: Wishes v1.0.1 or later; it switches itself to USB CUE (<a href="https://w0ts.github.io/dn2-wishes/cue.html">the cue page</a> has the keys).</li>
+    </ol>
+    <p>The volume is the DN2's: its cue VOL knob scales what it sends, and the DAC plays at a fixed level. Turn VOL down before the first listen.</p>
+  </section>
+  </div><!-- /dev-dac -->
+
 </main>
 <script>
-// in-page tabs, each tab list on its own: the three devices, and inside the moaudius the two ways to have its board
-// made. The address picks: #moaudius / #usbusb / #usb a device, #full / #hand a way (its device too), and any other
+// in-page tabs, each tab list on its own: the four devices, and inside the moaudius the two ways to have its board
+// made. The address picks: #moaudius / #usbusb / #usb / #dac a device, #full / #hand a way (its device too), and any other
 // #id opens the tabs that hold it (#together, #usbusb-firmware...).
 (() => {
   const lists = [...document.querySelectorAll('[role="tablist"]')].map((l) => [...l.querySelectorAll('[role="tab"]')]);
@@ -384,6 +482,60 @@
     const a = e.target.closest('a[href^="#"]');
     if (a) { const el = document.getElementById(a.getAttribute("href").slice(1)); if (el) reveal(el); }
   });
+})();
+</script>
+<script>
+// the jank dac's wiring drawing and pin tables, to scale (mm x s): the N16R8 face down, the DAC face up over it, rotated 90 degrees
+// (docs/dn2-dac.md, "The back-to-back stack"; hardware/dac-case uses the same frame)
+(() => {
+  const s = 16, ox = 250, oy = 44, X = (m) => ox + m * s, Y = (m) => oy + m * s;
+  const row = (i) => 5.54 + 2.54 * i;
+  const RO = ["IO3", "IO2", "IO5", "IO45", "IO42", "IO41", "IO40", "IO38", "IO37", "IO34", "IO47"];
+  const RI = ["IO1", "IO4", "IO6", "TX", "RX", "IO46", "IO39", "IO36", "IO35", "IO33", "IO48"];
+  const LI = ["EN", "IO8", "IO10", "IO12", "IO14", "IO16", "IO18", "IO26", "3v3", "GND", "VIN"];
+  const LO = ["IO0", "IO7", "IO9", "IO11", "IO13", "IO15", "IO17", "IO21", "3v3", "GND", "VIN"];
+  const cols = [[1.0, RO], [3.57, RI], [18.84, LI], [21.4, LO]];
+  const J3 = [["VIN", 1], ["GND", 1], ["SCL", 0], ["SDA", 1], ["DIN", 1], ["WSEL", 1], ["BCK", 1], ["MCLK", 1], ["SPK−", 0], ["SPK+", 0]];
+  const J1 = [["BIAS", 0], ["AIN1", 1], ["AIN2", 1], ["IO", 1], ["RST", 1], ["HPR", 0], ["HPL", 0], ["MIC", 1]];
+  const why = { SCL: "pull: on 3v3, wired to IO18", "SPK−": "pull: speaker 5 V", "SPK+": "pull: speaker 5 V", BIAS: "pull: IO37 is PSRAM",
+    HPR: "pull: IO45 is a strapping pin", HPL: "pull: audio onto IO5", RST: "in: the firmware drives it", MIC: "in, unused", AIN1: "in, unused",
+    AIN2: "in, unused", IO: "in, unused", MCLK: "in: held low" };
+  const d2x = (yd) => 21.4 - (yd - 2.54), d2y = (xd) => row(10) - (xd - 1.905);
+  let g = `<rect x="${X(0)}" y="${Y(0)}" width="${22.4 * s}" height="${31.96 * s}" rx="14" fill="#0b0b0c"/>`;
+  g += `<rect x="${X(9)}" y="${Y(31.56)}" width="${4.4 * s}" height="${1.6 * s}" rx="6" fill="#c9ced6"/><text x="${X(11.2)}" y="${Y(31.96) + 44}" text-anchor="middle" font-size="12" fill="currentColor">USB-C (underneath)</text>`;
+  for (const [x, arr] of cols) arr.forEach((n, i) => { g += `<circle cx="${X(x)}" cy="${Y(row(i))}" r="12" fill="#4b5058"/>`; });
+  const dx0 = d2x(25.4), dy0 = d2y(31.75);
+  g += `<rect x="${X(dx0)}" y="${Y(dy0)}" width="${25.4 * s}" height="${31.75 * s}" rx="12" fill="#1d3a8a" fill-opacity=".72" stroke="#8fb0ff" stroke-width="2"/>`;
+  g += `<text x="${X(11.2)}" y="${Y(0) - 12}" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">DAC face up on top · N16R8 face down under it</text>`;
+  const jx = d2x(16.83), jy = d2y(24.70);
+  g += `<rect x="${X(jx - 3)}" y="${Y(jy - 3.5)}" width="${6 * s}" height="${7 * s}" rx="5" fill="#3a4252"/><text x="${X(jx)}" y="${Y(jy) + 4}" text-anchor="middle" font-size="11" fill="#e8ebf0">jack</text>`;
+  const ux = d2x(10.54), uy = d2y(13.84);
+  g += `<rect x="${X(ux - 2)}" y="${Y(uy - 2)}" width="${4 * s}" height="${4 * s}" rx="3" fill="#0d1016"/><text x="${X(ux)}" y="${Y(uy) + 4}" text-anchor="middle" font-size="9" fill="#9aa3ae">TLV320</text>`;
+  const px = d2x(9.02), py = d2y(26.73);
+  g += `<rect x="${X(px - 3)}" y="${Y(py - 1.6)}" width="${6 * s}" height="${3.2 * s}" rx="3" fill="#e5e7eb"/><text x="${X(px)}" y="${Y(py) + 4}" text-anchor="middle" font-size="9" fill="#15181d">PH2.0 empty</text>`;
+  const lx = (side) => (side > 0 ? X(23.94) + 14 : X(-1.46) - 14), anc = (side) => (side > 0 ? "start" : "end");
+  const pin = (x, i, name, ok, side, pad) => {
+    const cx = X(x), cy = Y(row(i)), c = ok ? "var(--in)" : "var(--cut)";
+    let o = ok ? `<rect x="${cx - 8}" y="${cy - 8}" width="16" height="16" rx="2" fill="#c9a44c" stroke="${c}" stroke-width="3"/>`
+      : `<circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="#c9a44c" stroke-width="2"/><path d="M${cx - 7} ${cy - 7}l14 14M${cx + 7} ${cy - 7}l-14 14" stroke="${c}" stroke-width="3" stroke-linecap="round"/>`;
+    const label = side > 0 ? `${name} ${ok ? "→" : "✕"} ${pad}` : `${pad} ${ok ? "←" : "✕"} ${name}`;
+    return o + `<text x="${lx(side)}" y="${cy + 5}" text-anchor="${anc(side)}" font-size="13" font-weight="600" fill="${c}">${label}</text>`;
+  };
+  J3.forEach(([n, ok], k) => { g += pin(21.4, 10 - k, n, ok, 1, LO[10 - k]); });
+  J1.forEach(([n, ok], j) => { g += pin(1.0, 8 - j, n, ok, -1, RO[8 - j]); });
+  const empty = (x, i, side, pad) => `<circle cx="${X(x)}" cy="${Y(row(i))}" r="12" fill="var(--hole)" stroke="var(--pwr)" stroke-width="3" stroke-dasharray="4 3"/>`
+    + `<text x="${lx(side)}" y="${Y(row(i)) + 5}" text-anchor="${anc(side)}" font-size="13" font-weight="600" fill="var(--pwr)">${side > 0 ? `no pin · ${pad} empty` : `${pad} empty · no pin`}</text>`;
+  g += empty(21.4, 0, 1, LO[0]) + empty(1.0, 0, -1, RO[0]) + empty(1.0, 9, -1, RO[9]) + empty(1.0, 10, -1, RO[10]);
+  g += `<text x="${X(-1.46) - 14}" y="${Y(row(10)) + 30}" text-anchor="end" font-size="12" fill="var(--pwr)">2 empty at the USB end</text>`;
+  const a = [X(21.4), Y(row(8))], b = [X(18.84), Y(row(6))];
+  const curve = `M${a[0]} ${a[1]} C${a[0] - 30} ${a[1]},${b[0] - 6} ${b[1] + 34},${b[0]} ${b[1]}`;
+  g += `<path d="${curve}" fill="none" stroke="var(--hole)" stroke-width="9" stroke-linecap="round"/>`
+    + `<path d="${curve}" fill="none" stroke="var(--wire)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="9 5"/>`
+    + `<circle cx="${b[0]}" cy="${b[1]}" r="9" fill="var(--wire)"/><text x="${b[0] - 14}" y="${b[1] + 5}" text-anchor="end" font-size="12" font-weight="600" fill="#bcd4ff">IO18</text>`;
+  document.getElementById("dac-top").innerHTML = g;
+  const tr = (n, ok, pad) => `<tr><td><b>${n}</b></td><td>${pad}</td><td class="${ok ? "in" : "cut"}">${why[n] || (ok ? "in" : "pull")}</td></tr>`;
+  document.getElementById("dac-t3").innerHTML = J3.map(([n, ok], k) => tr(n, ok, LO[10 - k])).join("");
+  document.getElementById("dac-t1").innerHTML = J1.map(([n, ok], j) => tr(n, ok, RO[8 - j])).join("");
 })();
 </script>
 </body>

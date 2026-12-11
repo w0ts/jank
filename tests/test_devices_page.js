@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The Devices page (site/devices.html, published as devices.html): the three devices (in-page tabs), the jank moaudius's build. Its tab in the site's header, the
+// The Devices page (site/devices.html, published as devices.html): the four devices (in-page tabs), the jank moaudius's build. Its tab in the site's header, the
 // work-in-progress warning at the top, no noindex, the two ways to have the board made (two in-page tabs), every picture
 // shown exists and every picture in site/img/moaudius/ is shown, alt texts, the download links name files that exist on
 // main, the hand-solder table equals fab/default/hand.csv, and the photos still to come are listed.
@@ -60,20 +60,28 @@ ok(html.includes('hardware/jank-moaudius/case/box2.scad'), 'the case section lin
 ok(!/box-shell|box-lid|box\.scad/.test(html), 'no file of the old box (box.scad: shell and lid) is named');
 ok(html.includes('href="https://www.waveshare.com/esp32-s3-lcd-2.htm"'), "the LCD-2 links Waveshare's own page");
 
-// the three devices: the first in-page tab list, moaudius first and open, each tab with its panel
+// the four devices: the first in-page tab list, moaudius first and open, each tab with its panel
 const devlist = html.match(/<div[^>]*role="tablist"[^>]*aria-label="Which device"[^>]*>([\s\S]*?)<\/div>/);
 ok(devlist && html.indexOf(devlist[0]) < html.indexOf('aria-label="How the board is made"'), 'the device tab list comes first');
 const devs = [...devlist[1].matchAll(/<button[^>]*role="tab"[^>]*aria-controls="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)].map(m => ({ id: m[1], text: m[2], sel: /aria-selected="true"/.test(m[0]) }));
-ok(devs.map(d => d.text).join('|') === 'moaudius|usbusb (mini)|usb (nano)', 'the three device tabs, in order');
-ok(devs.map(d => d.sel).join() === 'true,false,false', 'moaudius starts selected');
+ok(devs.map(d => d.text).join('|') === 'moaudius|usbusb (mini)|usb (nano)|dac (cue)', 'the four device tabs, in order');
+ok(devs.map(d => d.sel).join() === 'true,false,false,false', 'moaudius starts selected');
 const devPanel = id => { const i = html.indexOf(`<div id="${id}" role="tabpanel"`); ok(i > 0, `device panel ${id}`); return html.slice(i, html.indexOf(`<!-- /${id} -->`, i)); };
-const [pMo, pUU, pU] = devs.map(d => devPanel(d.id));
-ok(!/<div id="dev-moaudius"[^>]*hidden/.test(html) && /<div id="dev-usbusb"[^>]*hidden/.test(html) && /<div id="dev-usb"[^>]*hidden/.test(html), 'only the moaudius panel shows at first');
+const [pMo, pUU, pU, pD] = devs.map(d => devPanel(d.id));
+ok(!/<div id="dev-moaudius"[^>]*hidden/.test(html) && /<div id="dev-usbusb"[^>]*hidden/.test(html) && /<div id="dev-usb"[^>]*hidden/.test(html)
+  && /<div id="dev-dac"[^>]*hidden/.test(html), 'only the moaudius panel shows at first');
 ok(pMo.includes('id="order"') && pMo.includes('id="together"') && pMo.includes('id="firmware"'), 'the moaudius build is in its panel');
 for (const id of ['1005006987905528', '1005006955083287', '1005009174100984']) ok(pUU.includes(`https://www.aliexpress.com/item/${id}.html`), `usbusb: part ${id} linked`);
 ok(/TYPE C PD 60W/.test(pUU) && /C-Type-c/.test(pUU), 'usbusb: the colours to pick');
 ok(pU.includes('https://www.aliexpress.com/item/1005006987905528.html') && !pU.includes('1005006955083287'), 'usb: the XIAO, no hub');
 ok(pUU.includes('install.html?flavour=jank-dn2-launchpadx'), 'usbusb: the Wishes controller flavour of the installer');
+// the jank dac (cue): the Wishes cue page, the DAC's own page, both STLs and the box's source, every picture of site/img/dac/ shown, the wiring drawing
+ok(pD.includes('https://w0ts.github.io/dn2-wishes/cue.html'), 'dac: links the Wishes cue page');
+ok(pD.includes('https://www.adafruit.com/product/6309'), "dac: the DAC links Adafruit's page");
+for (const f of ['stl/dac_case_base.stl', 'stl/dac_case_lid.stl']) ok(raw.has('hardware/dac-case/' + f), `dac: a download link to ${f}`);
+ok(pD.includes('hardware/dac-case/dac_case.scad'), 'dac: the box section links dac_case.scad');
+for (const f of fs.readdirSync(path.join(root, 'site', 'img', 'dac'))) ok(pD.includes(`src="img/dac/${f}"`), `dac: site/img/dac/${f} is shown`);
+ok(pD.includes('id="dac-top"') && pD.includes('id="dac-t3"') && pD.includes('id="dac-t1"'), 'dac: the wiring drawing and its two pin tables');
 
 // the moaudius's two ways: an in-page tab list with two tabs, each with its panel and its folder's files
 const tablist = html.match(/<div[^>]*role="tablist"[^>]*aria-label="How the board is made"[^>]*>([\s\S]*?)<\/div>/);
