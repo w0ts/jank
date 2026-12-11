@@ -29,6 +29,8 @@
 #include "jank_dacring.h"
 #include "jank_dacvol.h"
 #include "jank_tlvdac.h"
+#include "jank_hostdiag.h"
+#include "usb_host_mode.h"                /* g_hostdiag: the host record that `diag` prints */
 
 #define BLOCK 64u                          /* frames an I2S write (1.33 ms) and a DMA buffer */
 #define DMA_BUFS 4u                        /* 5.3 ms of DMA buffering: 4 x 64 x 8 B = 2 KB internal */
@@ -209,16 +211,37 @@ static int codec_init(void)
 /* one block into s_block: from the ring when playing, else the fade / zeros; the state changes on the ring's fill */
 static void fill_block(void)
 {
+    int under_now = 0;
     portENTER_CRITICAL(&s_mux);
     if (s_playing) {
         uint32_t under = s_ring.underruns;
         jdr_pull(&s_ring, s_block, BLOCK);
-        if (s_ring.underruns != under)
+        if (s_ring.underruns != under) {
             s_playing = 0;                   /* the block ends in the fade: refill to the target before playing again */
+            under_now = 1;
+        }
     } else {
         jdr_fade(&s_ring, s_block, BLOCK);
     }
     portEXIT_CRITICAL(&s_mux);
+    if (under_now)
+        jhd_dac_under(&g_hostdiag, (uint32_t)(esp_timer_get_time() / 1000));   /* when: to set against what the User heard */
+}
+
+/* the ring's counters into the host record (`diag`, live over Wi-Fi while hosting), twice a second */
+static void record_counters(uint32_t now_ms)
+{
+    static uint32_t at_ms;
+    if (now_ms - at_ms < 500u)
+        return;
+    at_ms = now_ms;
+    portENTER_CRITICAL(&s_mux);
+    g_hostdiag.dac_drop = s_ring.trims_drop;
+    g_hostdiag.dac_insert = s_ring.trims_insert;
+    g_hostdiag.dac_overrun = s_ring.overrun_frames;
+    portEXIT_CRITICAL(&s_mux);
+    g_hostdiag.dac_i2c_err = s_i2c_errors;
+    g_hostdiag.dac_i2s_err = s_i2s_errors;
 }
 
 /* between blocks: start playing at the target fill (unmuting first), mute after a gap, the level when it changed */
@@ -239,6 +262,7 @@ static void housekeeping(uint32_t *vol_at_ms)
         set_mute(1);
         return;
     }
+    record_counters(now_ms);
     if (!s_muted && s_want_cc != s_applied_cc && now_ms - *vol_at_ms >= VOL_STEP_MS) {
         *vol_at_ms = now_ms;
         apply_level(jdv_step(s_applied_cc, s_want_cc));
@@ -357,6 +381,7 @@ esp_err_t dn2dac_probe(void)
 
 int dn2dac_present(void) { return s_present; }
 int dn2dac_up(void) { return s_up; }
+int dn2dac_playing(void) { return s_up && !s_muted; }
 
 void dn2dac_push(const uint8_t *packet, size_t bytes)
 {

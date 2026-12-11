@@ -12,7 +12,7 @@
 
 #define JHD_DEVS 4u                    /* as many as usb_midi_host.c has slots */
 #define JHD_NAME_MAX 23u               /* as JK_USB_NAME_MAX */
-#define JHD_VERSION 28u             /* the record's layout: a saved record of another version is not read (28: the Digitone stream's sample peak; 27: the clock RANGE answer; 26: what the audio worker parsed; 25: the live-control request rate; 24: the Digitone audio's steps; 23: the JANK page and LINK MODE (stage 9); 22: the rt_ counters; 2: the memory numbers; 3: lib_devs; 4: hprt; 5: filter;
+#define JHD_VERSION 29u             /* the record's layout: a saved record of another version is not read (29: the headphone DAC's counters; 28: the Digitone stream's sample peak; 27: the clock RANGE answer; 26: what the audio worker parsed; 25: the live-control request rate; 24: the Digitone audio's steps; 23: the JANK page and LINK MODE (stage 9); 22: the rt_ counters; 2: the memory numbers; 3: lib_devs; 4: hprt; 5: filter;
                                           21: the transport and chain counters (stage 8); 20: the Session page's pattern counters; 19: the fail_dma numbers; 18: the mixer counters; 17: the scale sync; 16: live_msgs_sent, live_msg_ok; 15: the playhead's source (head_); 14: the step counters; 13: live_ignored and the dn2_ status; 12: live_reads, live_msgs; 11: the live_ fields; 10: setup_sent; 9: lp_mode, lp_reentered; 8: lights_sent; 7: programmer_acked; 6: heap_big_b, and the endpoint fields of a device: a field that fits into padding changes the layout but not the size,
                                           so the size check does not catch it: bump this with every change to struct jhd or jhd_dev) */
 
@@ -60,6 +60,7 @@ struct jhd_dev {
     char name[JHD_NAME_MAX + 1];
 };
 
+#define JHD_DAC_UNDERS 8u
 struct jhd {
     uint8_t version;                   /* JHD_VERSION */
     uint8_t stack;                     /* enum jhd_stack: what started */
@@ -146,6 +147,12 @@ struct jhd {
     uint32_t uac_t_packets, uac_t_overflows, uac_t_resets;   /* the ring's own: packets taken, overflows, restarts */
     uint8_t uac_assumed;               /* 1: no rate came from the Digitone's clock: its fixed 48 kHz was assumed (usb_uac_host.c) */
     struct jhd_dev dev[JHD_DEVS];
+    /* the headphone DAC (dn2dac.c), the User 2026-12-11 "look for glitches": its ring's underruns (an audible gap: the 4 ms
+     * buffer ran dry), when the last JHD_DAC_UNDERS happened (ms since boot, oldest first), its rate trims, the ring's overflow
+     * (frames dropped), bus errors */
+    uint32_t dac_under, dac_drop, dac_insert, dac_overrun, dac_i2c_err, dac_i2s_err;
+    uint32_t dac_under_ms[JHD_DAC_UNDERS];
+    uint8_t dac_under_n;               /* of dac_under_ms, used */
 };
 
 void jhd_init(struct jhd *d);
@@ -159,4 +166,6 @@ void jhd_push_lag(struct jhd *d, uint32_t age_us, uint32_t gap_us);
 size_t jhd_format_failure(uint8_t step, int32_t err, char *out, size_t cap);
 /* 1: n bytes at p are a record of this layout and version (what was read back from flash) */
 int jhd_valid(const void *p, size_t n);
+/* a DAC underrun at ms (since boot): counted, and kept in dac_under_ms (the last JHD_DAC_UNDERS) */
+void jhd_dac_under(struct jhd *d, uint32_t ms);
 #endif

@@ -218,6 +218,8 @@ unless the User wants more headroom for quiet headphones [O]. The class-D speake
 with `ceil` the loudest allowed code (0 = 0 dB; default proposal 12 = -6 dB, **[O] the User's headphones decide**). It is monotone and linear in code,
 which is about linear in dB where the codec's steps are 0.5 dB. Written only when it changes, sliding one cc every 10 ms toward the wanted level (`jdv_step`: VOL is read 4 times a second and would otherwise jump; the User, 2026-12-11).
 
+**Glitches (2026-12-11):** `diag` (over USB as a device: the last saved record; over Wi-Fi while hosting: live) prints `hostdiag_dac=under:N,at:<ms since boot of the last 8>,drop,insert,overrun,i2c_err,i2s_err` and `hostdiag_saves=done,held`. The host record is no longer written to flash while the DAC plays (`dn2dac_playing`): it changed with every audio packet and was written every 10 s, and a flash write stalls both cores and the PSRAM ring for longer than the DAC's ~9 ms of buffer [I: a suspected glitch source, not measured]. It is written once the audio stops (pull the DN2's cable, wait 10 s, then unpower).
+
 **Mute / unmute and pop-free sequencing**
 - Runtime mute: write 1.36 / 1.37 = 0x7F (soft-stepped), wait the soft-step time, then 0.64 = 0x0C (DAC mute). Unmute is the reverse: 0.64 = 0x00, then the volume.
 - Stream stops (DN2 unplugged, alt setting closed): I2S keeps clocking silence (the PLL needs BCLK), the ring fades to zero over ~5 ms, then the runtime mute above.

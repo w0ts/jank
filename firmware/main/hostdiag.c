@@ -20,6 +20,9 @@
 #include "soc/usb_dwc_struct.h"
 #include "jank_hostdiag.h"
 #include "usb_host_mode.h"
+#if JK_DN2_DAC
+#include "dn2dac.h"
+#endif
 
 #define NS "hostdiag"
 #define KEY "d"
@@ -61,6 +64,8 @@ static esp_err_t save(const struct jhd *d)
     return e;
 }
 
+static uint32_t s_saves, s_saves_held;   /* this boot: records written, writes held while the DAC played (`diag` hostdiag_saves=) */
+
 static void save_task(void *arg)
 {
     static struct jhd snap, saved;     /* not on the stack */
@@ -83,11 +88,18 @@ static void save_task(void *arg)
         snap.heap_big_b = big_now;
         if (bridge_is_playing())
             continue;
+#if JK_DN2_DAC
+        if (dn2dac_playing()) {        /* a flash write stalls both cores and PSRAM for longer than the DAC's 9 ms of buffer: held until the audio stops */
+            s_saves_held++;
+            continue;
+        }
+#endif
         if (have_saved && xTaskGetTickCount() - last < pdMS_TO_TICKS(MIN_GAP_MS))
             continue;
         if (save(&snap) == ESP_OK) {
             saved = snap;
             have_saved = 1;
+            s_saves++;
             last = xTaskGetTickCount();
         } else {
             ESP_LOGW(TAG, "record not saved");
@@ -245,6 +257,11 @@ size_t hostdiag_text(char *out, size_t cap)
         } else {
             len = jhd_format(&d, out, cap);
         }
+    }
+    if (len < cap) {
+        int w = snprintf(out + len, cap - len, "hostdiag_saves=done:%lu,held:%lu\n", (unsigned long)s_saves, (unsigned long)s_saves_held);
+        if (w > 0 && (size_t)w < cap - len)
+            len += (size_t)w;
     }
     len += trace_text(out + len, cap - len);
     return len + failure_text(out + len, cap - len);

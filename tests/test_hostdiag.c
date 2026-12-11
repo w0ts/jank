@@ -378,8 +378,26 @@ static void test_push_lag(void)
     CHECK(strstr(out, "hostdiag_pushlag=n:3,age_mean_us:11000,age_max_us:20000,gap_max_us:90000,gap_over50:1,dn2_waited:12\n"));
 }
 
+static void test_the_dac_line(void)
+{
+    struct jhd d;
+    char out[4096];
+    jhd_init(&d);
+    CHECK(jhd_format(&d, out, sizeof out) > 0 && strstr(out, "hostdiag_dac=under:0,at:,drop:0,insert:0,overrun:0,i2c_err:0,i2s_err:0\n"));
+    jhd_dac_under(&d, 1500);
+    jhd_dac_under(&d, 12000);
+    d.dac_drop = 3;
+    d.dac_insert = 4;
+    CHECK(jhd_format(&d, out, sizeof out) > 0 && strstr(out, "hostdiag_dac=under:2,at:1500/12000,drop:3,insert:4,"));
+    for (uint32_t i = 3; i <= 10; i++)                            /* ten in all: the last eight are kept, oldest first */
+        jhd_dac_under(&d, i * 1000u);
+    CHECK(d.dac_under == 10 && d.dac_under_n == JHD_DAC_UNDERS && d.dac_under_ms[0] == 3000 && d.dac_under_ms[7] == 10000);
+    CHECK(jhd_format(&d, out, sizeof out) > 0 && strstr(out, "under:10,at:3000/4000/5000/6000/7000/8000/9000/10000,"));
+}
+
 int main(void)
 {
+    test_the_dac_line();
     test_rate_line();
     test_empty_record();
     test_memory_line();
