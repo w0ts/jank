@@ -129,7 +129,7 @@ The setting `usb` (`set usb device|host`, the menu's USB: DEVICE / HOST later; s
   is closed`), then its claim goes ahead (up to 0.4 s later; a claim that still finds no pipe is tried again as before). The audio is opened again
   only when the Digitone is enumerated again (replug it, or restart the host): a Launchpad leaving does not start it. Channels (of the
   controller's 8): control + MIDI OUT + MIDI IN + the iso IN = 4 with the Digitone alone, 6 behind a hub (`dn2_audio_fits`, `usb_uac_host.c`).
-  Not measured on a unit.
+  Not measured on a unit. That count predates the shared control channels (below) and still counts each control pipe.
 - `status` says `usb_role`, `usb_cc` (what the cable has: `device`, `host` for a computer or a charger, `none`;
   `nochip` on the XIAO), `usb_dev=<name>,midi+audio` for each device, `usb_audio=<rate>/<channels>/<bits>`.
 
@@ -191,3 +191,26 @@ pins (a sink): USB-A gear behind an adapter does not care; USB-C gear plugged st
 **Never feed a bare XIAO's 5V pin with a computer on its USB port**: nothing separates the two supplies. The PCB adds an
 ideal diode and a firmware cut for this (`hardware/pcb/README.md`, "The power path"); that cut is not in the firmware
 yet.
+
+## Host channels (ESP-IDF patch)
+
+The S3's USB controller has 8 host channels. ESP-IDF's host driver (`components/usb/hcd_dwc.c`) gives every pipe one from
+`hcd_pipe_alloc` to `hcd_pipe_free`, so a device's control pipe (EP0) holds one for as long as the device is attached, used
+or not. A hub, a Launchpad X and a Digitone II with its audio are 9 pipes: hub control + interrupt IN, Launchpad control +
+MIDI OUT + MIDI IN, Digitone control + MIDI OUT + MIDI IN + iso audio IN. One too many.
+
+`third_party/idf-usb-shared-ctrl-chan.patch` changes that for control pipes only: a control pipe takes a channel right
+before one of its transfers starts and gives it back when none of its transfers runs any more. A control transfer that finds
+every channel taken stays queued (no error) and starts as soon as a channel is given back or a pipe is freed, oldest first.
+Endpoint characteristics changed while a control pipe has no channel (the address and the packet size set during enumeration)
+are kept and applied when it takes one. The other pipes keep a channel for their whole life as before, at most 7 of the 8 (one
+always stays for control transfers); a non-control pipe opened while control transfers hold the rest waits up to 100 ms for one
+of them to end, then fails as before (`ESP_ERR_NOT_SUPPORTED`). The 9 pipes above: 6 held, 2 for the 3 control pipes.
+
+`scripts/patch_idf_usb.sh` (run by `scripts/build.sh`) copies ESP-IDF's `components/usb` to `third_party/usb` in the build's
+tree and applies the patch there; `firmware/CMakeLists.txt` adds that folder as `EXTRA_COMPONENT_DIRS`, and a component of the
+same name there takes the place of ESP-IDF's own. ESP-IDF itself is never edited. The patch is made against ESP-IDF v5.5.6
+and the script stops the build on any other version: a new ESP-IDF means making the patch again (diff a patched copy of
+`hcd_dwc.c` against the new one). Host test: `tests/test_hcd_ctrlchan.c` compiles the patched `hcd_dwc.c` over a simulated
+controller (`tests/hcd_ctrlchan/`) and walks every path (take, give back, wait, halt, flush, clear, STALL, address and packet
+size updates, pipe free, port reset, disconnect). Not measured on a unit yet; the Launchpad rule above is unchanged.

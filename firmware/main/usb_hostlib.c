@@ -7,9 +7,10 @@
  * - usb_host_install creates the PHY in host mode itself (usb_host.c: usb_new_phy with USB_OTG_MODE_HOST unless
  *   skip_phy_setup); the device stack (TinyUSB) is never installed in the same start (usb.c).
  * - Hubs: CONFIG_USB_HOST_HUBS_SUPPORTED (sdkconfig.usb). The S3's controller has 8 host channels (soc/esp32s3
- *   usb_dwc_cfg.h OTG_NUM_HOST_CHAN 8): each device's control pipe, a hub's interrupt pipe and every open endpoint take
- *   one, which is the real limit on what a hub can bring (e.g. a hub, a synth with MIDI + audio, a MIDI interface: 2 + 3
- *   + 2 = 7). */
+ *   usb_dwc_cfg.h OTG_NUM_HOST_CHAN 8): a hub's interrupt pipe and every open endpoint hold one for as long as they are
+ *   open, at most 7 together; a device's control pipe takes one only while a control transfer runs (ESP-IDF's usb
+ *   component patched, third_party/idf-usb-shared-ctrl-chan.patch, docs/usb.md "Host channels"). That is the real limit on
+ *   what a hub can bring (e.g. a hub, a Launchpad, a Digitone with MIDI + audio: 1 + 2 + 3 = 6 held, 2 left for control). */
 #include <string.h>
 #include "app.h"
 #include "jank_hostdiag.h"

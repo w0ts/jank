@@ -1,0 +1,326 @@
+ESP-IDF v5.5.6 components/usb/hcd_dwc.c: control pipes share the host channels (jank, docs/usb.md "Host channels").
+A control (EP0) pipe takes one of the controller's channels only while one of its transfers executes and gives it back
+when none does; a control transfer that finds no free channel stays queued and starts when one is given back or freed.
+Non-control pipes keep a channel for their whole life, at most all but one, and hcd_pipe_alloc() waits up to 100 ms
+for control pipes to give one back. Applied by scripts/patch_idf_usb.sh (patch -p1 in a copy of components/usb).
+
+--- a/hcd_dwc.c
++++ b/hcd_dwc.c
+@@ -196,11 +196,12 @@
+         uint32_t val;
+     } multi_buffer_control;
+     // HAL related
+-    usb_dwc_hal_chan_t *chan_obj;
+-    usb_dwc_hal_ep_char_t ep_char;
++    usb_dwc_hal_chan_t *chan_obj;           // Control pipes: holds a HAL channel only while one of its buffers executes (cs_flags.has_chan)
++    usb_dwc_hal_ep_char_t ep_char;          // Applied to the channel whenever one is taken
+     // Port related
+     port_t *port;                           // The port to which this pipe is routed through
+     TAILQ_ENTRY(pipe_obj) tailq_entry;      // TailQ entry for port's list of pipes
++    TAILQ_ENTRY(pipe_obj) chan_wait_entry;  // TailQ entry for port's list of control pipes waiting for a channel
+     // Pipe status/state/events related
+     hcd_pipe_state_t state;
+     hcd_pipe_event_t last_event;
+@@ -210,7 +211,9 @@
+             uint32_t waiting_halt: 1;
+             uint32_t pipe_cmd_processing: 1;
+             uint32_t has_urb: 1;            // Indicates there is at least one URB either pending, in-flight, or done
+-            uint32_t reserved29: 29;
++            uint32_t has_chan: 1;           // The pipe holds a HAL channel (always for non-control pipes)
++            uint32_t chan_waiting: 1;       // Control pipe: in the port's chan_wait_tailq, a filled buffer waits for a channel
++            uint32_t reserved27: 27;
+         };
+         uint32_t val;
+     } cs_flags;
+@@ -231,6 +234,9 @@
+     TAILQ_HEAD(tailhead_pipes_queued, pipe_obj) pipes_active_tailq;
+     int num_pipes_idle;
+     int num_pipes_queued;
++    // Channel sharing: control pipes take a channel only while a buffer executes; those that found none wait here
++    TAILQ_HEAD(tailhead_pipes_chan_wait, pipe_obj) chan_wait_tailq;
++    int num_chans_non_ctrl;                 // Channels held by non-control pipes (for their whole life)
+     // Port status, state, and events
+     hcd_port_state_t state;
+     usb_speed_t speed;
+@@ -673,6 +679,101 @@
+  */
+ static bool _internal_pipe_event_notify(pipe_t *pipe, bool from_isr);
+ 
++// ------------------------------------------------ Channel Sharing ----------------------------------------------------
++
++/*
++Control pipes share the HAL channels: a control pipe takes a channel right before one of its buffers executes and gives it
++back as soon as none executes (the buffer is done and the pipe's next buffer, if any, could not be started). A control
++pipe whose buffer must start while every channel is taken waits in the port's chan_wait_tailq (its URB stays queued, no
++error) and is started the moment any channel is given back or freed. Non-control pipes keep their channel from
++hcd_pipe_alloc() to hcd_pipe_free() as before; they may hold at most all channels but one, so that control transfers
++can always proceed.
++
++All of the following must be called from within a critical section (task or ISR).
++*/
++
++#define HCD_PIPE_SHARES_CHAN(pipe)      ((pipe)->ep_char.type == USB_DWC_XFER_TYPE_CTRL)
++#define HCD_CHAN_ALLOC_WAIT_MS          100     // How long hcd_pipe_alloc() waits for control pipes to give a channel back
++
++static inline bool _port_has_free_chan(port_t *port)
++{
++    return port->hal->channels.num_allocated < (int)port->hal->constant_config.chan_num_total;
++}
++
++/**
++ * @brief Take a HAL channel for a pipe and apply the pipe's endpoint characteristics to it
++ *
++ * @param pipe Pipe object (with no channel)
++ * @return true A channel was taken
++ * @return false No free channel
++ */
++static bool _pipe_chan_take(pipe_t *pipe)
++{
++    port_t *port = pipe->port;
++    assert(!pipe->cs_flags.has_chan);
++    if (!usb_dwc_hal_chan_alloc(port->hal, pipe->chan_obj, (void *)pipe)) {
++        return false;
++    }
++    // The channel was free: a pending interrupt bit of that index read earlier in this ISR (if in one) is stale. The
++    // channel's interrupts were just cleared by usb_dwc_hal_chan_alloc(), so drop the bit instead of decoding nothing
++    port->hal->channels.chan_pend_intrs_msk &= ~(1U << pipe->chan_obj->flags.chan_idx);
++    usb_dwc_hal_chan_set_ep_char(port->hal, pipe->chan_obj, &pipe->ep_char);
++    pipe->cs_flags.has_chan = 1;
++    return true;
++}
++
++/**
++ * @brief Remove a control pipe from the port's list of pipes waiting for a channel (if it is in it)
++ *
++ * @param pipe Pipe object
++ */
++static void _pipe_chan_wait_cancel(pipe_t *pipe)
++{
++    if (pipe->cs_flags.chan_waiting) {
++        TAILQ_REMOVE(&pipe->port->chan_wait_tailq, pipe, chan_wait_entry);
++        pipe->cs_flags.chan_waiting = 0;
++    }
++}
++
++/**
++ * @brief Start the buffers of control pipes that wait for a channel, oldest first, while there are free channels
++ *
++ * Waiting pipes that can no longer execute (halted, no buffer to execute, no device) leave the list without a channel.
++ *
++ * @param port Port object
++ */
++static void _port_chan_waiters_start(port_t *port)
++{
++    pipe_t *pipe;
++    while ((pipe = TAILQ_FIRST(&port->chan_wait_tailq)) != NULL) {
++        bool can_start = (pipe->state == HCD_PIPE_STATE_ACTIVE) && port->flags.conn_dev_ena && _buffer_can_exec(pipe);
++        if (can_start && !_port_has_free_chan(port)) {
++            break;
++        }
++        _pipe_chan_wait_cancel(pipe);
++        if (can_start) {
++            _buffer_exec(pipe);    // Takes one of the free channels
++        }
++    }
++}
++
++/**
++ * @brief Give back a control pipe's channel if none of its buffers executes, then start waiting control pipes
++ *
++ * The channel must not be active (i.e., the HAL channel was halted or marked halted)
++ *
++ * @param pipe Pipe object
++ */
++static void _pipe_chan_give_back_if_idle(pipe_t *pipe)
++{
++    if (!HCD_PIPE_SHARES_CHAN(pipe) || !pipe->cs_flags.has_chan || pipe->multi_buffer_control.buffer_is_executing) {
++        return;
++    }
++    usb_dwc_hal_chan_free(pipe->port->hal, pipe->chan_obj);
++    pipe->cs_flags.has_chan = 0;
++    _port_chan_waiters_start(pipe->port);
++}
++
+ // ----------------------------------------------- Interrupt Handling --------------------------------------------------
+ 
+ // ------------------- Internal Event ----------------------
+@@ -903,6 +1004,9 @@
+         abort();
+         break;
+     }
++    // A control pipe with no buffer executing any more gives its channel to a waiting control pipe (or back to the pool).
++    // chan_obj must not be used after this
++    _pipe_chan_give_back_if_idle(pipe);
+     return event;
+ }
+ 
+@@ -1301,7 +1405,9 @@
+     (void) 0;  // clang doesn't allow variable declarations after labels
+     pipe_t *pipe;
+     TAILQ_FOREACH(pipe, &port->pipes_idle_tailq, tailq_entry) {
+-        usb_dwc_hal_chan_set_ep_char(port->hal, pipe->chan_obj, &pipe->ep_char);
++        if (pipe->cs_flags.has_chan) {  // A control pipe without a channel gets its ep_char when it takes one
++            usb_dwc_hal_chan_set_ep_char(port->hal, pipe->chan_obj, &pipe->ep_char);
++        }
+     }
+     CACHE_SYNC_FRAME_LIST(port->frame_list);
+ exit:
+@@ -1398,6 +1504,8 @@
+     port_t *port_obj = s_hcd_obj->port_obj[port_number];
+     TAILQ_INIT(&port_obj->pipes_idle_tailq);
+     TAILQ_INIT(&port_obj->pipes_active_tailq);
++    TAILQ_INIT(&port_obj->chan_wait_tailq);
++    port_obj->num_chans_non_ctrl = 0;
+     port_obj->state = HCD_PORT_STATE_NOT_POWERED;
+     port_obj->last_event = HCD_PORT_EVENT_NONE;
+     port_obj->callback = port_config->callback;
+@@ -1777,6 +1885,13 @@
+         ret = ESP_OK;
+         goto exit;
+     }
++    // A control pipe without a channel has no buffer executing: it stops waiting for one (if it was) and is halted
++    if (!pipe->cs_flags.has_chan) {
++        _pipe_chan_wait_cancel(pipe);
++        pipe->state = HCD_PIPE_STATE_HALTED;
++        ret = ESP_OK;
++        goto exit;
++    }
+     // If the pipe's port is invalid, we just mark the pipe as halted without needing to halt the underlying channel
+     if (pipe->port->flags.conn_dev_ena // Skip halting the underlying channel if the port is invalid
+             && !usb_dwc_hal_chan_request_halt(pipe->chan_obj)) {   // Check if the channel is already halted
+@@ -1789,6 +1904,8 @@
+         // We are already halted, just need to update the state
+         usb_dwc_hal_chan_mark_halted(pipe->chan_obj);
+         pipe->state = HCD_PIPE_STATE_HALTED;
++        // A control pipe gives the channel back unless a buffer is still marked executing (port error: the flush does it)
++        _pipe_chan_give_back_if_idle(pipe);
+     }
+     ret = ESP_OK;
+ exit:
+@@ -1808,6 +1925,8 @@
+     bool call_pipe_cb;
+     // Flush any filled buffers
+     call_pipe_cb = _buffer_flush_all(pipe, canceled);
++    // No buffer executes any more: a control pipe gives its channel back
++    _pipe_chan_give_back_if_idle(pipe);
+     // Move all URBs from the pending tailq to the done tailq
+     if (pipe->num_urb_pending > 0) {
+         // Process all remaining pending URBs
+@@ -1934,22 +2053,45 @@
+     pipe->callback_arg = pipe_config->callback_arg;
+     pipe->context = pipe_config->context;
+ 
+-    // Allocate channel
++    // Allocate channel (a control pipe takes one only while a transfer executes: none now)
+     HCD_ENTER_CRITICAL();
+     if (!port->initialized || !port->flags.conn_dev_ena) {
+         HCD_EXIT_CRITICAL();
+         ret = ESP_ERR_INVALID_STATE;
+         goto err;
+     }
+-    bool chan_allocated = usb_dwc_hal_chan_alloc(port->hal, pipe->chan_obj, (void *) pipe);
+-    if (!chan_allocated) {
+-        HCD_EXIT_CRITICAL();
+-        // The only reason why alloc channel could return false is no more free channels
+-        ESP_LOGE(HCD_DWC_TAG, "No more HCD channels available");
+-        ret = ESP_ERR_NOT_SUPPORTED;
+-        goto err;
++    if (!HCD_PIPE_SHARES_CHAN(pipe)) {
++        const TickType_t wait_start = xTaskGetTickCount();
++        bool chan_allocated = false;
++        // Never all channels: one is always left for control transfers
++        while (port->num_chans_non_ctrl < (int)port->hal->constant_config.chan_num_total - 1) {
++            chan_allocated = usb_dwc_hal_chan_alloc(port->hal, pipe->chan_obj, (void *) pipe);
++            if (chan_allocated
++                    || port->hal->channels.num_allocated <= port->num_chans_non_ctrl    // No control pipe holds one: none will come
++                    || (xTaskGetTickCount() - wait_start) >= pdMS_TO_TICKS(HCD_CHAN_ALLOC_WAIT_MS)) {
++                break;
++            }
++            // Control pipes hold the remaining channels for their transfers, which end within milliseconds: wait for one
++            HCD_EXIT_CRITICAL();
++            vTaskDelay(1);
++            HCD_ENTER_CRITICAL();
++            if (!port->initialized || !port->flags.conn_dev_ena) {
++                HCD_EXIT_CRITICAL();
++                ret = ESP_ERR_INVALID_STATE;
++                goto err;
++            }
++        }
++        if (!chan_allocated) {
++            HCD_EXIT_CRITICAL();
++            // The only reason why alloc channel could return false is no more free channels
++            ESP_LOGE(HCD_DWC_TAG, "No more HCD channels available");
++            ret = ESP_ERR_NOT_SUPPORTED;
++            goto err;
++        }
++        usb_dwc_hal_chan_set_ep_char(port->hal, pipe->chan_obj, &pipe->ep_char);
++        pipe->cs_flags.has_chan = 1;
++        port->num_chans_non_ctrl++;
+     }
+-    usb_dwc_hal_chan_set_ep_char(port->hal, pipe->chan_obj, &pipe->ep_char);
+     CACHE_SYNC_FRAME_LIST(port->frame_list);
+     // Add the pipe to the list of idle pipes in the port object
+     TAILQ_INSERT_TAIL(&port->pipes_idle_tailq, pipe, tailq_entry);
+@@ -1989,7 +2131,16 @@
+     // Remove pipe from the list of idle pipes (it must be in the idle list because it should have no queued URBs)
+     TAILQ_REMOVE(&pipe->port->pipes_idle_tailq, pipe, tailq_entry);
+     pipe->port->num_pipes_idle--;
+-    usb_dwc_hal_chan_free(pipe->port->hal, pipe->chan_obj);
++    _pipe_chan_wait_cancel(pipe);
++    if (pipe->cs_flags.has_chan) {
++        usb_dwc_hal_chan_free(pipe->port->hal, pipe->chan_obj);
++        pipe->cs_flags.has_chan = 0;
++        if (!HCD_PIPE_SHARES_CHAN(pipe)) {
++            pipe->port->num_chans_non_ctrl--;
++        }
++        // A channel came free: a control pipe waiting for one can start
++        _port_chan_waiters_start(pipe->port);
++    }
+     HCD_EXIT_CRITICAL();
+ 
+     // Free pipe resources
+@@ -2010,8 +2161,10 @@
+                         !pipe->cs_flags.has_urb,
+                         ESP_ERR_INVALID_STATE);
+     pipe->ep_char.mps = mps;
+-    // Update the underlying channel's registers
+-    usb_dwc_hal_chan_set_ep_char(pipe->port->hal, pipe->chan_obj, &pipe->ep_char);
++    // Update the underlying channel's registers (a control pipe without a channel applies ep_char when it takes one)
++    if (pipe->cs_flags.has_chan) {
++        usb_dwc_hal_chan_set_ep_char(pipe->port->hal, pipe->chan_obj, &pipe->ep_char);
++    }
+     HCD_EXIT_CRITICAL();
+     return ESP_OK;
+ }
+@@ -2025,8 +2178,10 @@
+                         !pipe->cs_flags.has_urb,
+                         ESP_ERR_INVALID_STATE);
+     pipe->ep_char.dev_addr = dev_addr;
+-    // Update the underlying channel's registers
+-    usb_dwc_hal_chan_set_ep_char(pipe->port->hal, pipe->chan_obj, &pipe->ep_char);
++    // Update the underlying channel's registers (a control pipe without a channel applies ep_char when it takes one)
++    if (pipe->cs_flags.has_chan) {
++        usb_dwc_hal_chan_set_ep_char(pipe->port->hal, pipe->chan_obj, &pipe->ep_char);
++    }
+     HCD_EXIT_CRITICAL();
+     return ESP_OK;
+ }
+@@ -2301,6 +2456,18 @@
+     assert(pipe->multi_buffer_control.rd_idx != pipe->multi_buffer_control.wr_idx || pipe->multi_buffer_control.buffer_num_to_exec > 0);
+     dma_buffer_block_t *buffer_to_exec = pipe->buffers[pipe->multi_buffer_control.rd_idx];
+     assert(buffer_to_exec->urb != NULL);
++    if (!pipe->cs_flags.has_chan) {
++        // A control pipe takes a channel for this buffer, or waits for one: the buffer stays filled and is executed by
++        // _port_chan_waiters_start() when a channel is given back or freed
++        if (!_pipe_chan_take(pipe)) {
++            if (!pipe->cs_flags.chan_waiting) {
++                TAILQ_INSERT_TAIL(&pipe->port->chan_wait_tailq, pipe, chan_wait_entry);
++                pipe->cs_flags.chan_waiting = 1;
++            }
++            return;
++        }
++        _pipe_chan_wait_cancel(pipe);
++    }
+ 
+     uint32_t start_idx;
+     int desc_list_len;

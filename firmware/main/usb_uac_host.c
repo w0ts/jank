@@ -435,8 +435,9 @@ static void wait_for_stream(uint8_t address)
 }
 
 #if JK_DN2_AUDIO
-/* The Digitone's audio against the controller's 8 host channels (usb_hostlib.c: a device's control pipe, a hub's interrupt pipe, every open
- * endpoint). The Launchpad wins (the User, 2026-11-29): the audio is opened only while no Launchpad is attached (usb_midi_host_launchpads), so the
+/* The Digitone's audio against the controller's 8 host channels (usb_hostlib.c). Since ESP-IDF's usb component is patched (docs/usb.md "Host
+ * channels") a control pipe holds a channel only while a control transfer runs; the count below still counts one per device for it, as before the
+ * patch (the cautious count, kept until the rule below is looked at again). The Launchpad wins (the User, 2026-11-29): the audio is opened only while no Launchpad is attached (usb_midi_host_launchpads), so the
  * Launchpad's term below is 0. Counted: a hub 2 (control + interrupt, when one came: g_hostdiag.filter.hub_seen); the Digitone 3 (control, MIDI OUT,
  * MIDI IN: the MIDI client's claim) + 1 (this stream's isochronous IN; the OUT and the feedback endpoints of its audio are never opened): 4 with the
  * Digitone alone on the port, 6 behind a hub. Any other claimed device would add to that and is not counted (the enumeration filter,

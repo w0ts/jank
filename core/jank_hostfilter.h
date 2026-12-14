@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* What the USB host stack does not enumerate. The S3's controller has 8 host channels (usb_hostlib.c): every enumerated device's control
- * pipe takes one for as long as it is attached, used or not. A hub (control + interrupt: 2), a Launchpad X (control, OUT, IN: 3) and a
- * Digitone (3) are exactly 8. A multi-function dock adds a card reader and a video adapter with a control pipe each, and then the
- * Launchpad and the Digitone cannot claim their endpoints (measured 2026-11-24: claim 262 and 257 behind such a dock).
+/* What the USB host stack does not enumerate. The S3's controller has 8 host channels (usb_hostlib.c). Without the ESP-IDF patch of
+ * docs/usb.md "Host channels" every enumerated device's control pipe took one for as long as it was attached, used or not: a hub
+ * (control + interrupt: 2), a Launchpad X (control, OUT, IN: 3) and a Digitone (3) were exactly 8, and a multi-function dock that added a
+ * card reader and a video adapter with a control pipe each left the Launchpad and the Digitone unable to claim their endpoints (measured
+ * 2026-11-24: claim 262 and 257 behind such a dock). With the patch a control pipe takes a channel only while a control transfer runs, so
+ * such devices cost channels only during their (enumeration) transfers; the list below is kept as it was (not measured with the patch).
  *
  * The unit learns what is useless to it: a device with neither a MIDI nor an audio interface (usb_midi_host.c). When a Launchpad or a
  * Digitone then cannot be claimed for want of pipes, the useless devices seen are added to a short list kept in flash (hostskip.c) and the

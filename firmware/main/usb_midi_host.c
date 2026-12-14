@@ -461,7 +461,7 @@ static void add_device(uint8_t address, int reuse, uint8_t tries_left)
         r = probe_begin(h, name, role, e == ESP_OK ? c : NULL, &idx);
         r->clamped = (uint8_t)(fixed < UINT8_MAX ? fixed : UINT8_MAX);
         if (e == ESP_OK && role == JLAPP_OTHER && !r->ifs && !has_audio_streaming(c) && (r->vid || r->pid))
-            jhf_set_add(&s_useless, r->vid, r->pid);     /* of no use to jank, and it holds a pipe of the controller's 8 (core/jank_hostfilter.h) */
+            jhf_set_add(&s_useless, r->vid, r->pid);     /* of no use to jank, and its control transfers take channels of the controller's 8 (core/jank_hostfilter.h) */
     }
     if (e == ESP_OK && d && find_midi(c, jlapp_midi_interface_index(role), role, &m) && m.out_mps >= 4u) {
         r->out_mps = m.out_mps;        /* what the library is about to be asked to book (its FIFO limits are checked against these) */
