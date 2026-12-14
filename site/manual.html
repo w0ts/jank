@@ -20,6 +20,7 @@
   <section id="usb-hub">
     <h2>The USB hub for host mode</h2>
     <p>In host mode a Jank device, an FM-1 running <a href="https://github.com/w0ts/optimist">Optimist</a> or the Jank of the <a href="https://w0ts.github.io/dn2-wishes/controller.html">Wishes controller</a> is the computer of a small USB setup: a Novation Launchpad X, a Digitone II with Wishes, other USB MIDI gear. None of these hosts gives 5 V on its USB port. So the gear needs a hub of a special kind: one that powers its own upstream cable, the host's side, as well as its ports.</p>
+    <p><b>The Digitone II alone needs no hub.</b> For Link and the cue with a Jank, a small USB OTG adaptor between the Jank and the Digitone works. The hub is needed when a Launchpad joins.</p>
 
     <h3>What the hub must have</h3>
     <ul>
@@ -34,7 +35,7 @@
     <ul>
       <li><b>Jank:</b> every Jank device takes its own 5 V from the hub's upstream cable. The Jank's DEVICE socket gives no real power and cannot host: use the hub on the LCD-2's own USB-C (<a href="https://github.com/w0ts/jank/blob/main/docs/usb.md#host-mode">docs/usb.md</a>).</li>
       <li><b>Optimist:</b> the FM-1 gives its USB port no power, so the hub must bring it up the cable (<a href="https://w0ts.github.io/optimist/webapp/launchpad/hardware.html">the Launchpad's hardware page</a>).</li>
-      <li><b>Wishes:</b> the Digitone II connects only when it sees 5 V on its USB cable. Its USB chip has no way to pretend otherwise, so no firmware change can avoid the powered hub (<a href="https://github.com/w0ts/dn2-wishes/blob/main/docs/design/system/usb-no-vbus.md">usb-no-vbus.md</a>).</li>
+      <li><b>Wishes:</b> the Digitone II connects only when it sees 5 V on its USB cable (<a href="https://github.com/w0ts/dn2-wishes/blob/main/docs/design/system/usb-no-vbus.md">usb-no-vbus.md</a>). With a Launchpad, the powered hub brings it; alone with a Jank, a small OTG adaptor works (above).</li>
     </ul>
 
     <h3>Hubs known to work</h3>
