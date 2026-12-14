@@ -40,7 +40,7 @@ site/jank.html: site/src/jank.html $(wildcard ui/*) scripts/inline_ui.py
 site/index.html: site/src/index.html ui/common.css scripts/inline_ui.py
 	python3 scripts/inline_ui.py site/src/index.html -o site/index.html
 
-site/install.html: site/src/install.html ui/common.css ui/beatw.js ui/midiota.js ui/flavour.js scripts/inline_ui.py
+site/install.html: site/src/install.html ui/common.css ui/midiota.js ui/flavour.js scripts/inline_ui.py
 	python3 scripts/inline_ui.py site/src/install.html -o site/install.html
 
 site/manual.html: site/src/manual.html ui/common.css scripts/inline_ui.py

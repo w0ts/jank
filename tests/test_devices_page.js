@@ -24,7 +24,9 @@ ok(html.split('<!--w0ts:header-->').length === 2, 'the w0ts header mark, once');
 ok(!/class="[^"]*\bwip\b/.test(html), 'no work-in-progress box');
 ok(/<h2>Three devices, one firmware<\/h2>/.test(html) && /<th>State<\/th>/.test(html), 'the three devices with their state, in a table');
 ok(/each one also comes as a USB host, with a hub/i.test(html) && html.includes('href="manual.html#usb-hub"'), 'the hub variant is said once at the top, with the Manual\'s hub list');
-ok(html.includes('id="state"') && /USB host through a hub/.test(html) && /Line in:<\/b> unreliable/.test(html), 'the Jank panel has its state: host through a hub works, the line in is unreliable');
+ok(html.includes('id="state"') && /USB host through a hub/.test(html), 'the Jank panel has its state: host through a hub works');
+// no beat follow on the site (owner 2026-12-14: the Jank's audio in is poor): the line in is not offered as a feature
+ok(!/Line in:<\/b>|a line in, |beat follow/i.test(html), 'no line in feature and no beat follow on the Devices page');
 
 // pictures
 const IMG = path.join(root, 'site', 'img', 'jank');

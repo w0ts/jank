@@ -13,7 +13,7 @@ const assert = require('assert');
 
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'site', 'jank.html'), 'utf8');
-const lib = ['ui/bigfont.js', 'ui/oled.js', 'ui/face.js', 'ui/box3.js', 'ui/lcd2.js', 'ui/ports.js', 'ui/autolat.js', 'ui/stick.js', 'ui/player.js'].map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n') + '\nthis.OLED = OLED; this.Face = Face; this.Box3 = Box3; this.BOX3 = BOX3; this.Stick = Stick; this.Player = Player;';
+const lib = ['ui/bigfont.js', 'ui/oled.js', 'ui/face.js', 'ui/box3.js', 'ui/lcd2.js', 'ui/ports.js', 'ui/stick.js', 'ui/player.js'].map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n') + '\nthis.OLED = OLED; this.Face = Face; this.Box3 = Box3; this.BOX3 = BOX3; this.Stick = Stick; this.Player = Player;';
 const script = id => html.match(new RegExp('<script id="' + id + '">([\\s\\S]*?)</script>'))[1];
 const transcript = {};
 for (const block of fs.readFileSync(path.join(root, 'tests', 'stick_ref', 'transcript.txt'), 'utf8').split('### ').slice(1)) {
@@ -827,92 +827,18 @@ const tap = (page, k) => { page.clock.t += 60; page.key('keydown', k); page.cloc
     c.page.box.disconnected();
   }
 
-  // ---- Auto latency: set beat_latency from the two paths, only under its guards ----
+  // ---- no beat follow on the page (owner 2026-12-14): playing through the device sends no latency and keeps no display delay ----
   {
-    const statusUsb = (source) => transcript.status.replace(/\nok\s*$/, '') + '\naudio_source=' + source + '\nok';
-    const sets = c => c.midi.sent.filter(s => s.startsWith('set beat_latency'));
-    const tickAll = async c => { for (const [, tick] of c.page.intervals()) tick(); c.page.el('pl-audio').fire('timeupdate', {}); await settle(); };
-    const setup = async (source) => {
-      const c = await startPlayback({}, {}, { id: 'jk', label: 'jank (303a:4a4b)' });
-      c.midi.text.status = statusUsb(source);
-      openSec(c.page, 'sec-advanced', true);
-      return c;
-    };
-    let a = await setup('usb');
-    await tickAll(a);
-    eq(sets(a), [], 'not at load: nothing is sent before the player plays');
-    await play(a);
-    await tickAll(a);
-    eq(sets(a), ['set beat_latency -20'], 'playing through the device over USB: monitor 30 - stick 50 = -20 ms is sent, once');
-    a.page.clock.t += 1000;
-    await tickAll(a);
-    eq(sets(a).length, 1, 'rate limit: nothing more within 5 s');
-    a.page.el('al-resend').click();
+    const c = await startPlayback({}, {}, { id: 'jk', label: 'jank (303a:4a4b)' });
+    c.midi.text.status = transcript.status.replace(/\nok\s*$/, '') + '\naudio_source=usb\nok';
+    openSec(c.page, 'sec-advanced', true);
+    await play(c);
+    for (const [, tick] of c.page.intervals()) tick();
+    c.page.el('pl-audio').fire('timeupdate', {});
     await settle();
-    eq(sets(a).length, 2, 'Re-send sends again at once');
-    a.page.el('al-on').checked = false;
-    a.page.el('al-on').fire('change', {});
-    a.page.clock.t += 10000;
-    await tickAll(a);
-    a.page.el('al-resend').click();
-    await settle();
-    eq([sets(a).length, a.d.store.get('jank.autolat')], [2, '0'], 'the checkbox off: nothing is sent, and it is remembered');
-    a.page.box.disconnected();
-
-    const line = await setup('line');
-    await play(line);
-    await tickAll(line);
-    await tickAll(line);
-    eq(sets(line), [], 'source is not USB: nothing sent');
-    line.page.box.disconnected();
-
-    const near = await setup('usb');
-    near.midi.text.status = near.midi.text.status.replace('lat_auto=25', 'lat_auto=-19');
-    await play(near);
-    await tickAll(near);
-    await tickAll(near);
-    eq(sets(near), [], 'within 3 ms of the device lat_auto: nothing sent');
-    near.page.box.disconnected();
-  }
-
-  // ---- the beat display delay: the page's own latencies, the estimate, the stored value; it never touches the stick ----
-  {
-    r = await startPlayback({}, {}, { id: 'jk', label: 'jank (303a:4a4b)' });
-    openSec(r.page, 'sec-advanced', true);
-    const delays = [];
-    r.page.box.document.addEventListener('jank-beat-delay', e => delays.push(e.detail.ms));
-    await play(r);
-    for (const [, tick] of r.page.intervals()) tick();
-    await settle();
-    eq([r.page.el('bd-mon').textContent, r.page.el('bd-stick').textContent], [30, 50], 'the page shows what it knows: the monitor 10 + 20 = 30 ms, the device path 10 + 40 = 50 ms');
-    eq([r.page.el('bd-num').value, r.page.el('bd-slider').value, delays.at(-1)], [-45, -45, -45], 'the default is the estimate: monitor - stick - beat_latency = 30 - 50 - 25 = -45 ms');
-    eq(r.page.el('bd-beat').textContent, '25 (25 + 0)', "the device's beat_latency, from get, with its two layers");
-    const sentBefore = r.midi.sent.length;
-    r.page.el('bd-slider').value = '120';
-    r.page.el('bd-slider').fire('input', {});
-    eq([r.page.el('bd-num').value, delays.at(-1), r.d.store.get('jank.beat.delay')], [120, 120, '120'], 'the slider sets the delay (the face is told) and it is remembered');
-    r.page.el('bd-num').value = '-37';
-    r.page.el('bd-num').fire('change', {});
-    eq([r.page.el('bd-num').value, delays.at(-1), r.d.store.get('jank.beat.delay')], [-35, -35, '-35'], 'the number box rounds to 5 ms');
-    r.page.el('bd-num').value = '9999';
-    r.page.el('bd-num').fire('change', {});
-    eq(delays.at(-1), 400, 'and stops at 400');
-    for (const [, tick] of r.page.intervals()) tick();
-    r.page.el('pl-audio').fire('timeupdate', {});
-    await settle();
-    eq(r.page.el('bd-num').value, 400, 'a stored delay is not replaced by a new estimate');
-    eq(r.midi.sent.slice(sentBefore).filter(c => c.startsWith('set ') || c.startsWith('nudge')), [], 'the delay sends nothing to the device');
-    r.page.el('bd-estimate').click();
-    eq([r.page.el('bd-num').value, delays.at(-1), r.d.store.has('jank.beat.delay')], [-45, -45, false], 'Use the estimate: back to it, the stored value gone');
-    r.page.box.disconnected();
-    // a stored delay is used from the start
-    const dd = fakeDevices(true, null, null, {});
-    dd.store.set('jank.beat.delay', '75');
-    ({ page: p, midi } = await connected(undefined, dd.opts));
-    openSec(p, 'sec-advanced', true);
-    await settle();
-    eq(p.el('bd-num').value, 75, 'a stored delay is shown again on the next visit');
-    p.box.disconnected();
+    eq(c.midi.sent.filter(m => m.startsWith('set beat_latency') || m.startsWith('set lat_trim')), [], 'playing through the device over USB sends no latency to it');
+    eq([c.d.store.has('jank.autolat'), c.d.store.has('jank.beat.delay')], [false, false], 'nothing of the old auto latency or display delay is stored');
+    c.page.box.disconnected();
   }
 
   // ---- Play with a remembered folder that needs its permission after a reload: the click is the gesture ----

@@ -17,17 +17,13 @@ Persistence statements come from `core/jank_core.h` (`JK_CFG_STORED`: what is ab
 | #pl-reopen | Opens the remembered folder again. The browser asks once for permission to read it. | page code (grantAndOpen) |
 | #pl-scope | On: next, random and the end of a track use every audio file under the folder you picked. Off: only the folder you are looking at. Only this page. | page code (scope), the old title |
 | #pl-seek | Moves the playing position in the file, on this computer and through the stick's audio. | page code |
-| #pl-pitch-num | Pitch in percent (-8 to +8, varispeed): changes the speed and pitch you hear, so the tempo the stick tracks changes too. Not a stick setting. | page code (varispeed, -8..8), player help text |
-| #pl-pitch | Pitch in percent (-8 to +8, varispeed): changes the speed and pitch you hear, so the tempo the stick tracks changes too. Not a stick setting. | as above |
+| #pl-pitch-num | Pitch in percent (-8 to +8, varispeed): changes the speed and pitch you hear. Not a stick setting. | page code (varispeed, -8..8), player help text |
+| #pl-pitch | Pitch in percent (-8 to +8, varispeed): changes the speed and pitch you hear. Not a stick setting. | as above |
 | #pl-vol | Changes what you hear on this computer only. The stick gets the file at its true level. | the player's help text (the knob and monitor only change what you hear here) |
 | #pl-change | Choose again which audio output is the stick's USB audio, in the browser's output chooser. Remembered in this browser. | page code, player help text (chosen once, remembered) |
 | #pl-out | Which audio output is the stick's USB audio. None: the file plays on this computer only. | page code |
 | #pl-pick | Opens the browser's output chooser for the stick's USB audio. If it asks for the microphone, that is only to read the device names; nothing is recorded. | ui/player.js OUTPUT_HELP |
 | #pl-rescan | Looks through the picked folder again for audio files. Only this page. | page code (scope scan) |
-| #bd-slider | Beat display delay in ms: delays (+) or advances (-) the beat boxes this page draws. Changes only this page, never the stick's settings. | docs/page-beat-sync.md; the page's note |
-| #bd-estimate | Goes back to the page's own estimate of the delay (monitor - stick path - the stick's beat_latency, to 5 ms) and forgets the value you set. Only this page. | ui/stick.js beatDelayEstimate; docs/page-beat-sync.md |
-| #al-on | On: while the player plays through the stick over USB, the page sets the stick's auto latency from the two output paths. Remembered in this browser; off sends nothing. | ui/autolat.js, page code (localStorage jank.autolat) |
-| #al-resend | Sends the page's auto latency suggestion to the stick again now, ignoring the 3 ms and 5 s limits. Overwrites the stick's auto base; only while playing through the stick over USB. | page code (force bypasses the 3 ms guard) |
 | #scan | Listens on the air for the Jank and FM-1 groups and lists them. Joins nothing and changes no setting. | docs/firmware.md (scan joins nothing) |
 | #wifi-on | Joins a Wi-Fi network (client). Nothing changes until Save and restart. | page code netSwitches / netModeOf; docs/netsplit.md |
 | #jank-on | MODE JANK: the group network. With WI-FI on too it runs on the router's channel. Nothing changes until Save and restart. | page code netSwitches / netModeOf; docs/netsplit.md |

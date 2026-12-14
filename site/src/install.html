@@ -20,7 +20,6 @@
   <section id="flavour-jank-dn2-launchpadx" hidden>
     <h2>Launchpad X controller for the Digitone II</h2>
     <p>Jank as a small USB host: a Novation Launchpad X plays and drives an Elektron Digitone II running the Wishes firmware, through the Digitone's live control, with Jank as the clock. This page installs the same Jank firmware as the plain Install page; nothing in the image is different. What it adds are the steps after the install: Jank set to USB host, the wiring, and what the Digitone needs. The modes and buttons: <a href="https://github.com/w0ts/jank/blob/main/docs/launchpad.md">docs/launchpad.md</a> and the <a href="https://w0ts.github.io/dn2-wishes/controller.html">Controller page of the Wishes site</a>.</p>
-    <p>Beat follow (below) is not needed for this; leave its box unticked unless you want it for something else.</p>
     <div class="row"><button id="fl-show" class="quiet" type="button">Jank is installed already: show the next steps</button></div>
   </section>
 
@@ -34,13 +33,6 @@
     <div class="row">
       <label>Release <select id="fw-tag" disabled><option>-</option></select></label>
     </div>
-  </section>
-
-  <section>
-    <h2>Beat follow</h2>
-    <p>Beat follow needs a trained network. Jank's firmware does not carry one: the one it runs today is the beat model of the <a href="https://github.com/CPJKU/madmom">madmom</a> project (CPJKU, Johannes Kepler University Linz), licensed <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>: non-commercial use only. For commercial use, madmom's licence names its contact.</p>
-    <p>If you tick the box, this page fetches madmom's model from <a href="https://github.com/CPJKU/madmom_models">madmom's own repository</a>, converts it here in your browser to Jank's format (the values unchanged) and writes it to your device with the firmware. Nothing is sent anywhere else, and this site never holds the model. Without it the device does everything else; beat follow stays off.</p>
-    <label class="check"><input id="fw-beat" type="checkbox"> Add madmom's beat model. I use it for non-commercial purposes only, and I will not pass on the flashed device's firmware or the model.</label>
   </section>
 
   <section>
@@ -63,21 +55,20 @@
   </section>
 
 </main>
-<!--@include ui/beatw.js-->
 <!--@include ui/midiota.js-->
 <!--@include ui/flavour.js-->
 <script type="module">
 // The releases the site carries: firmware/index.json (scripts/site_tree.py, from the releases' assets), newest first:
 // { releases: [ { tag, boards: { auto: { parts: [ { path, offset } ], beatw: { offset, size } } } } ] }: one image for the
 // bare XIAO, the N16R8 MINI and the Jank's LCD-2 (it tells them apart at the start, firmware/main/board.c).
-// Flashing: esptool-js over Web Serial, each part at its own address (the settings partition is not touched); with the
-// box ticked, madmom's model converted here (ui/beatw.js) goes into the beatw partition. A device that runs Jank has no
-// serial port (USB is its network adapter, MIDI, the drive and audio): it is updated over Web MIDI instead (ui/midiota.js,
-// the protocol of scripts/ota.py), the app into its second slot, then the weights into beatw.
+// Flashing: esptool-js over Web Serial, each part at its own address (the settings partition and beatw are not touched).
+// The site offers no beat follow (owner 2026-12-14: the Jank's audio in is poor), so this page writes no beat model.
+// A device that runs Jank has no serial port (USB is its network adapter, MIDI, the drive and audio): it is updated over
+// Web MIDI instead (ui/midiota.js, the protocol of scripts/ota.py), the app into its second slot.
 const ESPTOOL = "https://cdn.jsdelivr.net/npm/esptool-js@0.7.1/bundle.js";
 const $ = (id) => document.getElementById(id);
 const BOARD = "auto";
-const tag = $("fw-tag"), note = $("fw-note"), flash = $("fw-flash"), midi = $("fw-midi"), beat = $("fw-beat"), bar = $("fw-progress");
+const tag = $("fw-tag"), note = $("fw-note"), flash = $("fw-flash"), midi = $("fw-midi"), bar = $("fw-progress");
 const canMidi = "requestMIDIAccess" in navigator && window.isSecureContext;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let releases = [], busy = false;
@@ -117,12 +108,6 @@ async function bytes(url) {
 async function files(b) {
   const out = [];
   for (const p of b.parts) out.push({ data: await bytes(p.path), address: p.offset });
-  if (beat.checked) {
-    say("Fetching madmom's model...");
-    const w = BeatW.fromMadmom(await bytes(BeatW.MADMOM_URL));
-    if (w.length > b.beatw.size) throw new Error("the model does not fit the device's beatw partition");
-    out.push({ data: w, address: b.beatw.offset });
-  }
   return out;
 }
 // the browser's own list of serial ports, all of them (a fresh ESP32-S3 in download mode is 303a:1001, a board with a USB-serial chip is another);
@@ -158,7 +143,7 @@ async function run() {
     bar.classList.remove("hide");
     await loader.writeFlash({ fileArray, flashMode: "keep", flashFreq: "keep", flashSize: "keep", eraseAll: false, compress: true,
       reportProgress: (i, written) => { done[i] = written; const n = done.reduce((a, x) => a + x, 0); bar.value = n / total; say("Writing... " + Math.round(100 * n / total) + " %"); } });
-    say("Done" + (beat.checked ? ", with beat follow" : "") + ": unplug the device and plug it back in.");
+    say("Done: unplug the device and plug it back in.");
     nextSteps("Flashed. Unplug Jank and plug it back into this computer, then press Set USB host.");
   } catch (e) {
     say(e && e.name === "NotFoundError" ? "No port chosen." : "Not flashed: " + (e && e.message ? e.message : e), true);
@@ -263,11 +248,6 @@ async function runMidi() {
     if (!appPart) throw new Error("this release has no app image");
     say("Downloading the firmware...");
     const app = await bytes(appPart.path);
-    let blob = null;
-    if (beat.checked) {
-      say("Fetching madmom's model...");
-      blob = BeatW.fromMadmom(await bytes(BeatW.MADMOM_URL));
-    }
     say("Allow MIDI in the browser's question, then wait.");
     await findMidi();
     const access = midiAccess;
@@ -280,17 +260,8 @@ async function runMidi() {
     await MidiOta.upload(dev.send, dev.lines, app, "app", (done, total) => { bar.value = done / total; say("Sending the firmware... " + Math.round(100 * done / total) + " %"); });
     dev.close();
     dev = await backAndConfirm(access, "Firmware sent.");
-    if (blob) {
-      bar.value = 0;
-      await MidiOta.upload(dev.send, dev.lines, blob, "beatw", (done, total) => { bar.value = done / total; say("Sending the beat model... " + Math.round(100 * done / total) + " %"); });
-      dev.close();
-      say("Beat model sent. Restarting...");
-      await sleep(2500);
-      dev = await jankLine(access, 60000);
-    }
-    const after = dev ? await getInfo(dev) : null;
-    say("Done" + (after && after.version ? ": version " + after.version + (before && before.version ? " (was " + before.version + ")" : "") : "")
-      + (blob ? ", with beat follow" : "") + ".");
+    const after = await getInfo(dev);
+    say("Done" + (after && after.version ? ": version " + after.version + (before && before.version ? " (was " + before.version + ")" : "") : "") + ".");
     nextSteps("Updated. Jank is still plugged in: press Set USB host.");
   } catch (e) {
     say(e && e.name === "SecurityError" ? "MIDI was not allowed: allow it in the browser and press again." : "Not updated: " + (e && e.message ? e.message : e), true);

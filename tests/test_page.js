@@ -42,7 +42,7 @@ ok(html.indexOf('id="dev-bar"') > html.indexOf('id="face"') && !/id="c-advanced|
   ok(/<details id="sec-settings"[^>]*><summary[^>]*><h2>Settings<\/h2><\/summary>/.test(html) && /<details id="sec-player"[^>]* open><summary[^>]*><h2>Player<\/h2><\/summary>/.test(html) && /<details id="sec-advanced"[^>]*><summary[^>]*><h2>Advanced<\/h2><\/summary>/.test(html), "each section is a <details> with its h2 title; only the Player starts open");
   ok(!/id="face"[^>]*><details|<details[^>]*id="face"/.test(html), "the device card is not collapsible");
   const inAdv = html.slice(at('id="sec-advanced"'), at('</main>'));
-  ok(['adv-boots', 'bd-num', 'al-on', 's-rssi', 'units', 's-version', 'bootloader'].every((id) => inAdv.includes('id="' + id + '"')), "Advanced holds the stats, the tuning, the beat display, Auto latency, Air and Link, Peers heard and Firmware");
+  ok(['adv-boots', 'c-filter', 's-rssi', 'units', 's-version', 'bootloader'].every((id) => inAdv.includes('id="' + id + '"')), "Advanced holds the stats, the tuning, Air and Link, Peers heard and Firmware");
   ok(!/id="more"|id="advanced-extra"/.test(html), "the old Details and Advanced extra wrappers are gone");
   const inSet = html.slice(at('id="sec-settings"'), at('id="sec-player"'));
   ok(inSet.includes('id="c-name"') && inSet.includes('id="net-apply"') && !/id="scan"|id="groups"|id="scan-result"|Scan the groups/.test(html), "Settings keeps the name and the Wi-Fi; the groups block is gone");
@@ -65,10 +65,12 @@ ok(/Allow on every visit/.test(html), "the ? help says what 'Allow on every visi
 const faceUi = html.match(/<script id="face-ui">([\s\S]*?)<\/script>/)[1];
 ok(!/id="ledView"|id="seamGlow"/.test(html) && !/makeLeds|paintLed|Stick\.leds/.test(faceUi), "the control page shows no LED dots and draws none (the Mac simulator still does)");
 ok(!/lastBeat|takeBeat|parseBeat/.test(html), "the page keeps no beat-report code any more: only the LEDs used it");
-ok(/Stick\.phaseFeed/.test(faceUi) && /id="bd-num"/.test(html) && /id="bd-slider"/.test(html), "the beat boxes run on the smooth phase, with the display delay row under Advanced");
+ok(/Stick\.phaseFeed/.test(faceUi), "the beat boxes run on the smooth phase");
+// no beat follow on the pages (owner 2026-12-14: the Jank's audio in is poor); the device's own menu still has its settings
+ok(!/id="(bd|al)-|Beat display|Auto latency|beat_latency_src|ui\/autolat\.js|jank-latency|jank-beat-delay|>Beat follow</.test(html), "no beat follow rows, beat display delay or auto latency on the page");
 ok(!/id="home"|id="h-|id="t-(tempo|set|play|up|down)"|id="n-(beat|ms)/.test(html), "the HOME card is gone");
-for (const id of ["c-group", "c-transport", "c-usbmidi", "c-lowconf", "c-threshold", "c-autobar", "c-source"]) ok(!new RegExp('id="' + id + '"').test(html), id + ": the device's menu has it, the page does not");
-for (const id of ["c-name", "wifi-on", "jank-on", "net-ssid", "net-pass", "net-apply", "c-beat", "c-follower", "c-skip", "c-graded", "c-rate", "c-lat_trim", "c-beat_latency", "c-filter", "c-peer", "c-quantum", "c-offset"])
+for (const id of ["c-group", "c-transport", "c-usbmidi", "c-lowconf", "c-threshold", "c-autobar", "c-source", "c-beat", "c-follower", "c-skip", "c-graded", "c-rate", "c-lat_trim", "c-beat_latency"]) ok(!new RegExp('id="' + id + '"').test(html), id + ": the device's menu has it, the page does not");
+for (const id of ["c-name", "wifi-on", "jank-on", "net-ssid", "net-pass", "net-apply", "c-filter", "c-peer", "c-quantum", "c-offset"])
   ok((html.match(new RegExp('id="' + id + '"', "g")) || []).length === 1, id + " on the page once");
 ok(!/id="pl-file"|id="pl-reset"|dragover|type="file" accept/.test(html), "no single-file button, no drag and drop");
 ok(/id="pl-folder"[^>]*aria-label="Music folder"[^>]*><svg/.test(html) && /id="pl-then"[^>]*><svg/.test(html) && /id="pl-help"/.test(html), "the music folder and the after-track mode are icon buttons, the help toggle is there");
@@ -163,13 +165,6 @@ eq(box.parseHome("h 12000 w0 2 150 3 2 0 - - -").net, { kind: "wifi", up: false 
   // M2d: the USB MIDI clock setting, the nudges in AUDIO mode
   eq(box.setCommand("usbmidi", "off"), "set usbmidi off");
   eq(box.setCommand("usbmidi", "no"), null);
-  // M2h: the latency field is the auto base, its note the AUDIO SHIFT on top (the nudges' results are on the device screen)
-  eq(box.latField({ beat_latency: "-62", lat_auto: "-65" }), "-65");                       // the field is the auto base
-  eq(box.latField({ beat_latency: "26" }), "26");
-  eq(box.latNote("usb", { lat_trim: "3" }), "(the computer's) + audio shift +3 ms");
-  eq(box.latNote("usb", { lat_trim: "0" }), "(the computer's)");
-  eq(box.latNote("host:1935:000c", {}), "(host:1935:000c)");
-  ok((html.match(/id="c-beat_latency_src"/g) || []).length === 1, "the latency source note on the page once");
   // M2e: LOW CONFIDENCE and THRESHOLD, the confidence meter's tick and note
   eq(box.setCommand("lowconf", "stop"), "set lowconf stop");
   eq(box.setCommand("lowconf", "run"), "set lowconf run");
@@ -375,11 +370,11 @@ eq(box.setCommand("pass", "secret12"), null);         // not through the setting
   }
   // exceptions: none. (A tabindex of -1, the player card's, is a programmatic focus target, not a control.)
   eq(bare, []);
-  ok(titles.length > 40, "the page carries its tooltips (" + titles.length + ")");
+  ok(titles.length > 30, "the page carries its tooltips (" + titles.length + ")");
   eq(titles.filter(([, v]) => !v.trim() || v.length > 240).map(([id, v]) => id + " (" + v.length + ")"), []);
   const tipOf = (id) => (html.match(new RegExp('<[a-z]+ [^>]*id="' + id + '"[^>]*>')) || [""])[0];
-  for (const id of ["c-midi", "pl-play", "pl-vol", "bd-slider", "al-on", "net-apply", "bootloader"]) ok(/\stitle="[^"]+"/.test(tipOf(id)), id + " has a tooltip of its own");
-  ok(/Pitch[^"]*tempo the device tracks/.test(tipOf("pl-pitch")) && /mutes only your speakers/.test(html) && /restarts it/.test(tipOf("net-apply")), "the tooltips carry the side effects: pitch moves the tracked tempo, monitor off mutes only the speakers, Save and restart restarts the device");
+  for (const id of ["c-midi", "pl-play", "pl-vol", "pl-seek", "net-apply", "bootloader"]) ok(/\stitle="[^"]+"/.test(tipOf(id)), id + " has a tooltip of its own");
+  ok(/Pitch[^"]*changes the speed and pitch/.test(tipOf("pl-pitch")) && /mutes only your speakers/.test(html) && /restarts it/.test(tipOf("net-apply")), "the tooltips carry the side effects: pitch changes the speed, monitor off mutes only the speakers, Save and restart restarts the device");
 }
 
 // the ABOUT screen's numbers: `about` is asked only from the draw loop while that screen is open (no timer of its own), at most every 1.5 s, one at a time

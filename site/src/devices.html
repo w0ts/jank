@@ -34,7 +34,7 @@
     <p>Every Jank device is an ESP32-S3 running the same firmware: it finds out at the start which board it runs on. Pick one:</p>
     <table>
       <tr><th>Device</th><th>What it is</th><th>State</th></tr>
-      <tr><td><b>Jank</b></td><td>The full device: our board with a colour screen, MIDI outs (TRS + DIN), clock and reset outs for modular gear, a line in, a D-pad and a battery, in a printed case.</td><td>Built and tested. The line in is unreliable and the clock and reset outs are weak; the rest works.</td></tr>
+      <tr><td><b>Jank</b></td><td>The full device: our board with a colour screen, MIDI outs (TRS + DIN), clock and reset outs for modular gear, a D-pad and a battery, in a printed case.</td><td>Built and tested. The clock and reset outs are weak; the rest works.</td></tr>
       <tr><td><b>Jank Nano</b></td><td>Any ESP32-S3 board on its own, bare: for a computer or any USB host that speaks MIDI clock or Link.</td><td>Runs on the XIAO and the N16R8 MINI. No case.</td></tr>
       <tr><td><b>Jank Dac Mini</b></td><td>An ESP32-S3-N16R8 board and a headphone DAC, back to back in a small box: the cue box of the <a href="https://w0ts.github.io/dn2-wishes/cue.html">Wishes cue mode</a> for the Digitone II.</td><td>Tested with the Digitone II. Case done. Its firmware is on <code>main</code>, not in a release yet.</td></tr>
     </table>
@@ -49,7 +49,7 @@
   <div id="dev-jank" role="tabpanel" aria-labelledby="tab-jank">
   <section>
     <h2>Build a Jank</h2>
-    <p>The Jank is a <a href="https://www.waveshare.com/esp32-s3-lcd-2.htm">Waveshare ESP32-S3-LCD-2</a> (the ESP32-S3 with its 2 inch colour screen) on our board, in a printed box. Our board brings the MIDI outs (TRS + DIN each), the clock and reset outs, the line in, the USB port for gear and the D-pad. The LCD-2 sits in our board's notch; two small bridge strips join its pins to ours from below. Nothing is soldered between them: the LCD-2 stays removable. A 2000 mAh LiPo cell lies on the case floor.</p>
+    <p>The Jank is a <a href="https://www.waveshare.com/esp32-s3-lcd-2.htm">Waveshare ESP32-S3-LCD-2</a> (the ESP32-S3 with its 2 inch colour screen) on our board, in a printed box. Our board brings the MIDI outs (TRS + DIN each), the clock and reset outs, the USB port for gear and the D-pad. The LCD-2 sits in our board's notch; two small bridge strips join its pins to ours from below. Nothing is soldered between them: the LCD-2 stays removable. A 2000 mAh LiPo cell lies on the case floor.</p>
     <div class="pics">
       <img src="img/jank/board-top.webp" alt="Our board from above, rendered: the notch for the LCD-2 on the left, the D-pad switches, the USB-C pair at the top edge" width="1568" height="1064" loading="lazy">
       <img src="img/jank/board-3d.webp" alt="Our board rendered in 3D, from above at an angle: the notch, the D-pad switches, the sockets along the edges" width="1568" height="1176" loading="lazy">
@@ -59,7 +59,6 @@
     <ul>
       <li><b>Works:</b> the board and the LCD-2 together, the screen, the D-pad, the battery, all four MIDI outs (both TRS and both DIN), USB to a computer, USB host through a hub.</li>
       <li><b>Clock and reset outs:</b> they pulse, but the level is weak. Not measured yet.</li>
-      <li><b>Line in:</b> unreliable. The firmware can see a plug in LINE IN when there is none, and the line in picks up noise from USB. USB audio from a computer is the way in for beat follow for now.</li>
     </ul>
 
     <p>The steps: buy the LCD-2 and the other parts, order our board and the strips from JLCPCB, print the case, put it together, install the firmware. The design files: <a href="https://github.com/w0ts/jank/tree/main/hardware/jank">hardware/jank/</a> (its <a href="https://github.com/w0ts/jank/blob/main/hardware/jank/README.md">README</a>, the <a href="https://github.com/w0ts/jank/raw/main/hardware/jank/lcd2-schematic.pdf">schematic</a>, the case's <a href="https://github.com/w0ts/jank/blob/main/hardware/jank/case/BOX.md">BOX.md</a>).</p>
@@ -250,7 +249,7 @@
   <div id="dev-nano" role="tabpanel" aria-labelledby="tab-nano" hidden>
   <section>
     <h2>Build a Jank Nano</h2>
-    <p>The Jank Nano is an ESP32-S3 board on its own: nothing to solder, no case. Plugged into a computer it is a USB network adapter (Live, Bitwig or any Link app joins the Jank session), a USB-MIDI clock and a sound output for beat follow. It also works in any USB host that speaks MIDI clock. With a hub it is the USB host itself: it works with the Digitone II, or any USB MIDI device (see <a href="#nano-hub">With a USB hub</a>).</p>
+    <p>The Jank Nano is an ESP32-S3 board on its own: nothing to solder, no case. Plugged into a computer it is a USB network adapter (Live, Bitwig or any Link app joins the Jank session), and a USB-MIDI clock. It also works in any USB host that speaks MIDI clock. With a hub it is the USB host itself: it works with the Digitone II, or any USB MIDI device (see <a href="#nano-hub">With a USB hub</a>).</p>
     <img class="small" src="https://files.seeedstudio.com/wiki/SeeedStudio-XIAO-ESP32S3/img/xiaoesp32s3.jpg" alt="A Seeed XIAO ESP32-S3, one board the Jank Nano runs on (picture: Seeed Studio)" width="1400" height="1050" loading="lazy">
   </section>
 
