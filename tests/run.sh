@@ -181,6 +181,19 @@ echo "fm1_unity_rt: one translation unit, freestanding: compiles"
 "$OUT/test_hostfilter"
 "$CC" $FLAGS "$HERE/tests/test_hostdiag.c" "$HERE/core/jank_hostdiag.c" "$HERE/core/jank_hostfilter.c" -o "$OUT/test_hostdiag"
 "$OUT/test_hostdiag"
+# ESP-IDF's HCD with the shared control channels patch (scripts/patch_idf_usb.sh), over a simulated controller. The project's ESP-IDF:
+# IDF_PATH, default the scratch folder's esp-idf. ESP-IDF's two files get ESP-IDF's own warning options (tools/cmake/build.cmake).
+IDF_PATH="${IDF_PATH:-${JANK_SCRATCH:-$HERE/worktrees/jank-scratch}/esp-idf}"
+[ -f "$IDF_PATH/components/usb/hcd_dwc.c" ] || { echo "hcd: no ESP-IDF at $IDF_PATH (set IDF_PATH or JANK_SCRATCH)"; exit 1; }
+IDF_PATH="$IDF_PATH" "$HERE/scripts/patch_idf_usb.sh" "$OUT/idfusb" > /dev/null
+IDFUSB="$OUT/idfusb/third_party/usb"
+IDFWARN="-std=gnu17 -Wall -Werror -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=deprecated-declarations -Wextra -Wno-error=extra -Wno-unused-parameter -Wno-sign-compare"
+HCDINC="-I$HERE/tests/hcd_ctrlchan/include -I$HERE/tests/hcd_ctrlchan -I$IDFUSB/private_include -I$IDFUSB/include"
+for f in hcd_dwc usb_private; do
+    "$CC" $IDFWARN -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all $HCDINC -c "$IDFUSB/$f.c" -o "$OUT/hcd_$f.o"
+done
+"$CC" $BASEFLAGS $HCDINC "$HERE/tests/test_hcd_ctrlchan.c" "$HERE/tests/hcd_ctrlchan/stub_hcd.c" "$OUT/hcd_hcd_dwc.o" "$OUT/hcd_usb_private.o" -o "$OUT/test_hcd_ctrlchan"
+"$OUT/test_hcd_ctrlchan"
 "$CC" $FLAGS "$HERE/tests/test_sha256.c" "$HERE/core/jank_sha256.c" -o "$OUT/test_sha256"
 "$OUT/test_sha256"
 "$CC" $FLAGS "$HERE/tests/test_wota.c" "$HERE/core/jank_wota.c" "$HERE/core/jank_sha256.c" -o "$OUT/test_wota"

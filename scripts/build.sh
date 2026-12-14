@@ -12,9 +12,11 @@ EXTRA="${JANK_EXTRA_DEFAULTS:+;$JANK_EXTRA_DEFAULTS}"
 . "$(dirname "$0")/env.sh"
 SRC="$JANK_SCRATCH/src/$VARIANT"
 mkdir -p "$SRC/jank"
-rsync -a --delete --exclude /worktrees --exclude .git --exclude build --exclude sdkconfig --exclude managed_components --exclude /third_party/esp_tinyusb "$JANK_ROOT/" "$SRC/jank/"
+rsync -a --delete --exclude /worktrees --exclude .git --exclude build --exclude sdkconfig --exclude managed_components --exclude /third_party/esp_tinyusb --exclude /third_party/usb "$JANK_ROOT/" "$SRC/jank/"
 # esp_tinyusb with its audio class on (the speaker for the beat tracker): the registry's copy plus a patch
 "$JANK_ROOT/scripts/patch_tinyusb.sh" "$SRC/jank"
+# ESP-IDF's usb component with control pipes sharing the host channels (docs/usb.md, "Host channels"): a patched copy
+"$JANK_ROOT/scripts/patch_idf_usb.sh" "$SRC/jank"
 cd "$SRC/jank/firmware"
 # set-target cleans the build and makes the sdkconfig afresh: only when there is no configured build yet, or the sdkconfig
 # fragments changed (stamp). Otherwise ninja alone decides what is out of date: no change in the code, nothing recompiled.

@@ -18,6 +18,8 @@ hardware/pcb/mockup*.scad
 
 # esp_tinyusb with the audio class on, made by scripts/patch_tinyusb.sh at build time
 third_party/esp_tinyusb/
+# ESP-IDF's usb component with shared control channels, made by scripts/patch_idf_usb.sh at build time
+third_party/usb/
 
 # the JLCONE quote scripts' Playwright and their screenshots
 scripts/jlcone/node_modules/

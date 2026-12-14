@@ -396,12 +396,13 @@ void usb_lp_rx(enum jlapp_role r, const uint8_t *packets, size_t n)
 
 #if JK_DN2_DAC
 /* the headphone DAC's level (protocol 17, LC_DACVOL): while the Digitone took "my DAC follows VOL", the DAC is set from VOL (LIVE STATUS byte 129) and the
- * Digitone sends the cue without it; otherwise (an older Wishes, a Launchpad there, live control off) the Digitone applies VOL itself and the DAC stays at
+ * Digitone sends the cue without it, with a Launchpad too; otherwise (an older Wishes, live control off) the Digitone applies VOL itself and the DAC stays at
  * DN2DAC_START_CC, so VOL is never applied twice. Written only when it changes */
 static void dac_follow_vol(void)
 {
     static uint8_t s_cc = DN2DAC_START_CC;
     uint8_t cc;
+    jlpd2_set_dac(&s_d, dn2dac_up());      /* the DAC role with a Launchpad too (alone it is sent anyway): LIVE ON what 0x0B */
     jlpd2_set_dacvol(&s_d, dn2dac_up());   /* (only a DAC that plays says so) */
     cc = jdl_dacvol_on(&s_d.jdl) ? jdl_cue_vol(&s_d.jdl) : DN2DAC_START_CC;
     if (cc != s_cc) {

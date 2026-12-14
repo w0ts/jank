@@ -73,7 +73,6 @@ void usb_uac_host_counts(uint32_t *good, uint32_t *bad);   /* the audio packets 
 int usb_uac_host_id(uint16_t *vid, uint16_t *pid);   /* 1: a device streams, its VID:PID (beat_latency's key, core/jank_lat.h) */
 #if JK_DN2_AUDIO
 int usb_uac_host_dn2_audio(void);                /* 1: the Digitone's audio stream is open (or being opened) */
-int usb_uac_host_stop_dn2(void);                 /* any task: the worker closes it (a Launchpad came: it wins); 1: a stop was asked for */
 #endif
 
 /* usbrole.c: the role at the start, then the role task */
