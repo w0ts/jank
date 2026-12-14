@@ -443,12 +443,7 @@ static void add_device(uint8_t address, int reuse, uint8_t tries_left)
     role = jlapp_role_from_name(name);
 #if JK_DN2_AUDIO
     if (role == JLAPP_LPX) {
-        lpx_seen(h, 1);
-        if (usb_uac_host_dn2_audio() && usb_uac_host_stop_dn2()) {     /* the Launchpad wins: the Digitone's audio is closed first (its pipes) */
-            ESP_LOGW(TAG, "device %u: Launchpad attached, the Digitone's audio is closed", address);
-            for (int w = 0; w < 20 && usb_uac_host_dn2_audio(); w++)
-                vTaskDelay(pdMS_TO_TICKS(20));                         /* up to 0.4 s; a claim that still finds no pipe is tried again (s_retry) */
-        }
+        lpx_seen(h, 1);                /* (the Digitone's audio stays open: with the patched host channels both fit, usb_uac_host.c dn2_audio_fits) */
     }
 #endif
     e = usb_host_get_active_config_descriptor(h, &c);

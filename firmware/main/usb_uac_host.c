@@ -76,7 +76,7 @@ static struct {
     uint32_t inflight;                    /* __atomic: the worker adds, the callbacks take away */
     uint8_t itf, channels, subframe, bits;
 #if JK_DN2_AUDIO
-    volatile uint8_t dn2;                 /* the stream is the Digitone's (or is being opened): a Launchpad that comes closes it (usb_midi_host.c) */
+    volatile uint8_t dn2;                 /* the stream is the Digitone's (or is being opened) */
 #endif
 #if JK_DN2_DAC
     uint8_t dac;                          /* the headphone DAC takes this stream's raw frames (48 kHz, 2 x 32 bits: dac_takes) */
@@ -435,34 +435,24 @@ static void wait_for_stream(uint8_t address)
 }
 
 #if JK_DN2_AUDIO
-/* The Digitone's audio against the controller's 8 host channels (usb_hostlib.c). Since ESP-IDF's usb component is patched (docs/usb.md "Host
- * channels") a control pipe holds a channel only while a control transfer runs; the count below still counts one per device for it, as before the
- * patch (the cautious count, kept until the rule below is looked at again). The Launchpad wins (the User, 2026-11-29): the audio is opened only while no Launchpad is attached (usb_midi_host_launchpads), so the
- * Launchpad's term below is 0. Counted: a hub 2 (control + interrupt, when one came: g_hostdiag.filter.hub_seen); the Digitone 3 (control, MIDI OUT,
- * MIDI IN: the MIDI client's claim) + 1 (this stream's isochronous IN; the OUT and the feedback endpoints of its audio are never opened): 4 with the
- * Digitone alone on the port, 6 behind a hub. Any other claimed device would add to that and is not counted (the enumeration filter,
- * core/jank_hostfilter.h, keeps useless ones off). 1: it fits. */
-#define HOST_CHANNELS 8u
-#define DN2_CHANNELS 4u
-#define LPX_CHANNELS 0u
+/* The Digitone's audio against the controller's 8 host channels (usb_hostlib.c). ESP-IDF's usb component is patched (docs/usb.md "Host channels"):
+ * a control pipe holds a channel only while a control transfer runs, and the pipes that hold one for good (every open endpoint, a hub's interrupt
+ * pipe) may take at most 7, one being left for the control transfers. Counted for good: a hub 1 (its interrupt IN, when one came:
+ * g_hostdiag.filter.hub_seen); the Digitone 3 (MIDI OUT, MIDI IN: the MIDI client's claim; this stream's isochronous IN; the OUT and the feedback
+ * endpoints of its audio are never opened); a Launchpad 2 (MIDI OUT and IN), counted whether one is attached or not, so that one plugged later
+ * still fits: 6 of 7. The Launchpad and the Digitone's audio run together (the User, 2026-12-14; until then the Launchpad won, 2026-11-29). Any
+ * other claimed device would add to that and is not counted (the enumeration filter, core/jank_hostfilter.h, keeps useless ones off). 1: it fits. */
+#define HELD_CHANNELS 7u
+#define DN2_CHANNELS 3u
+#define LPX_CHANNELS 2u
 static int dn2_audio_fits(void)
 {
-    unsigned hub = g_hostdiag.filter.hub_seen ? 2u : 0u;
-    return hub + DN2_CHANNELS + LPX_CHANNELS <= HOST_CHANNELS;
+    unsigned hub = g_hostdiag.filter.hub_seen ? 1u : 0u;
+    return hub + DN2_CHANNELS + LPX_CHANNELS <= HELD_CHANNELS;
 }
 
 int usb_uac_host_dn2_audio(void) { return s_dev.dn2; }
 
-/* a Launchpad came: the worker closes the stream as it does when the device goes (the device stays attached and is opened again only at its next
- * enumeration: replug the Digitone, or a restart of the host). 1: asked for (the stream was open) */
-int usb_uac_host_stop_dn2(void)
-{
-    struct event ev = {EV_GONE, 0, s_dev.h};
-    if (!s_dev.dn2 || !s_dev.h || xQueueSend(s_events, &ev, 0) != pdTRUE)
-        return 0;
-    ESP_LOGW(TAG, "Digitone audio: stop asked for, a Launchpad is attached");
-    return 1;
-}
 #endif
 
 static void add_device(uint8_t address)
@@ -495,17 +485,17 @@ static void add_device(uint8_t address)
      * (iso IN 392 bytes: a packet that holds a millisecond of 2 x 32 bits at 48 kHz); the high-speed one (56) fits nothing here, ju_choose says so
      * and the Digitone stays a MIDI device. A Launchpad is never opened for audio. */
     enum jlapp_role role = jlapp_role_from_name(name);
-    int dn2 = role == JLAPP_DN2 && dn2_audio_fits() && usb_midi_host_launchpads() == 0;     /* the Launchpad wins */
+    int dn2 = role == JLAPP_DN2 && dn2_audio_fits();     /* with a Launchpad too (dn2_audio_fits) */
     if (role == JLAPP_LPX || (role == JLAPP_DN2 && !dn2)) {
 #else
     if (jlapp_role_from_name(name) != JLAPP_OTHER) {
 #endif
-        /* A Launchpad X and a Digitone are played over MIDI (usb_lp.c): the controller has 8 pipes (usb_hostlib.c), and a hub (2),
-         * the Launchpad (control, OUT, IN) and the Digitone (control, OUT, IN) already take all 8: no room for the Digitone's
-         * audio. Deterministic: whichever device enumerates first would otherwise win the pipes. */
+        /* A Launchpad is played over MIDI only (usb_lp.c). A Digitone's audio is left alone only when the held channels would not fit it
+         * (dn2_audio_fits; a hub, a Launchpad and the Digitone with its audio fit). Counted ahead, so that the device that enumerates
+         * first does not take the channels another needs. */
 #if JK_DN2_AUDIO
         if (role == JLAPP_DN2)
-            g_hostdiag.uac_step = 2;     /* left to MIDI: no room, or a Launchpad is attached */
+            g_hostdiag.uac_step = 2;     /* left to MIDI: no room */
 #endif
         close_dev(h);
         return;
@@ -553,7 +543,7 @@ static void add_device(uint8_t address)
     a = &d.alt[pick.index];
 #if JK_DN2_AUDIO
     if (dn2)                             /* the trigger: a Digitone whose configuration has a stream in range (ju_choose above) */
-        s_dev.dn2 = 1;                   /* a Launchpad that comes now closes the stream (usb_midi_host.c) */
+        s_dev.dn2 = 1;
 #endif
     e = usb_host_interface_claim(s_client, h, a->itf, a->alt);
     if (e == ESP_OK) {
@@ -593,8 +583,6 @@ static void add_device(uint8_t address)
 #if JK_DN2_AUDIO
     if (dn2)
         g_hostdiag.uac_step = 7;         /* streaming */
-    if (dn2 && usb_midi_host_launchpads())   /* one came while this was being set up: it wins */
-        usb_uac_host_stop_dn2();
 #endif
 }
 

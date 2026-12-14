@@ -124,12 +124,11 @@ The setting `usb` (`set usb device|host`, the menu's USB: DEVICE / HOST later; s
 - **The Digitone II's audio** (`JK_DN2_AUDIO`, `main/usb_host_mode.h`, default 1; 0 = the old behaviour, a Digitone is a MIDI device only). With
   dn2-wishes' full-speed USB AUDIO/MIDI configuration (iso IN 392 bytes; the stock high-speed one, 56, fits nothing at full speed) the same audio
   path streams the Digitone's capture stream (interface 2, alternate setting 1). The trigger is the configuration itself: `ju_choose` finds a
-  stream in range. **The Launchpad wins** (the User, 2026-11-29): the audio is opened only while no Launchpad is attached
-  (`usb_midi_host_launchpads`); a Launchpad that comes while it streams closes the stream first (logged `Launchpad attached, the Digitone's audio
-  is closed`), then its claim goes ahead (up to 0.4 s later; a claim that still finds no pipe is tried again as before). The audio is opened again
-  only when the Digitone is enumerated again (replug it, or restart the host): a Launchpad leaving does not start it. Channels (of the
-  controller's 8): control + MIDI OUT + MIDI IN + the iso IN = 4 with the Digitone alone, 6 behind a hub (`dn2_audio_fits`, `usb_uac_host.c`).
-  Not measured on a unit. That count predates the shared control channels (below) and still counts each control pipe.
+  stream in range. **The Launchpad and the Digitone's audio run together** (the User, 2026-12-14; from 2026-11-29 the Launchpad won and closed
+  the audio): with the shared control channels (below) the channels held for good are the hub's interrupt IN 1, the Digitone's MIDI OUT + MIDI IN
+  + iso IN 3 and a Launchpad's MIDI OUT + IN 2, 6 of the 7 they may take (`dn2_audio_fits`, `usb_uac_host.c`, counts the Launchpad whether one is
+  attached or not). While its headphone DAC plays, Jank declares the DAC role with a Launchpad too (LIVE ON what 0x0B: notes + DAC + DACVOL,
+  `usb_lp.c dac_follow_vol`); dn2-wishes accepts it (live.c, cue.c, read 2026-12-14). Not yet tried on a unit with all three.
 - `status` says `usb_role`, `usb_cc` (what the cable has: `device`, `host` for a computer or a charger, `none`;
   `nochip` on the XIAO), `usb_dev=<name>,midi+audio` for each device, `usb_audio=<rate>/<channels>/<bits>`.
 

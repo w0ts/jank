@@ -323,8 +323,8 @@ apart by flash size, 8 vs 16 MB; a 4 MB part could be added to it later) [D: boa
 used), and the DAC's VIN taps the same pad**. The warning stands: never feed that pad with a computer on the USB port [D].
 For the Super Mini: the DN2 is attached the same way [I]; whether its 5V pad is joined to VBUS (directly, or through a Schottky diode that would stop external 5 V reaching the DN2's VBUS), whether it has 5.1 k on CC, and what the
 pad can supply for the DAC (VIN current is the headphone driver + the DAC's own regulator, not measured) are **[O] one multimeter session**. A powered hub in between solves VBUS for either board; it costs 2 host pipes
-(6 of 8 with the DN2 alone, `dn2_audio_fits` [D]). Host-pipe budget with the Launchpad: the Launchpad wins and the audio is closed while one is attached [D: docs/usb.md], so **the cue box with a Launchpad needs the hub-less 7-pipe case or the Launchpad released**: the DAC and
-the Launchpad cannot both run today [D]. That is a decision for the User (section 7).
+(6 of 8 with the DN2 alone, `dn2_audio_fits` [D]). Host-pipe budget with the Launchpad: since the shared control channels (2026-12-14, docs/usb.md "Host channels") the DAC and the
+Launchpad run together through one hub (6 channels held of 7) [D: dn2_audio_fits; not yet tried on a unit].
 
 **`JK_DN2_DAC`** next to `JK_DN2_AUDIO` in `usb_host_mode.h` [D: where JK_DN2_AUDIO lives]: `#ifndef JK_DN2_DAC / #define JK_DN2_DAC 1`, with `#if JK_DN2_DAC && !JK_DN2_AUDIO / #error`.
 0 = the old behaviour byte for byte: no new board fields, no new files in the build (`#if` around the CMake source list), `usb_uac_host.c` unchanged, no `dacvol` setting. 1 on a board with `dac = 0` (LCD-2, mini 2.2) does nothing at run time.
@@ -358,7 +358,7 @@ Total Claude work: about 20 h across S0-S6 [I]; S1-S3 are independent and can ru
 
 ## 7. Open questions for the User
 
-1. **Launchpad and DAC at once?** Today the Launchpad wins and closes the DN2's audio [D]; a cue box that also has the Launchpad needs the DN2's audio to win, or the DN2's MIDI moved to DIN [DW cue-usb-jank.md]. Which device wins?
+1. **Launchpad and DAC at once?** Answered 2026-12-14: both, through one hub, with the shared control channels (docs/usb.md "Host channels").
 2. **Volume source**: a1 (LEVEL of one track, default track 16) as recommended, or also a2 (CC 95), or a jank-side fader? Which track number?
 3. **Loudest allowed gain** (`ceil`): 0 dB, -6 dB or the codec's +9 dB driver PGA for quiet headphones? Start-up volume?
 4. **XIAO RAM**: if H5 shows the claim fails with the DAC code in (257), is it acceptable to drop the Launchpad's lights / the live-control extras on the DAC build, or to make the DAC a build of its own?
