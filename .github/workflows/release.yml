@@ -5,7 +5,7 @@
 # jank-auto-TAG.json), makes the GitHub release with them attached (the app image jank-auto-TAG.bin is also what a copy
 # onto the JANK drive takes), then starts the Pages workflow, which puts them on the site for the Install page.
 # The host tests (tests/run.sh) stay on the Mac before tagging: they need node, madmom's model and Optimist's sources.
-# No network weights are built or published: the Install page adds madmom's at the user's click (docs/beat.md).
+# No network weights are built or published, and the site no longer offers them (2026-12-14).
 name: release
 
 on:
@@ -56,7 +56,7 @@ jobs:
           tag_name: ${{ github.ref_name }}
           files: worktrees/jank-scratch/release/${{ github.ref_name }}/*
           body: |
-            Flash it from the browser: https://w0ts.github.io/jank/install.html (a running Jank: Update over USB MIDI; a new device: Flash a new device).
+            Flash it from the browser: https://w0ts.github.io/jank/install.html (a running Jank: Update over USB MIDI; a new device: Install Jank on a fresh device).
             The attached jank-auto-${{ github.ref_name }}.bin is the app image alone, for a copy onto the device's JANK drive (it updates a device that already runs Jank).
       - name: The site (firmware/ for the Install page)
         shell: bash

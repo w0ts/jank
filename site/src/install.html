@@ -28,7 +28,7 @@
     <p>Chrome or Edge on a computer, a USB-C cable that carries data. One firmware for every device: it finds out at the start which board it runs on. Its settings are kept.</p>
     <ul>
       <li><b>It runs Jank already:</b> plug it in as always and press <b>Update Jank over USB MIDI</b>. Chrome asks once to let the page use MIDI. The new firmware goes into the device's second slot; if it does not start, the old one comes back by itself. Keep the device plugged in until the page says done.</li>
-      <li><b>A new device</b> (or one that does not start): put it in download mode first: unplug it, hold BOOT (the XIAO's B button) while plugging it in, then release. Press <b>Flash a new device</b> and pick the port the browser lists. When it is done, unplug it and plug it back in.</li>
+      <li><b>A new device</b> (or one that does not start): put it in download mode first: unplug it, hold BOOT (the XIAO's B button) while plugging it in, then release. Press <b>Install Jank on a fresh device</b> and pick the port the browser lists. When it is done, unplug it and plug it back in.</li>
     </ul>
     <div class="row">
       <label>Release <select id="fw-tag" disabled><option>-</option></select></label>
@@ -254,7 +254,7 @@ async function runMidi() {
     if (!access) throw new Error("MIDI was not allowed");
     if (jankNames(access).length > 1 && !midiSel.value) throw new Error("more than one Jank is plugged in: choose which one in the MIDI port list, then press again");
     dev = await jankLine(access, 3000);
-    if (!dev) throw new Error("no running Jank on USB MIDI: plug it in, or use Flash a new device");
+    if (!dev) throw new Error("no running Jank on USB MIDI: plug it in, or use Install Jank on a fresh device");
     const before = await getInfo(dev);
     bar.classList.remove("hide");
     await MidiOta.upload(dev.send, dev.lines, app, "app", (done, total) => { bar.value = done / total; say("Sending the firmware... " + Math.round(100 * done / total) + " %"); });
